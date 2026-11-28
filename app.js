@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.21-20261128-1630';
+const APP_BUILD_VERSION = 'V12.22-20261128-1806';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -5497,23 +5497,37 @@ function _calcAbakusKredi(resEl, zRows, nakit, kurum) {
     const toplamHam = Math.round(nakit * (1 + vadeFarki / 100) / 50) * 50, aylik = yuvarlaKademe(toplamHam / pl.ay, 1);
     std.push({ ay: pl.ay, r, vadeFarki, aylik, toplam: aylik * pl.ay, plan: pl.plan });
   }));
-  const anlasK = _abAnlasCoz(AK, std.map(x => ({ taksit: x.ay, stdToplam: x.toplam, label: kurum + ' ' + x.ay + ' Ay', zincir: x.r.Zincir || kurum })), nakit, nakit, window._abX);
+  // V12.21: 🏦 destekli plan uygunluğu — anlaşılan tutar ve tahsilatla uyumlu olmalı (kredi tutarı bankaya göre sabit; fark tahsilatla kapanır)
+  const kd = (() => { const k = _sepetKrediDestek(); return k && String(k.kurum).toLowerCase() === String(kurum).toLowerCase() ? k : null; })();
+  let kdDurum = null;
+  if (kd) {
+    const bazNakit = window._abBazNakit || nakit, vG = parseFloat(String(AK.deger || '').replace(/\s/g, '').replace(',', '.')), gerekliPesin = vG > 0 && AK.mod === 'toplam' ? _abKurus(vG - kd.tutar) : _abKurus(bazNakit - kd.nakit);
+    if (vG > 0 && AK.mod === 'aylik') kdDurum = { ok: false, mesaj: 'Destekli planda aylık taksit anlaşması yapılamaz; <b>Genel toplam</b> girin.' };
+    else if (gerekliPesin < -0.5) kdDurum = { ok: false, mesaj: 'Anlaşılan genel toplam (' + fmtK(vG) + '), destekli plan tutarından (' + fmtK(kd.tutar) + ') küçük olamaz.' };
+    else if (Math.abs((_pk.tutar || 0) - Math.max(0, gerekliPesin)) <= (vG > 0 && AK.mod === 'toplam' ? 0.5 : 1)) kdDurum = { ok: true };
+    else kdDurum = { ok: false, ekle: gerekliPesin > 0.5, mesaj: gerekliPesin > 0.5
+      ? (vG > 0 && AK.mod === 'toplam' ? 'Anlaşılan genel toplam ' + fmtK(vG) + ' → kredi ' + fmtK(kd.tutar) + ' sabit; ' : 'Diğer ürünler için ') + '<b>tahsilat toplamı ' + fmtK(gerekliPesin) + '</b> olmalı (şu an ' + fmtK(_pk.tutar || 0) + ').'
+      : 'Sepette yalnızca destekli ürün var: tahsilat gerekmez. Şu an <b>' + fmtK(_pk.tutar || 0) + '</b> tahsilat var; silin.' };
+  }
+  if (!(kdDurum && kdDurum.ok) && String(window._abHedef || '').charAt(0) === 'D') window._abHedef = '';   // bayat destek hedefi başka satırlara anlaşma uygulamasın
+  const _kdListe = kdDurum && kdDurum.ok ? [{ taksit: kd.taksit, anahtar: 'D' + kd.plan, stdToplam: kd.tutar, label: kurum + ' ' + kd.plan + ' · %' + String(kd.destek).replace('.', ',') + ' destek', zincir: kurum }] : [];
+  const anlasK = _abAnlasCoz(AK, std.map(x => ({ taksit: x.ay, anahtar: x.plan ? 'P' + x.plan : String(x.ay), stdToplam: x.toplam, label: kurum + ' ' + (x.plan || x.ay + ' Ay'), zincir: x.r.Zincir || kurum })).concat(_kdListe), nakit, nakit, window._abX);
   const ekK = anlasK.ek;
 
   // V12.20: 🏦 bankanın desteklediği plan (ürün açıklamasındaki kredi kampanyası) — yalnız tek ürün + peşinsiz
   try {
-    const kd = _sepetKrediDestek();
-    if (kd && String(kd.kurum).toLowerCase() === String(kurum).toLowerCase() && Math.abs(nakit - kd.nakit) > 1) {   // çok kalemli sepet: önce diğer ürünler tahsilata eklenmeli
-      const digerleri = _abKurus((window._abBazNakit || nakit) - kd.nakit);
-      html += '<div style="background:#ecfdf5;border:1px solid #a7f3d0;color:#047857;border-radius:10px;padding:9px 12px;margin-bottom:10px;font-size:.72rem;font-weight:600">🏦 ' + kurum + ' ' + kd.plan + ' · %' + String(kd.destek).replace('.', ',') + ' destek planı: tahsilata <b>diğer ürünlerin tutarını (' + fmtK(digerleri) + ')</b> ekleyin; kalan tutar ' + fmtK(kd.nakit) + ' olunca destekli plan burada seçilebilir.</div>';
+    if (kd && kdDurum && !kdDurum.ok) {
+      const lbl0 = kurum + ' ' + kd.plan + ' · %' + String(kd.destek).replace('.', ',') + ' destek';
+      html += '<div style="background:#ecfdf5;border:1px solid #a7f3d0;color:#047857;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:.72rem;font-weight:600;line-height:1.5">🏦 <b>' + lbl0 + '</b> planı henüz seçilemiyor<br>' + kdDurum.mesaj
+        + (kdDurum.ekle ? '<div><button type="button" onclick="tahEkle(\'Nakit\')" style="margin-top:7px;background:#047857;color:#fff;border:0;border-radius:8px;padding:7px 14px;font-size:.72rem;font-weight:700;cursor:pointer">➕ Tahsilat ekle</button></div>' : '') + '</div>';
     }
-    if (kd && String(kd.kurum).toLowerCase() === String(kurum).toLowerCase() && Math.abs(nakit - kd.nakit) <= 1) {
+    if (kd && kdDurum && kdDurum.ok) {
       const b = _abTaksitBol(kd.tutar, kd.taksit);
       const satir = zRows.find(r => { const k = Object.keys(r).find(k0 => { const pl = _krediPlanSutunu(k0); return kd.erteleme ? pl && pl.plan === kd.plan : false; }); return !!k; }) || zRows.find(r => parseFloat(r[kd.taksit + 'Taksit']) > 0) || zRows[0];
       const anaOran = (() => { if (!satir) return NaN; if (kd.erteleme) { const k = Object.keys(satir).find(k0 => { const pl = _krediPlanSutunu(k0); return pl && pl.plan === kd.plan; }); return k ? parseFloat(String(satir[k]).replace(',', '.')) : NaN; } return parseFloat(String(satir[kd.taksit + 'Taksit']).replace(',', '.')); })();
       const beklenen = isNaN(anaOran) ? 0 : Math.round(nakit * (1 + Math.max(0, anaOran - kd.destek) / 100) / 50) * 50;
       const label = kurum + ' ' + kd.plan + ' · %' + String(kd.destek).replace('.', ',') + ' destek';
-      const rowData = JSON.stringify({ kart: kurum, taksit: kd.taksit, tahsilat: _pk.tutar + kd.tutar, kartTutar: kd.tutar, pesin: _pk.tutar, pesinSekli: _pk.sekil, tahsilatlar: _pk.tutar > 0 ? (_pk.tahsilatlar || []) : [], aylik: b.aylik, zincir: (satir && satir.Zincir) || kurum, label, oran: Math.max(0, (isNaN(anaOran) ? 0 : anaOran) - kd.destek), ekIndirim: 0, stdToplam: kd.tutar, sonTaksit: b.son, banka: _pk.tutar > 0 ? (_pk.banka || null) : null, tip: 'kredi', krediPlan: kd.plan, krediDestek: kd.destek }).replace(/"/g, '&quot;');
+      const rowData = JSON.stringify({ kart: kurum, taksit: kd.taksit, tahsilat: _pk.tutar + kd.tutar, kartTutar: kd.tutar, pesin: _pk.tutar, pesinSekli: _pk.sekil, tahsilatlar: _pk.tutar > 0 ? (_pk.tahsilatlar || []) : [], aylik: b.aylik, zincir: (satir && satir.Zincir) || kurum, label, oran: Math.max(0, (isNaN(anaOran) ? 0 : anaOran) - kd.destek), ekIndirim: 0, stdToplam: kd.tutar, sonTaksit: b.son, banka: _pk.tutar > 0 ? (_pk.banka || null) : null, tip: 'kredi', krediPlan: kd.plan, krediDestek: kd.destek, hedefAnahtar: 'D' + kd.plan }).replace(/"/g, '&quot;');
       const uyum = beklenen > 0 && Math.abs(beklenen - kd.tutar) > 50 ? '<span style="font-size:.6em;color:#b45309;display:block">⚠ Oranlardan hesap: ' + fmtN(beklenen) + ' ₺ (kampanya tutarı kullanılır)</span>' : '';
       html += '<div class="ab-kredi-table-wrap"><table class="ab-kredi-table"><thead><tr><th colspan="3" style="background:#ecfdf5;color:#047857">🏦 Banka destekli plan</th></tr></thead><tbody>'
         + `<tr class="ab-kredi-row ab-row-sel ab-destek-row" data-abrow="${rowData}" onclick="abSatirTikla(this)"><td><span class="ab-kredi-vade">${kd.erteleme ? kd.erteleme + ' Ay Ertele · ' + kd.taksit + ' Taksit' : kd.taksit + ' Ay'}</span><span class="ab-kredi-oran">%${String(kd.destek).replace('.', ',')} destek</span></td>`
@@ -5545,7 +5559,7 @@ function _calcAbakusKredi(resEl, zRows, nakit, kurum) {
     const rowData = JSON.stringify({
       kart: kurum, taksit: x.ay, tahsilat: _pk.tutar + x.toplam, kartTutar: x.toplam, pesin: _pk.tutar, pesinSekli: _pk.sekil, tahsilatlar: _pk.tutar > 0 ? (_pk.tahsilatlar || []) : [], aylik: x.aylik,
       zincir: x.r.Zincir || kurum,
-      label: kurum + ' ' + (x.plan || (x.ay + ' Ay')),
+      label: kurum + ' ' + (x.plan || (x.ay + ' Ay')), hedefAnahtar: x.plan ? 'P' + x.plan : String(x.ay),
       oran: x.vadeFarki, ekIndirim: x.ek, stdToplam: x.stdToplam || x.toplam, sonTaksit: x.son, krediPlan: x.plan || '',
       banka: _pk.tutar > 0 ? (_pk.banka || null) : null,
       tip: 'kredi'
@@ -5573,7 +5587,7 @@ function _calcAbakusKredi(resEl, zRows, nakit, kurum) {
   const actDiv = document.getElementById('ab-actions');
   if (actDiv) actDiv.style.display = 'none';
   if (AK.deger !== '' && window._abHedef) {
-    const hr = [...resEl.querySelectorAll('tr.ab-row-sel')].find(tr => { try { return String(JSON.parse(tr.dataset.abrow || '{}').taksit) === String(window._abHedef); } catch (_e) { return false; } });
+    const hr = [...resEl.querySelectorAll('tr.ab-row-sel')].find(tr => { try { const _d = JSON.parse(tr.dataset.abrow || '{}'); return String(_d.hedefAnahtar || _d.taksit) === String(window._abHedef); } catch (_e) { return false; } });
     if (hr) selectAbakusRow(hr);
   }
 }
@@ -5985,7 +5999,7 @@ function _abAnlasCoz(A, liste0, nakit, nakitTam, X) {
   const hedef = window._abHedef || '';
   let std = 0, n = 0, et = '';
   if (hedef === 'nakit') { std = X ? ON : nakitTam; n = 1; et = X ? 'Tahsilat' : 'Nakit'; }
-  else if (hedef) { const sr = liste0.find(x => String(x.taksit) === String(hedef)); if (sr) { std = sr.stdToplam; n = sr.taksit; et = sr.label + ' · ' + sr.zincir; } }
+  else if (hedef) { const sr = liste0.find(x => String(x.anahtar != null ? x.anahtar : x.taksit) === String(hedef)); if (sr) { std = sr.stdToplam; n = sr.taksit; et = sr.label + ' · ' + sr.zincir; } }
   if (!v) return { ...bos, std, hedefEt: et, n, genelStd: std ? ON + (hedef === 'nakit' ? 0 : std) : 0 };   // boş / 0 / geçersiz
   let ek;
   if (A.mod === 'indirim') {   // (eski) indirim kutusu: pozitif = indirim, eksi = artış — arayüzden kalktı, hesap uyumluluğu için duruyor
@@ -6009,7 +6023,7 @@ function _abAnlasCoz(A, liste0, nakit, nakitTam, X) {
     r.genelYeni = hedef === 'nakit' ? r.anlasilan : _abKurus(ON + r.anlasilan);
     const b = _abTaksitBol(r.anlasilan, n); r.aylik = b.aylik; r.son = b.son;
     // standart kart/kredi tutarının nakit değeri = nakit → anlaşılan tutarın nakit karşılığı orantılıdır; tahsilatlar kendi nakit değeriyle girer
-    { const sr2 = hedef && hedef !== 'nakit' ? liste0.find(x => String(x.taksit) === String(hedef)) : null; if (sr2 && sr2.oran) r.yuv = _abYuvarlamaPayi(X, nakit, Number(sr2.oran), Number(sr2.taksit), std, ek); }
+    { const sr2 = hedef && hedef !== 'nakit' ? liste0.find(x => String(x.anahtar != null ? x.anahtar : x.taksit) === String(hedef)) : null; if (sr2 && sr2.oran) r.yuv = _abYuvarlamaPayi(X, nakit, Number(sr2.oran), Number(sr2.taksit), std, ek); }
     r.nakitKarsilik = hedef === 'nakit' ? (X ? _abKurus(X.nakitOn - ek) : r.anlasilan) : _abKurus(r.anlasilan * nakit / std);
     const taban = X ? Number(X.taban) || 0 : (hedef === 'nakit' ? nakitTam : nakit);
     const nEq = hedef === 'nakit' ? r.nakitKarsilik : (X ? Number(X.nakitOn) || 0 : 0) + r.nakitKarsilik;
@@ -6483,7 +6497,7 @@ function calcAbakus() {
   // Anlaşılan tutar girildiyse hedef satır yeniden seçilir (render seçimi sildi; eylem paneli açık kalsın)
   if (A.deger !== '' && window._abHedef && !(_savedPlan && _savedPlan.kart)) {
     const hr = [...resEl.querySelectorAll('tr.ab-row-sel')].find(tr => {
-      try { const d = JSON.parse(tr.dataset.abrow || '{}'); return window._abHedef === 'nakit' ? d.type === 'nakit' : String(d.taksit) === String(window._abHedef); } catch (e) { return false; }
+      try { const d = JSON.parse(tr.dataset.abrow || '{}'); return window._abHedef === 'nakit' ? d.type === 'nakit' : String(d.hedefAnahtar || d.taksit) === String(window._abHedef); } catch (e) { return false; }
     });
     if (hr) selectAbakusRow(hr);
   }
@@ -6556,7 +6570,7 @@ function selectAbakusRow(rowEl) {
     const parsed = JSON.parse(raw);
     // Anlaşılan tutar seçili satıra bağlıdır: satır değişince (toplam / aylık modunda) tutar yeni satıra göre yeniden hesaplanır
     {
-      const yeniHedef = parsed.type === 'nakit' ? 'nakit' : (parsed.taksit ? String(parsed.taksit) : '');
+      const yeniHedef = parsed.type === 'nakit' ? 'nakit' : (parsed.hedefAnahtar ? String(parsed.hedefAnahtar) : (parsed.taksit ? String(parsed.taksit) : ''));
       const _A = _abAnlasDurum();
       const degisti = yeniHedef !== (window._abHedef || '');
       window._abHedef = yeniHedef;
