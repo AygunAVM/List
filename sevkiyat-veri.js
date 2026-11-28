@@ -215,6 +215,8 @@ export const eposta = () => kullanici().Email || '';
 // NOT: Bu kontroller istemci tarafındadır (Firebase Auth geçişi ertelendi).
 export const yonetici = () => rol() === 'admin';
 export const depoYetkili = () => rol() === 'admin' || rol() === 'destek';
+// V12.23: belge (WhatsApp) gönderimi — giriş yapmış her rol kullanabilir (eskiden yalnız admin/destek)
+export const gonderimYetkili = () => !!rol();
 // V11.32: mağazadan teslimat yapan satış personeli KENDİ satışında seri girer, ürün değiştirir ve ürün ekler.
 // Teslim, tahsilat, iade, satır çıkarma ve seri kilidi/yönetici işlemleri depoYetkili'de kalır.
 // V11.49: satış personeli, KENDİ satışında her zaman; BAŞKASININ satışında yalnız satışın yapıldığı GÜN (takvim günü) içinde, teslimden önceki süreçleri yapabilir.

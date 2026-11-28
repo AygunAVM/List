@@ -11,7 +11,7 @@
 //  · "Gönderildi" işareti DAİMA personel beyanıdır (paylaşımın başarısı kesin bilinemez). Çift gönderim işlemle engellenir.
 //  · Kayıt gönderilince PDF snapshot'ı (kişisel veri) silinir; yalnız kim/ne zaman/hangi kanal kalır.
 // ═══════════════════════════════════════════════════════════════
-import { B, esc, dec, eposta, kullanici, depoYetkili, yonetici } from './sevkiyat-veri.js?v=V12.22-20261128-1806';
+import { B, esc, dec, eposta, kullanici, gonderimYetkili, yonetici } from './sevkiyat-veri.js?v=V12.23-20261128-2301';
 
 const COL = 'gonderimKuyrugu';
 const LIB = new URL('./vendor/html2pdf.bundle.min.js', import.meta.url).href;
@@ -58,7 +58,7 @@ async function bekleyenleriYukle() {
 // V11.66: 7 günden eski gönderim kayıtlarını siler. Silmeden önce iz: sevkiyat kaydı yoksa gönderim bilgisi (t, u, kanal) sales/{no}.belgeGonderim'e yazılır (aynı batch).
 // Yalnız depo yetkilisi (yönetici + destek) temizler; kural da bunu zorlar. Hata olursa kayıt kalır, sonraki açılışta yeniden denenir.
 async function eskileriTemizle(liste, eskiFn, izYaz) {
-  const b = B(); if (!depoYetkili() || !b.writeBatch) return liste;
+  const b = B(); if (!gonderimYetkili() || !b.writeBatch) return liste;
   const eski = liste.filter(eskiFn || eskiMi); if (!eski.length) return liste;
   const silinen = new Set();
   for (let i = 0; i < eski.length; i += 100) {
@@ -99,7 +99,7 @@ async function cikarilanlar() {
 // ── Rozet: ekran açılışında en fazla 2 dk'da bir tek "count" okuması ──
 function rozetCiz() { const e = $('svk-gnd-rozet'); if (!e) return; e.textContent = rozetN > 99 ? '99+' : String(rozetN); e.style.display = rozetN > 0 ? 'block' : 'none'; }
 export async function rozet() {
-  if (!depoYetkili()) return;
+  if (!gonderimYetkili()) return;
   rozetCiz();
   if (Date.now() - rozetTs < 2 * 60 * 1000) return;
   rozetTs = Date.now();
@@ -160,7 +160,7 @@ export function kapat() { const o = $(OV); if (o) o.remove(); durum.acik = null;
 const baslik = (t, geri) => '<div class="gh">' + (geri ? '<button class="gx g" data-g="liste" style="min-height:36px;padding:4px 10px">‹</button>' : '') + '<h1>' + esc(t) + '</h1><button class="gx g" data-g="kapat" style="min-height:36px;padding:4px 10px" aria-label="Kapat">✕</button></div>';
 
 export async function ac() {
-  if (!depoYetkili()) return;
+  if (!gonderimYetkili()) return;
   durum.sekme = 'bekleyen'; durum.sonYuk = false; durum.cikYuk = false;
   const o = overlay(); o.innerHTML = baslik('Belge gönderimi (WhatsApp)') + '<div class="gb"><div class="gh2">Yükleniyor…</div></div>';
   try { await bekleyenleriYukle(); } catch (e) { o.innerHTML = baslik('Belge gönderimi') + '<div class="gb"><div class="gh2 e">Kuyruk okunamadı: ' + esc(e.message || String(e)) + '</div><button class="gx" data-g="yenile">Tekrar dene</button></div>'; return; }

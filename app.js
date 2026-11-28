@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.22-20261128-1806';
+const APP_BUILD_VERSION = 'V12.23-20261128-2301';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -287,7 +287,7 @@ async function _checkForNewBuild() {
     if (data?.build && data.build !== APP_BUILD_VERSION) {
       console.warn('Yeni sürüm bulundu: ' + data.build + ' (bu sekme: ' + APP_BUILD_VERSION + ') — sayfa yenileniyor.');
       try { showToast('🔄 Yeni sürüm mevcut, sayfa birazdan otomatik yenilenecek…', 'warning'); } catch (_) { /* yoksay */ }
-      setTimeout(() => location.reload(), 2500);
+      setTimeout(() => (window.__guvenliYenile || (() => location.reload()))(), 2500);
     }
   } catch (e) { /* ağ hatası — sessiz geç, bir sonraki kontrolde tekrar denenecek */ }
   finally { _buildCheckInFlight = false; }
@@ -2384,6 +2384,55 @@ function clearMainSearch() {
 
 const _araMetni = new WeakMap();   // ürün satırı → normalize arama metni
 const _anahtarOnbellek = new Map(); // sütun imzası → {urunKey,descKey,...}
+// ═══ V12.23: KAMPANYA ROZET ŞERİDİ (ürün listesi) ═══
+// Uzun kampanya metni yerine renkli rozetler: 🔒 kilitli (sarı) · ⎇ birleşen (mavi) · ❖ proje/kredi (yeşil/mor) · diğer gri. İlk 3 görünür, kalanı "+N". Rozete basınca tüm kampanyalar + liste filtresi.
+function _campRozetAyir(desc) {
+  const out = [], re = /\s*([^\[\]]*?)\s*\[(\d{1,2}\.\d{1,2}\.\d{2,4})\]([^\s\[]*)/g;
+  let m, son = 0;
+  while ((m = re.exec(desc)) !== null) {
+    const metin = m[1].trim(); son = re.lastIndex;
+    if (!metin) continue;
+    const ad = (metin.match(/^\S+/) || [''])[0], kalan = metin.slice(ad.length);
+    const kredi = /%\d/.test(ad), tutar = (kalan.match(/[-+]?\d[\d.,]*[kK]?/) || [''])[0], kosul = (kalan.match(/\(([^)]*)\)/) || ['', ''])[1];
+    const isr = m[3] || '';
+    const tur = isr.includes('🔒') ? 'k' : kredi ? 'kr' : isr.includes('❖') ? 'g' : isr.includes('⎇') ? 's' : isr.includes('✦') ? 'b' : 'x';
+    if (tur === 'b') out.push({ ad: metin.length > 26 ? metin.slice(0, 25) + '…' : metin, tam: metin, tutar: '', kosul: metin.length > 26 ? metin : '', tarih: m[2], tur, isr });
+    else out.push({ ad: kredi ? ad.replace(/%.*$/, '') : ad, tam: metin, tutar: kredi ? '' : tutar.replace(/^-/, '−'), kosul, tarih: m[2], tur, isr });
+  }
+  return { list: out, artik: desc.slice(son).trim() };
+}
+function _campRozetHtml(desc) {
+  try {
+    const { list, artik } = _campRozetAyir(String(desc));
+    if (!list.length) return '<span class="product-desc">' + desc + '</span>';
+    const oncelik = { k: 0, kr: 1, g: 2, s: 3, b: 4, x: 5 }, sirali = list.slice().sort((a, b) => oncelik[a.tur] - oncelik[b.tur]);
+    const veri = encodeURIComponent(JSON.stringify(sirali));
+    const chip = r => '<span class="cz-chip cz-' + r.tur + '">' + (r.tur === 'k' ? '🔒 ' : r.tur === 'kr' ? '🏦 ' : '') + _esc(r.ad) + (r.tutar ? ' <i>' + _esc(r.tutar) + '</i>' : '') + '</span>';
+    const gor = sirali.slice(0, 3).map(chip).join(''), kalan = sirali.length - 3;
+    return '<span class="cz-satir" data-cz="' + veri + '">' + gor + (kalan > 0 ? '<span class="cz-chip cz-x">+' + kalan + '</span>' : '') + '</span>' + (artik ? '<span class="product-desc">' + _esc(artik) + '</span>' : '');
+  } catch (_e) { return '<span class="product-desc">' + desc + '</span>'; }
+}
+function _czKapat() { const p = document.getElementById('cz-pop'); if (p) p.remove(); }
+document.addEventListener('click', function (e) {
+  const satir = e.target.closest && e.target.closest('.cz-satir');
+  if (!satir) { if (!(e.target.closest && e.target.closest('#cz-pop'))) _czKapat(); return; }
+  e.stopPropagation(); _czKapat();
+  let list = []; try { list = JSON.parse(decodeURIComponent(satir.dataset.cz)); } catch (_e) { return; }
+  const ad = (e.target.closest('.cz-chip') && e.target.closest('.cz-chip').textContent) || '';
+  const p = document.createElement('div'); p.id = 'cz-pop';
+  const tn = { k: 'Kilitli indirim', kr: 'Banka destekli', g: 'Proje fiyatı', s: 'Birleşen kampanya', b: 'Bilgi', x: 'Kampanya' };
+  p.innerHTML = '<div class="cz-ust"><b>Kampanyalar</b><button type="button" onclick="_czKapat()">✕</button></div>' + list.map((r, i) =>
+    '<div class="cz-li"><div><span class="cz-chip cz-' + r.tur + '">' + _esc(r.ad) + '</span> <b>' + _esc(r.tutar) + '</b><div class="cz-alt">' + tn[r.tur] + (r.kosul ? ' · koşul ' + _esc(r.kosul) : '') + ' · ' + _esc(r.tarih) + '</div></div>'
+    + '<button type="button" class="cz-ara" data-ad="' + _esc(r.ad) + '">Bu kampanyalı ürünler</button></div>').join('');
+  p.addEventListener('click', ev => {
+    const b = ev.target.closest('.cz-ara'); if (!b) return;
+    const s = document.getElementById('search'); if (s) { s.value = b.dataset.ad; s.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (typeof filterData === 'function') filterData(); _czKapat(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  document.body.appendChild(p);
+  const r = satir.getBoundingClientRect(), h = p.offsetHeight, top = r.bottom + 6 + h > innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6;
+  p.style.top = top + 'px';
+}, true);
 function renderTable(searchVal) {
   const kws = norm(searchVal||'').split(' ').filter(k=>k.length>0);
 
@@ -2533,7 +2582,7 @@ function renderTable(searchVal) {
     const tr = document.createElement('tr');
     tr.innerHTML = 
       '<td class="td-add-cell">' + btnHtml + '</td>' +
-      '<td>' + sigortaRozetHtml(u) + '<span class="product-name">' + (u[urunKey]||'') + '</span>' + (window.Prim ? window.Prim.rozet(u.Kod) : '') + (u._campAraRol ? _rolRozetHTML(u._campAraRol) : '') + (u[descKey]?'<span class="product-desc">'+u[descKey]+'</span>':'') + '</td>' +
+      '<td>' + sigortaRozetHtml(u) + '<span class="product-name">' + (u[urunKey]||'') + '</span>' + (window.Prim ? window.Prim.rozet(u.Kod) : '') + (u._campAraRol ? _rolRozetHTML(u._campAraRol) : '') + (u[descKey]?_campRozetHtml(u[descKey]):'') + '</td>' +
       '<td class="' + sc + '">' + stok + '</td>' +
       (isSahaPersonel() || isDestek()
         ? ('<td class="td-price price-blur td-nakit-wrap" data-urun="' + (u[urunKey]||'').replace(/"/g,'&quot;') + '" data-fiyat="' + (u.Nakit||0) + '" onclick="_fyGos(this)">Göster</td>' +
@@ -15488,7 +15537,7 @@ async function logoutUser(silent = false) {
     let son = 0; try { son = Number(sessionStorage.getItem('_aygun_zorunlu_yenile') || 0); } catch (_) {}
     if(Date.now() - son > 20000) {
       try { sessionStorage.setItem('_aygun_zorunlu_yenile', String(Date.now())); } catch (_) {}
-      _soP.then(() => setTimeout(() => location.reload(), 300));
+      _soP.then(() => setTimeout(() => (window.__guvenliYenile || (() => location.reload()))(), 300));
     }
   }
 }

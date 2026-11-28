@@ -57,15 +57,15 @@
 // ═══════════════════════════════════════════════════════════════
 import {
   satisNoCoz, svkNo, SERVISLER, DEPOLAR, SAAT_DILIMLERI, saatSira, SATIS_NOKTALARI, noktaUygula, tanimYukle, tanimKaydet, tanimDegisti, tanimTemizle, kalemDepoEksik, aralikListeyeYukle, musteriSorgula, DURUMLAR, FILTRELER, B, esc, bugun, yarin, tarihTR, zamanTR, tl,
-  eposta, yonetici, depoYetkili, seriYetkili, kodAnahtar, kodEs, kalemListe, kalemTamam, durumHesapla, teslimTuru, gecikmeGun, kalemTur, gruplar, grupTeslim, markaServisleri, tumServisAdlari, kalemMarka, servisAdlari, MARKA_SERVIS, kalemKilitli, kismiTeslim, hepsiTeslim, grupPartileri, TUR_AD, TUR_KISA,
+  eposta, yonetici, depoYetkili, gonderimYetkili, seriYetkili, kodAnahtar, kodEs, kalemListe, kalemTamam, durumHesapla, teslimTuru, gecikmeGun, kalemTur, gruplar, grupTeslim, markaServisleri, tumServisAdlari, kalemMarka, servisAdlari, MARKA_SERVIS, kalemKilitli, kismiTeslim, hepsiTeslim, grupPartileri, TUR_AD, TUR_KISA,
   state, kancalar, seriState, seriYukle, seriDogrula, seriSahibi, kalemSerisiz, bilinenOgren, durumEtiket, normSeri, cikisDurumu, tekYenile,
   yukle, gecmisYukle, aralikYukle, guncelle, olustur as olusturKayit, kayitUret, yeniIsSayisi, yetimSatislar, seriKilitleriniEsitle, maskeKimlik, maskeEposta, saticiAdi, csvAyristir, iceAktarPlan, iceAktarYaz, iceGrupDogrula, iceSunucuDenetim, iceCakisma, iceMevcutSatirlar, belgeNoDegistir, saticiNoktaDegistir, fiyatYaz, kisileriGetir, dosyaSatirlari, iceSayi, iceTarih, ICE_BASLIK, telNorm, dec
-} from './sevkiyat-veri.js?v=V12.22-20261128-1806';
-import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni } from './sevkiyat-belge.js?v=V12.22-20261128-1806';
-import { kameraTara } from './sevkiyat-kamera.js?v=V12.22-20261128-1806';
-import { stilEkle, ic } from './sevkiyat-stil.js?v=V12.22-20261128-1806';
-import * as Magaza from './sevkiyat-magaza.js?v=V12.22-20261128-1806';
-import * as Talep from './sevkiyat-talep.js?v=V12.22-20261128-1806';
+} from './sevkiyat-veri.js?v=V12.23-20261128-2301';
+import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni } from './sevkiyat-belge.js?v=V12.23-20261128-2301';
+import { kameraTara } from './sevkiyat-kamera.js?v=V12.23-20261128-2301';
+import { stilEkle, ic } from './sevkiyat-stil.js?v=V12.23-20261128-2301';
+import * as Magaza from './sevkiyat-magaza.js?v=V12.23-20261128-2301';
+import * as Talep from './sevkiyat-talep.js?v=V12.23-20261128-2301';
 
 const $ = id => document.getElementById(id);
 const SAYIM_MS = 4 * 60 * 1000;
@@ -707,7 +707,7 @@ function listeCiz(filtreyeGit) {
       '<div class="svk-head"><div class="svk-ht"><h1>' + ic('truck', 20) + ' Sevkiyat Yönetimi</h1>' +
         '<p><b>' + say.hepsi + '</b> aktif sevkiyat' + (say.geciken ? ' · <span class="kz">' + say.geciken + ' geciken</span>' : '') + ' · ' + new Date().toLocaleDateString('tr-TR', { day: '2-digit', month: 'long', weekday: 'long' }) + '</p></div>' +
         '<div class="svk-hbtns">' + (yonetici() ? '<button class="svk-ib' + (state.secimModu ? ' on' : '') + '" data-act="secmod" title="Seçerek sil" aria-label="Seçerek sil">' + ic('check', 18) + '</button><button class="svk-ib" data-act="yonetim" title="Yönetici araçları" aria-label="Yönetici araçları">' + ic('tools', 18) + '</button>' : '') +
-        (depoYetkili() ? '<button class="svk-ib" data-act="gonderim" title="Satış belgesi gönderim kuyruğu (WhatsApp)" aria-label="Belge gönderimi" style="position:relative">' + ic('msg', 18) + '<b id="svk-gnd-rozet" style="display:none;position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;border-radius:9px;background:#D01F2E;color:#fff;font-size:.65rem;line-height:17px;text-align:center;padding:0 4px"></b></button>' : '') +
+        (gonderimYetkili() ? '<button class="svk-ib" data-act="gonderim" title="Satış belgesi gönderim kuyruğu (WhatsApp)" aria-label="Belge gönderimi" style="position:relative">' + ic('msg', 18) + '<b id="svk-gnd-rozet" style="display:none;position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;border-radius:9px;background:#D01F2E;color:#fff;font-size:.65rem;line-height:17px;text-align:center;padding:0 4px"></b></button>' : '') +
         '<button class="svk-ib" data-act="sorgu" title="Müşteri sorgula" aria-label="Müşteri sorgula">' + ic('search', 18) + '</button>' +
         '<button class="svk-ib" data-act="rapor" title="Seri / müşteri raporu (Excel)" aria-label="Rapor">' + ic('file', 18) + '</button>' +
         '<button class="svk-ib" data-act="yazdir" title="Yükleme listesi yazdır" aria-label="Yükleme listesi">' + ic('printer', 18) + '</button>' +
@@ -1274,7 +1274,7 @@ async function tikla(e) {
   if (act === 'tkaydet') return tanimKaydetAkis(el);
   if (act === 'toplu') return topluDegistir(el.dataset.t, el);
   if (act === 'yetim') return yetimTara(el);
-  if (act === 'gonderim') { if (depoYetkili() && window.Gonderim) window.Gonderim.ac(); return; }
+  if (act === 'gonderim') { if (gonderimYetkili() && window.Gonderim) window.Gonderim.ac(); return; }
   if (act === 'icesablon') return iceSablonIndir();
   if (act === 'iceuygula') return iceUygula(el);
   if (act === 'icemevcut') return iceMevcutIndir(el);
