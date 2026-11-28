@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.23-20261128-2301';
+const APP_BUILD_VERSION = 'V12.24-20261128-2345';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -2421,10 +2421,11 @@ document.addEventListener('click', function (e) {
   const ad = (e.target.closest('.cz-chip') && e.target.closest('.cz-chip').textContent) || '';
   const p = document.createElement('div'); p.id = 'cz-pop';
   const tn = { k: 'Kilitli indirim', kr: 'Banka destekli', g: 'Proje fiyatı', s: 'Birleşen kampanya', b: 'Bilgi', x: 'Kampanya' };
-  p.innerHTML = '<div class="cz-ust"><b>Kampanyalar</b><button type="button" onclick="_czKapat()">✕</button></div>' + list.map((r, i) =>
+  p.innerHTML = '<div class="cz-ust"><b>Kampanyalar</b><button type="button" class="cz-x-btn" aria-label="Kapat">✕</button></div>' + list.map((r, i) =>
     '<div class="cz-li"><div><span class="cz-chip cz-' + r.tur + '">' + _esc(r.ad) + '</span> <b>' + _esc(r.tutar) + '</b><div class="cz-alt">' + tn[r.tur] + (r.kosul ? ' · koşul ' + _esc(r.kosul) : '') + ' · ' + _esc(r.tarih) + '</div></div>'
     + '<button type="button" class="cz-ara" data-ad="' + _esc(r.ad) + '">Bu kampanyalı ürünler</button></div>').join('');
   p.addEventListener('click', ev => {
+    if (ev.target.closest('.cz-x-btn')) { _czKapat(); return; }
     const b = ev.target.closest('.cz-ara'); if (!b) return;
     const s = document.getElementById('search'); if (s) { s.value = b.dataset.ad; s.dispatchEvent(new Event('input', { bubbles: true })); }
     if (typeof filterData === 'function') filterData(); _czKapat(); window.scrollTo({ top: 0, behavior: 'smooth' });

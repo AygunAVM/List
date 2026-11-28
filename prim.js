@@ -656,7 +656,7 @@ export function sepetKocluk(sepet, ayar0, ozet, urunBul) {
       const eskiA = ozet.kdvsiz + ciro > 0 ? (ozet.nitelikliKdvsiz + nit) / (ozet.kdvsiz + ciro) * 100 : 0, yeniA = (ozet.nitelikliKdvsiz + nit + ekleKz) / (ozet.kdvsiz + ciro + ekleKz) * 100;
       artis = r2(ayar.verimlilik.nitelikli * (yeniA - eskiA)); kaynak = 'ay';
     }
-    o.oneri = { tutar: ekle, nitelikliYuzdeSonra: r2(yeni), verimlilikArtis: artis, kaynak, primArtis: r2(ekleKz * aks / 100) };
+    if (yeni - yuzde >= 0.1 && artis >= 0.1) o.oneri = { tutar: ekle, nitelikliYuzdeSonra: r2(yeni), verimlilikArtis: artis, kaynak, primArtis: r2(ekleKz * aks / 100) };
   }
   return o;
 }

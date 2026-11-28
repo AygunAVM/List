@@ -5395,15 +5395,19 @@ main#main-content {
 .prop-refresh-btn.success .ico-check, .admin-refresh-btn.success .ico-check  { opacity: 1; transform: scale(1); }
 @keyframes _refresh-spin { to { transform: rotate(360deg); } }
 
-/* V12.23: kampanya rozet şeridi */
+/* V12.23: kampanya rozet şeridi — sakin tonlar, ince çerçeve */
 .cz-satir{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;cursor:pointer}
-.cz-chip{font-size:.62rem;font-weight:700;border-radius:999px;padding:2px 8px;white-space:nowrap;line-height:1.35}
-.cz-chip i{font-style:normal;font-weight:500;opacity:.78;font-size:.58rem}
-.cz-k{background:#fef3c7;color:#92400e}.cz-s{background:#dbeafe;color:#1e40af}.cz-g{background:#dcfce7;color:#166534}
-.cz-kr{background:#ede9fe;color:#5b21b6}.cz-b{background:#fae8ff;color:#86198f}.cz-x{background:#eef0f4;color:#475066}
+.cz-chip{font-size:.62rem;font-weight:600;letter-spacing:.01em;border-radius:7px;padding:2px 7px;white-space:nowrap;line-height:1.35;border:1px solid transparent}
+.cz-chip i{font-style:normal;font-weight:700;font-size:.62rem;margin-left:2px}
+.cz-k{background:#fdf6e3;border-color:#ecd9a6;color:#7a5200}
+.cz-s{background:#eef3fc;border-color:#cfdcf3;color:#2c4a86}
+.cz-g{background:#ecf7f1;border-color:#c3e3d1;color:#1f6a47}
+.cz-kr{background:#f2effb;border-color:#d8cff2;color:#58409f}
+.cz-b{background:#f9eff6;border-color:#ecd0e3;color:#86286e}
+.cz-x{background:#f3f4f7;border-color:#e0e3ea;color:#5a6376}
 #cz-pop{position:fixed;left:10px;right:10px;max-width:420px;margin:0 auto;z-index:9999;background:var(--surface,#fff);border:1px solid var(--border,#e5e7eb);border-radius:14px;box-shadow:0 12px 34px rgba(0,0,0,.28);padding:10px 12px}
 #cz-pop .cz-ust{display:flex;justify-content:space-between;align-items:center;font-size:.8rem;margin-bottom:4px}
-#cz-pop .cz-ust button{border:0;background:none;font-size:1rem;cursor:pointer;color:var(--text-3)}
+#cz-pop .cz-ust button{border:0;background:none;font-size:1.05rem;cursor:pointer;color:var(--text-3);padding:4px 8px}
 #cz-pop .cz-li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--border,#eee);font-size:.78rem}
 #cz-pop .cz-alt{font-size:.62rem;color:var(--text-3);margin-top:2px}
-#cz-pop .cz-ara{border:0;background:#14532d;color:#fff;border-radius:9px;padding:6px 10px;font-size:.66rem;font-weight:700;cursor:pointer;white-space:nowrap}
+#cz-pop .cz-ara{border:0;background:#1f2937;color:#fff;border-radius:9px;padding:6px 10px;font-size:.66rem;font-weight:600;cursor:pointer;white-space:nowrap}
