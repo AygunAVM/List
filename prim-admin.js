@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.28-20261129-1831';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.28-20261129-1831';
+import * as P from './prim.js?v=V12.29-20261129-2231';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.29-20261129-2231';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -313,12 +313,18 @@ function izinGunleri(txt, n) {
   const k = new Set(); String(txt || '').split(/[,;\s]+/).forEach(p => { const m = p.match(/^(\d{1,2})(?:-(\d{1,2}))?$/); if (!m) return; const a = Number(m[1]), b = Number(m[2] || m[1]); for (let g = Math.min(a, b); g <= Math.max(a, b); g++) if (g >= 1 && g <= n) k.add(g); });
   return k;
 }
+// V12.29: her hafta aynı gün izinli (x.haftaIzin: 0=Pazar … 6=Cumartesi) + aylık özel izin günleri → ayın izinli gün kümesi
+function izinTam(x, ay, n) {
+  const k = izinGunleri(x && x.izin && x.izin[ay], n), hz = x && Array.isArray(x.haftaIzin) ? x.haftaIzin : [];
+  if (hz.length) for (let g = 1; g <= n; g++) if (hz.includes(new Date(Date.UTC(Number(ay.slice(0, 4)), Number(ay.slice(5)) - 1, g)).getUTCDay())) k.add(g);
+  return k;
+}
 // V12.19: ay sonu tahmini — şimdiye kadarki hız (izin günleri ve gün ağırlıkları hesaba katılarak) × kalan çalışılabilir günler
 function ayTahmin(k, hedefKaydi) {
   try {
     const bugun = P.gunStr(Date.now()); if (bugun.slice(0, 7) !== ay) return { yok: bugun.slice(0, 7) > ay ? 'Ay kapandı' : 'Ay başlamadı' };
     const sk = sonuc && sonuc.kisiler.find(z => String(z.email).toLowerCase() === String(k.email).toLowerCase()); if (!sk) return { yok: 'Önce Hesapla' };
-    const w = P.gunAgirliklari(ayar(), ay), n = w.length, g0 = Number(bugun.slice(8)), izin = izinGunleri(hedefKaydi && hedefKaydi.izin && hedefKaydi.izin[ay], n);
+    const w = P.gunAgirliklari(ayar(), ay), n = w.length, g0 = Number(bugun.slice(8)), izin = izinTam(hedefKaydi, ay, n);
     let gecen = 0, kalan = 0, calisGun = 0, kalanGun = 0;
     for (let g = 1; g <= n; g++) { if (izin.has(g)) continue; if (g <= g0) { gecen += w[g - 1]; calisGun++; } else { kalan += w[g - 1]; kalanGun++; } }
     if (calisGun < 1 || gecen <= 0) return { yok: 'Veri az' };
@@ -673,7 +679,8 @@ function kapanisHtml() {
   h += L.map((n, i) => '<div class="pa-sat" style="grid-template-columns:70px 44px 1fr auto"><b>' + esc(n.ad) + '</b><input class="pa-giris" style="text-align:center;text-transform:uppercase" maxlength="1" data-pa-nokta-harf="' + i + '" placeholder="Harf" value="' + esc(n.harf || '') + '"><input class="pa-giris" data-pa-nokta-ayir="' + i + '" placeholder="Marka ayrımı (boş bırakılabilir): S-NF=Samsung, V-NF=Vestel" value="' + esc((n.ayir || []).map(x => x.ad + '=' + (x.markalar || []).join('|')).join(', ')) + '"><button type="button" class="pa-btn gri" style="padding:4px 9px" data-pa-nokta-sil="' + i + '">✕</button></div>').join('');
   noktaTaslak = L;
   h += '<div class="pa-sat" style="grid-template-columns:1fr auto auto"><input class="pa-giris" id="pa-nokta-yeni" placeholder="Yeni nokta adı (örn. AV)"><button type="button" class="pa-btn" id="pa-nokta-ekle">＋ Ekle</button><button type="button" class="pa-btn kirmizi" id="pa-nokta-kaydet">Kaydet</button></div></div>';
-  h += '<div class="pa-kart"><h4>Günlük kapanış raporu</h4><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="date" id="pa-kap-gun" class="pa-giris" style="width:auto" value="' + esc(kapGun) + '"><button type="button" class="pa-btn" id="pa-kap-goster">Raporu getir</button></div></div>';
+  h += '<div class="pa-kart"><h4>Günlük kapanış raporu</h4><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="date" id="pa-kap-gun" class="pa-giris" style="width:auto" value="' + esc(kapGun) + '"><button type="button" class="pa-btn" id="pa-kap-goster">Raporu getir</button><button type="button" class="pa-btn" id="pa-kap-mesaj">📱 WhatsApp mesajı</button></div></div>';
+  if (kapMesaj) h += '<div class="pa-kart"><h4>WhatsApp kapanış mesajı</h4><div class="pa-mesaj" id="pa-kap-metin" style="white-space:pre-wrap">' + esc(kapMesaj) + '</div><div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="pa-btn" id="pa-kap-kopya">📋 Kopyala</button><button type="button" class="pa-btn gri" id="pa-kap-wa">WhatsApp\'ta aç</button></div></div>';
   if (kapRapor) h += kapRaporHtml();
   return h;
 }
@@ -692,11 +699,72 @@ function kapRaporHtml() {
   return kapTablo(satilan, 'Bugün satılan', 'Satış kaydı bu gün açılanlar (kasa/kapanış mantığı).') + kapTablo(teslim, 'Bugün teslim edilen', 'Ürün bu gün müşteriye gidenler — prim bunlara göre hesaplanır.')
     + '<div class="pa-kart"><h4>Günlük mesaj</h4><div class="pa-mesaj">' + esc(msg) + '</div></div>';
 }
+// ═══ V12.29: WHATSAPP KAPANIŞ MESAJI ═══
+// Ciro (KDV hariç) + geçen hafta aynı gün / son 7 gün kıyası + tahsilat biçimleri (nakit düzeyi) + kişi bazlı: durum, kalan hedef, günlük gereken tutar.
+let kapMesaj = '';
+const kFmt = v => { const n = Math.round(Number(v || 0) / 1000); return n.toLocaleString('tr-TR') + 'k'; };
+const yuzFark = (b, o) => (o > 0 ? (b >= o ? '▲ %' : '▼ %') + Math.round(Math.abs(b - o) / o * 100) : '—');
+const bas2 = ad => { const p = String(ad || '?').trim().split(/\s+/); const bas = s => (s || '').charAt(0).toLocaleUpperCase('tr-TR'); return p.length > 1 ? bas(p[0]) + '.' + bas(p[p.length - 1]) : bas(p[0]); };
+function haftaIzinli(x, ay, g) { const hg = new Date(Date.UTC(Number(ay.slice(0, 4)), Number(ay.slice(5)) - 1, g)).getUTCDay(); return Array.isArray(x && x.haftaIzin) && x.haftaIzin.includes(hg); }
+function tahsilatToplam(satislar) {
+  const T = {}, ekle = (a, v) => { v = Number(v) || 0; if (v > 0) T[a] = (T[a] || 0) + v; };
+  for (const s of satislar) {
+    const f = s.fiyat; if (!f || !f.odeme) continue; const o = f.odeme, th = (Array.isArray(o.tahsilatlar) ? o.tahsilatlar : []).filter(r => r && Number(r.tutar) > 0);
+    const kartAd = /tüketici/i.test(String(o.zincir || o.kart || o.method || '')) ? 'Tüketici kredisi' : 'Kart/POS';
+    if (th.length) { th.forEach(r => ekle(r.tip === 'Teslimde' ? 'Teslimde nakit' : r.tip === 'EFT' ? 'EFT' : 'Nakit', r.tutar)); if (o.tip !== 'nakit') ekle(kartAd, o.kartTutar || Math.max(0, (Number(o.toplam) || 0) - th.reduce((a, r) => a + Number(r.tutar), 0))); }
+    else {
+      if (o.pesin > 0) ekle(/eft|havale/i.test(String(o.pesinSekli || '')) ? 'EFT' : 'Nakit', o.pesin);
+      if (o.tip === 'nakit') ekle(o.sekil === 'EFT' ? 'EFT' : 'Nakit', Math.max(0, (Number(o.toplam) || 0) - (Number(o.pesin) || 0)));
+      else ekle(o.tip === 'proje' ? (o.kart || 'Kart/POS') : kartAd, o.pesin > 0 ? o.kartTutar : o.toplam);
+    }
+    ekle('Samsung TR', f.disToplam);
+  }
+  return T;
+}
+async function kapMesajiUret() {
+  const b = kopru(), gun = kapGun;
+  try {
+    if (gun.slice(0, 7) !== ay) { ay = gun.slice(0, 7); sonuc = null; }
+    if (!sonuc) await hesapla();
+    if (!kapRapor) await kapGetir();
+    if (!sonuc || !kapRapor) return;
+    const A = ayar(), bas = Date.parse(gun + 'T00:00:00+03:00'), onceki = bas - 7 * 86400000;
+    const sn = await b.getDocs(b.query(b.collection(b.db, 'sales'), b.where('ts', '>=', new Date(onceki).toISOString()), b.where('ts', '<', new Date(bas).toISOString())));
+    const gecmis = sn.docs.map(d => ({ ...d.data(), id: d.id })), gunler = {};
+    for (let i = 1; i <= 7; i++) { const g = P.gunStr(bas - i * 86400000 + 12 * 3600000); gunler[g] = P.kapanisRaporu(gecmis.map(s => ({ sale: s, damga: P.damgaGecerli(s.prim), teslimT: Date.parse(s.ts) })), A, g, urunBul, 'satis').toplam; }
+    const gv = Object.values(gunler), calisan = gv.filter(v => v > 0), ort7 = calisan.length ? calisan.reduce((a, v) => a + v, 0) / calisan.length : 0;
+    const gecenHafta = gunler[P.gunStr(bas - 7 * 86400000 + 12 * 3600000)] || 0, S = kapRapor.satilan;
+    const [yy, mm, dd] = gun.split('-').map(Number), n = P.ayGunSayisi(ay), w = P.gunAgirliklari(A, ay), toplW = w.reduce((a, v) => a + v, 0), kalW = w.slice(dd).reduce((a, v) => a + v, 0);
+    const ayAd = new Date(gun + 'T12:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }), saat = P.gunStr(Date.now()) === gun ? new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }) : '';
+    let m = '📊 *KAPANIŞ* · ' + ayAd + (saat ? ' ' + saat : '') + '\n_Ay sonuna: kalan %' + Math.round(kalW / (toplW || 1) * 100) + ' · ' + (n - dd) + ' gün_\n\n';
+    const nk = S.noktalar.filter(x => x.kdvsiz > 0);
+    m += '*CİRO* (KDV hariç)\n' + (nk.length ? nk.map(x => x.nokta + ' *' + kFmt(x.kdvsiz) + '*').join(' · ') + ' = `' + kFmt(S.toplam) + '`' : 'Satış yok') + '\n';
+    if (gecenHafta > 0 || ort7 > 0) m += '_Geçen hafta aynı gün ' + kFmt(gecenHafta) + ' (' + yuzFark(S.toplam, gecenHafta) + ') · son 7 gün ort. ' + kFmt(ort7) + ' (' + yuzFark(S.toplam, ort7) + ')_\n';
+    const tah = tahsilatToplam((kapSatislar || [])), tk = Object.keys(tah).sort((a, c) => tah[c] - tah[a]);
+    if (tk.length) m += '\n*TAHSİLAT* (nakit düzeyi için)\n' + tk.map(k => k + ' ' + kFmt(tah[k])).join(' · ') + '\n';
+    const bugunKisi = {}; (S.kisiler || []).forEach(k => { bugunKisi[P.norm(k.ad)] = k.kdvsiz; });
+    const kl = sonuc.kisiler.filter(k => k.hedef > 0).map(k => {
+      const x = hedefTaslak[String(k.email).toLowerCase()] || hedefTaslak[k.email] || {}, izin = izinGunleri(x.izin && x.izin[ay], n);
+      let top = 0, gec = 0, kalanG = 0; for (let g = 1; g <= n; g++) { if (izin.has(g) || haftaIzinli(x, ay, g)) continue; top++; if (g <= dd) gec++; else kalanG++; }
+      const ilerleme = k.kdvsiz / k.hedef, beklenen = top ? gec / top : 0, oran = beklenen > 0 ? ilerleme / beklenen : 1, kalan = Math.max(0, k.hedef - k.kdvsiz);
+      return { ad: k.ad, ilerleme, kalan, kalanG, gunluk: kalanG ? kalan / kalanG : kalan, durum: kalan <= 0 ? '✅' : oran >= 1 ? '🟢' : oran >= 0.85 ? '🟡' : '🔴', bugun: bugunKisi[P.norm(k.ad)] || 0 };
+    }).sort((a, c) => c.ilerleme - a.ilerleme);
+    const tH = sonuc.kisiler.reduce((a, k) => a + (k.hedef > 0 ? k.hedef : 0), 0), tS = sonuc.kisiler.reduce((a, k) => a + (k.hedef > 0 ? k.kdvsiz : 0), 0);
+    if (kl.length) {
+      m += '\n🎯 *AY HEDEFİ* · ekip %' + Math.round(tS / (tH || 1) * 100) + '\n';
+      m += kl.map(k => k.durum + ' *' + bas2(k.ad) + '* %' + Math.round(k.ilerleme * 100) + ' · bugün ' + kFmt(k.bugun) + (k.kalan > 0 ? ' · günde `' + kFmt(k.gunluk) + '`' : ' · hedef tamam')).join('\n') + '\n';
+    }
+    m += '\n> Rakamlar KDV hariç, ' + ayAd + (saat ? ' ' + saat : '') + ' kapanış verisidir. "Günde" = kalan hedef ÷ kalan çalışma günü (izinler düşülür).';
+    kapMesaj = m;
+  } catch (e) { hata = 'Kapanış mesajı hazırlanamadı: ' + (e && e.message); kapMesaj = ''; }
+  yeniden();
+}
+let kapSatislar = [];
 async function kapGetir() {
   const b = kopru(), bas = Date.parse(kapGun + 'T00:00:00+03:00'), bit = bas + 86400000;
   try {
     const sn = await b.getDocs(b.query(b.collection(b.db, 'sales'), b.where('ts', '>=', new Date(bas).toISOString()), b.where('ts', '<', new Date(bit).toISOString())));
-    const sat = sn.docs.map(d => ({ ...d.data(), id: d.id })); sat.forEach(s => saleOnbellek.set(s.id, s));
+    const sat = sn.docs.map(d => ({ ...d.data(), id: d.id })); sat.forEach(s => saleOnbellek.set(s.id, s)); kapSatislar = sat;
     const sv = await teslimAraligi(bas, bit), tsat = await satisGetir(sv.map(x => x.id)), t = {}; sv.forEach(x => { t[x.id] = x.teslimEdildi && x.teslimEdildi.t; });
     const A = ayar();
     kapRapor = { satilan: P.kapanisRaporu(sat.map(s => ({ sale: s, damga: P.damgaGecerli(s.prim), teslimT: Date.parse(s.ts) })), A, kapGun, urunBul, 'satis'),
@@ -842,10 +910,11 @@ function ayarHtml() {
       const yz = !T.yok && hdf > 0 ? T.tahmin / hdf * 100 : 0, sinif = T.yok ? 'yok' : hdf > 0 ? (yz >= 100 ? 'iyi' : yz >= 85 ? 'sinir' : 'geri') : '';
       let h = '<div class="pa2-hd' + (acik ? ' acik' : '') + '"><button type="button" class="pa2-hd-ust" data-pa-hedefac="' + esc(k.email) + '"><span class="pa2-hd-ad">' + esc(k.ad) + '</span><span class="pa2-hd-h">' + (hdf > 0 ? TL(hdf) : '<i>hedef yok</i>') + '</span><span class="pa2-tahmin ' + sinif + '">' + (T.yok ? esc(T.yok) : '<b>' + TL(T.tahmin) + '</b>' + (hdf > 0 ? '<small>%' + Math.round(yz) + '</small>' : '')) + '</span><span class="pa2-hd-ok">' + (acik ? '▴' : '▾') + '</span></button>';
       if (!acik) return h + '</div>';
-      const izin = izinGunleri(x.izin && x.izin[ay], n);
+      const izin = izinTam(x, ay, n), hz = Array.isArray(x.haftaIzin) ? x.haftaIzin : [];
       h += '<div class="pa2-hd-det"><div class="pa2-hd-alan"><label>Her ay hedefi (₺)</label><input class="pa-giris" inputmode="decimal" data-pa-hedef="' + esc(k.email) + '" data-pa-ad="' + esc(k.ad) + '" value="' + esc(x.tutar ?? '') + '"></div>'
         + '<div class="pa2-hd-alan"><label>' + esc(P.ayAdi(ay)) + ' için özel hedef <small>(isteğe bağlı)</small></label><input class="pa-giris" inputmode="decimal" data-pa-hedef-ay="' + esc(k.email) + '" data-pa-ad="' + esc(k.ad) + '" value="' + esc(x.aylik && x.aylik[ay] != null ? x.aylik[ay] : '') + '"></div>'
-        + '<div class="pa2-hd-alan"><label>İzin günleri <small>(dokunarak seçin' + (izin.size ? ' · ' + izin.size + ' gün' : '') + ')</small></label><div class="pa2-izin">'
+        + '<div class="pa2-hd-alan"><label>Her hafta izinli gün <small>(sabit; her ay otomatik uygulanır)</small></label><div class="pa2-izin" style="grid-template-columns:repeat(7,1fr)">' + [[1, 'Pzt'], [2, 'Sal'], [3, 'Çar'], [4, 'Per'], [5, 'Cum'], [6, 'Cmt'], [0, 'Paz']].map(([d0, ad0]) => '<button type="button" class="pa2-izin-g' + (hz.includes(d0) ? ' on' : '') + '" data-pa-haftaizin="' + esc(k.email) + '|' + d0 + '|' + esc(k.ad) + '">' + ad0 + '</button>').join('') + '</div></div>'
+        + '<div class="pa2-hd-alan"><label>Özel izin günleri <small>(yıllık izin, rapor vb. · dokunarak seçin(dokunarak seçin' + (izin.size ? ' · ' + izin.size + ' gün' : '') + ')</small></label><div class="pa2-izin">'
         + Array.from({ length: n }, (_v, i) => { const g = i + 1, hg = new Date(Date.UTC(Number(ay.slice(0, 4)), Number(ay.slice(5)) - 1, g)).getUTCDay(); return '<button type="button" class="pa2-izin-g' + (izin.has(g) ? ' on' : '') + (buAy && g === g0 ? ' bugun' : '') + (hg === 0 ? ' pzr' : '') + '" data-pa-izingun="' + esc(k.email) + '|' + g + '|' + esc(k.ad) + '">' + g + '</button>'; }).join('') + '</div></div>';
       if (T.yok) h += '<div class="pa-not">Tahmin: ' + esc(T.yok) + '</div>';
       else h += '<div class="pa2-hd-ozet"><div><span>Bu ayki satış</span><b>' + TL(T.sat) + '</b></div><div><span>Çalışılan gün</span><b>' + T.calisGun + '</b></div><div><span>Kalan çalışılabilir gün</span><b>' + T.kalanGun + '</b></div><div><span>Ay sonu tahmini</span><b class="pa2-tahmin ' + sinif + '">' + TL(T.tahmin) + '</b></div></div>' + (T.calisGun < 4 ? '<div class="pa-not">⚠ Ayın başı olduğu için bu tahmin henüz oynak olabilir.</div>' : '');
@@ -904,7 +973,7 @@ async function ayarKaydet() {
     }
     await ayarKaydetBelge(t);
     const hd = {}; const emails = new Set([...Object.keys(hedefTaslak)]);
-    emails.forEach(em => { const x = hedefTaslak[em] || {}, tut = sayi(x.tutar), ak = {}; Object.keys(x.aylik || {}).forEach(a => { const v = sayi(x.aylik[a]); if (v > 0) ak[a] = v; }); const iz = {}; Object.keys(x.izin || {}).forEach(a => { const v = String(x.izin[a] || '').trim(); if (v && a >= ay) iz[a] = v.slice(0, 60); }); if (tut > 0 || Object.keys(ak).length || Object.keys(iz).length) hd[em.toLowerCase()] = { ad: x.ad || em, tutar: tut, ...(Object.keys(ak).length ? { aylik: ak } : {}), ...(Object.keys(iz).length ? { izin: iz } : {}) }; });
+    emails.forEach(em => { const x = hedefTaslak[em] || {}, tut = sayi(x.tutar), ak = {}; Object.keys(x.aylik || {}).forEach(a => { const v = sayi(x.aylik[a]); if (v > 0) ak[a] = v; }); const iz = {}; Object.keys(x.izin || {}).forEach(a => { const v = String(x.izin[a] || '').trim(); if (v && a >= ay) iz[a] = v.slice(0, 60); }); const hzk = (Array.isArray(x.haftaIzin) ? x.haftaIzin : []).filter(d0 => d0 >= 0 && d0 <= 6); if (tut > 0 || Object.keys(ak).length || Object.keys(iz).length || hzk.length) hd[em.toLowerCase()] = { ad: x.ad || em, tutar: tut, ...(hzk.length ? { haftaIzin: hzk } : {}), ...(Object.keys(ak).length ? { aylik: ak } : {}), ...(Object.keys(iz).length ? { izin: iz } : {}) }; });
     await hedefDocYaz(hd); hedefTaslak = hd;
     taslak = kopya(ayar()); mesaj = '✓ Ayarlar ve hedefler kaydedildi. Personel ekranlarına en geç 30 dk içinde yansır.';
   } catch (e) { hata = 'Kaydedilemedi: ' + (e && e.message) + (/permission/i.test(String(e && e.message)) ? ' — Firestore kuralları (Aşama H) yayınlanmamış olabilir.' : ''); }
@@ -919,6 +988,7 @@ function olayBagla() {
     const t = ev.target.closest('button,tr[data-pa-kisi],tr[data-pa-den],div[data-pa-kisi]'); if (!t) return;
     const d = t.dataset;
     if (d.paHedefac !== undefined) { acikHedef = acikHedef === d.paHedefac ? '' : d.paHedefac; return yeniden(); }
+    if (d.paHaftaizin !== undefined) { const [em, g, ad] = String(d.paHaftaizin).split('|'); hedefTaslak[em] = hedefTaslak[em] || { ad }; const hz = new Set(Array.isArray(hedefTaslak[em].haftaIzin) ? hedefTaslak[em].haftaIzin : []), gn = Number(g); if (hz.has(gn)) hz.delete(gn); else hz.add(gn); hedefTaslak[em].haftaIzin = [...hz].sort((p, q) => p - q); return yeniden(); }
     if (d.paIzingun !== undefined) { const [em, g, ad] = String(d.paIzingun).split('|'), n = P.ayGunSayisi(ay); hedefTaslak[em] = hedefTaslak[em] || { ad }; hedefTaslak[em].izin = hedefTaslak[em].izin || {}; const set = izinGunleri(hedefTaslak[em].izin[ay], n), gn = Number(g); if (set.has(gn)) set.delete(gn); else set.add(gn); hedefTaslak[em].izin[ay] = [...set].sort((p, q) => p - q).join(', '); return yeniden(); }
     if (d.paAlt) { alt = d.paAlt; if (alt === 'ayar' && !sonuc && yonetici()) { try { await ayarYukle(false); sonKayitlar = await ayKayitlari(ay, null); sonuc = sonucHesapla(); } catch (_e) { /* tahmin boş kalır */ } } return yeniden(); }
     if (d.paFiltre) { sorunFiltre = d.paFiltre; dzAcik = ''; return yeniden(); }
@@ -946,6 +1016,9 @@ function olayBagla() {
     if (t.id === 'pa-mhs-excel') return mhsExcel();
     if (d.paDen !== undefined) { denetimAcik = denetimAcik === d.paDen ? '' : d.paDen; return yeniden(); }
     if (d.paKisi !== undefined) { acikKisi = acikKisi === d.paKisi ? '' : d.paKisi; return yeniden(); }
+    if (t.id === 'pa-kap-mesaj') { const v = $('pa-kap-gun'); if (v && v.value) kapGun = v.value; kapRapor = null; return kapMesajiUret(); }
+    if (t.id === 'pa-kap-kopya') { try { await navigator.clipboard.writeText(kapMesaj); mesaj = '✓ Kopyalandı — WhatsApp grubuna yapıştırın.'; } catch (_e) { hata = 'Kopyalanamadı; metni seçip elle kopyalayın.'; } return yeniden(); }
+    if (t.id === 'pa-kap-wa') { window.open('https://wa.me/?text=' + encodeURIComponent(kapMesaj), '_blank'); return; }
     if (t.id === 'pa-kap-goster') { const v = $('pa-kap-gun'); if (v && v.value) kapGun = v.value; return kapGetir(); }
     if (t.id === 'pa-nokta-ekle') { const v = $('pa-nokta-yeni'), ad = v ? v.value.trim() : ''; if (!ad) return; noktaTaslak = noktaTaslak || noktaListesi(); noktaDomOku(noktaTaslak); if (noktaTaslak.some(n => P.norm(n.ad) === P.norm(ad))) { hata = 'Bu nokta zaten var.'; return yeniden(); } noktaTaslak.push({ ad }); await noktaKaydet(true); return; }
     if (d.paNoktaSil !== undefined) { const i = Number(d.paNoktaSil), l = noktaTaslak || noktaListesi(); noktaDomOku(l); if (!l[i]) return; if (!(await onay('"' + l[i].ad + '" noktası çıkarılsın mı? (Eski satışlar bozulmaz; yeni raporda "Diğer" altında görünür.)'))) return; noktaTaslak = l; noktaTaslak.splice(i, 1); await noktaKaydet(false); return; }
