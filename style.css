@@ -5411,3 +5411,6 @@ main#main-content {
 #cz-pop .cz-li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--border,#eee);font-size:.78rem}
 #cz-pop .cz-alt{font-size:.62rem;color:var(--text-3);margin-top:2px}
 #cz-pop .cz-ara{border:0;background:#1f2937;color:#fff;border-radius:9px;padding:6px 10px;font-size:.66rem;font-weight:600;cursor:pointer;white-space:nowrap}
+.cz-n{background:#eaf6f7;border-color:#bfe0e4;color:#1e6470}
+#cz-pop .cz-not{margin-top:3px;font-size:.7rem;color:var(--text-2,#374151);font-weight:500;line-height:1.4;white-space:normal}
+#cz-pop .cz-li>div{min-width:0;flex:1}

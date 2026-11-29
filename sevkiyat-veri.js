@@ -448,7 +448,7 @@ const GECMIS_AYAR = { 7: { gun: 14, lim: 300 }, 30: { gun: 45, lim: 800 } };
 export async function gecmisYukle(force, pencere) {
   const w = pencere === 30 ? 30 : 7;
   state.gecmisTsW = state.gecmisTsW || {};
-  if (!force && Date.now() - (state.gecmisTsW[w] || 0) < (depoYetkili() ? TTL_MS : 5 * TTL_MS)) return;
+  if (!force && Date.now() - (state.gecmisTsW[w] || 0) < (depoYetkili() ? (w === 30 ? 20 : 8) * 60 * 1000 : 5 * TTL_MS)) return;   // V12.26: geçmiş (14/45 gün, 300-800 belge) her dakika değil 8/20 dk'da bir; 'Yenile' zorlar
   const b = B(), a = GECMIS_AYAR[w];
   if (!depoYetkili()) {   // personel: yalnızca kendi kapanmış kayıtları (diğerleri “Müşteri sorgula” ile)
     const sn = await b.getDocs(b.query(b.collection(b.db, COL), b.where('satici', '==', eposta()), b.limit(300)));
