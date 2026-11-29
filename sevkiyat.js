@@ -60,12 +60,12 @@ import {
   eposta, yonetici, depoYetkili, gonderimYetkili, seriYetkili, kodAnahtar, kodEs, kalemListe, kalemTamam, durumHesapla, teslimTuru, gecikmeGun, kalemTur, gruplar, grupTeslim, markaServisleri, tumServisAdlari, kalemMarka, servisAdlari, MARKA_SERVIS, kalemKilitli, kismiTeslim, hepsiTeslim, grupPartileri, TUR_AD, TUR_KISA,
   state, kancalar, seriState, seriYukle, seriDogrula, seriSahibi, kalemSerisiz, bilinenOgren, durumEtiket, normSeri, cikisDurumu, tekYenile,
   yukle, gecmisYukle, aralikYukle, guncelle, olustur as olusturKayit, kayitUret, yeniIsSayisi, yetimSatislar, seriKilitleriniEsitle, maskeKimlik, maskeEposta, saticiAdi, csvAyristir, iceAktarPlan, iceAktarYaz, iceGrupDogrula, iceSunucuDenetim, iceCakisma, iceMevcutSatirlar, belgeNoDegistir, saticiNoktaDegistir, fiyatYaz, kisileriGetir, dosyaSatirlari, iceSayi, iceTarih, ICE_BASLIK, telNorm, dec
-} from './sevkiyat-veri.js?v=V12.27-20261129-1738';
-import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni } from './sevkiyat-belge.js?v=V12.27-20261129-1738';
-import { kameraTara } from './sevkiyat-kamera.js?v=V12.27-20261129-1738';
-import { stilEkle, ic } from './sevkiyat-stil.js?v=V12.27-20261129-1738';
-import * as Magaza from './sevkiyat-magaza.js?v=V12.27-20261129-1738';
-import * as Talep from './sevkiyat-talep.js?v=V12.27-20261129-1738';
+} from './sevkiyat-veri.js?v=V12.28-20261129-1831';
+import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni } from './sevkiyat-belge.js?v=V12.28-20261129-1831';
+import { kameraTara } from './sevkiyat-kamera.js?v=V12.28-20261129-1831';
+import { stilEkle, ic } from './sevkiyat-stil.js?v=V12.28-20261129-1831';
+import * as Magaza from './sevkiyat-magaza.js?v=V12.28-20261129-1831';
+import * as Talep from './sevkiyat-talep.js?v=V12.28-20261129-1831';
 
 const $ = id => document.getElementById(id);
 const SAYIM_MS = 4 * 60 * 1000;
@@ -795,6 +795,7 @@ function fiyatKartHtml(s) {
     (disVar ? '<div class="svk-fh">3P Tahsilat (mahsup kaydı)</div>' + f.dis.map(d => sat(esc(d.ad) + (d.magazaCeker ? '<small>mağaza kartı çeker · firmaya aktarılacak</small>' : ''), tl(d.tutar))).join('') : '') +
     (disVar ? '<div class="svk-fh">Mağazaya ödenecek</div>' : '<div class="svk-fh">Ödeme</div>') + (disVar && !(Number(o.toplam) > 0) ? sat('Mağazaya ödenecek tutar yok', tl(0)) : odemeSatirlari(f).map(x => sat(esc(x[0]), x[1])).join('')) +
     sat(disVar ? 'Müşterinin toplam ödeyeceği (firma + mağaza)' : 'Müşterinin ödeyeceği toplam', tl((Number(o.toplam) || 0) + (disVar ? Number(f.disToplam) || 0 : 0)), 'top') +
+    (o.elleDestek && yonetici() ? '<div class="svk-not" style="margin-top:6px">🏦 Elle destek düzeltmesi: diğer ürünler ' + tl(o.elleDestek.ekNakit) + ' (krediye ' + tl(o.elleDestek.ekTutar) + ') · şirkete maliyet ≈ <b>' + tl(o.elleDestek.maliyet) + '</b>' + (o.elleDestek.asildi ? ' <b style="color:#b91c1c">(tolerans üstü)</b>' : '') + '</div>' : '') +
     (f.vadeFarki > 0 && yonetici() ? '<div class="svk-not" style="margin-top:6px">Vade farkı / komisyon: <b>' + tl(f.vadeFarki) + '</b> (yalnızca yönetici görür; müşteri belgelerinde yer almaz)</div>' : '') +
     '</div></div>';
 }

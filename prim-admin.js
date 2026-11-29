@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.27-20261129-1738';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.27-20261129-1738';
+import * as P from './prim.js?v=V12.28-20261129-1831';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.28-20261129-1831';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -203,7 +203,7 @@ const satisBul = id => { const r = sonKayitlar.find(x => x.sale && (x.sale.id ==
 const indToplam = d => Math.max(0, (Number(d.personelInd) || 0) + (d.cekmeDahil ? 0 : Number(d.fiyatCekme) || 0));   // cekmeDahil: elle çekme zaten personelInd içinde
 const indKaynak = d => (d.personelInd > 0 && !(d.cekmeDahil && d.personelInd <= (Number(d.fiyatCekme) || 0)) ? 1 : 0) + (d.fiyatCekme > 0 ? 1 : 0);
 const indirimMetni = d => 'Liste <b>' + TL(d.listeToplam) + '</b> → ödenen <b>' + TL(d.odenenToplam) + '</b>';
-const IKON = { '🛠': '↘', '🔻': '↘', '🏷': '❖', '🧾': '⇄', '📉': '▲', '⚪': '○', '❓': '?', '✏️': '✎' };   // V12.7: rozetlerde sade, kurumsal simgeler (iç anahtar emoji kalır: filtreler bunlara bakar)
+const IKON = { '🏦': '₺', '🛠': '↘', '🔻': '↘', '🏷': '❖', '🧾': '⇄', '📉': '▲', '⚪': '○', '❓': '?', '✏️': '✎' };   // V12.7: rozetlerde sade, kurumsal simgeler (iç anahtar emoji kalır: filtreler bunlara bakar)
 const rozetHtml = z => '<span class="pa2-roz r' + z[2] + (z[3] ? ' ' + z[3] : '') + '"><i>' + (IKON[z[0]] || z[0]) + '</i>' + esc(z[1]) + '</span>';
 const musteriAd = s => String((s && s.custName) || '').replace(/&amp;/g, '&');
 // Her satışın "sorun" işaretleri: [simge, kısa metin, ciddiyet]
@@ -233,6 +233,10 @@ function sorunlar(x, k) {
   if (!(prim0 > 0)) u.push(['⚪', 'Prim çıkmadı (₺0)', 2]);
   if ((d.kalemler || []).some(l => l.gam && l.tur !== 'sigorta' && P.gamBul(A, l.gam).bilinmiyor)) u.push(['❓', 'Ürün gamı tanımsız', 2]);
   if (yz >= 10 && k && yz > k.ekipIndirimOrani + 3) u.push(['📉', 'Yüksek indirim düzeyi', 2]);
+  try {   // V12.28: kredi destekli satışta personel kredi toplamını elle yazdıysa
+    const sl = satisBul(x.saleNo), ed = sl && sl.fiyat && sl.fiyat.odeme && sl.fiyat.odeme.elleDestek;
+    if (ed && ed.maliyet > 0) u.push(['🏦', 'Elle destek düzeltmesi · maliyet ≈ ' + TL(ed.maliyet), ed.asildi ? 2 : 0]);
+  } catch (_e) { /* yoksay */ }
   if (d.duzeltme) u.push(['✏️', 'Yönetici düzeltti', 0]);
   return u;
 }
