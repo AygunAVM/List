@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.26-20261129-1154';
+const APP_BUILD_VERSION = 'V12.27-20261129-1738';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -5561,7 +5561,7 @@ function _calcAbakusKredi(resEl, zRows, nakit, kurum) {
     if (vG > 0 && AK.mod === 'aylik') kdDurum = { ok: false, mesaj: 'Destekli planda aylık taksit anlaşması yapılamaz; <b>Genel toplam</b> girin.' };
     else if (gerekliPesin < -0.5) kdDurum = { ok: false, mesaj: 'Anlaşılan genel toplam (' + fmtK(vG) + '), destekli plan tutarından (' + fmtK(kd.tutar) + ') küçük olamaz.' };
     else if (Math.abs((_pk.tutar || 0) - Math.max(0, gerekliPesin)) <= (vG > 0 && AK.mod === 'toplam' ? 0.5 : 1)) kdDurum = { ok: true };
-    else kdDurum = { ok: false, ekle: gerekliPesin > 0.5, mesaj: gerekliPesin > 0.5
+    else kdDurum = { ok: false, gerekli: gerekliPesin, ekle: gerekliPesin > 0.5, vG: vG > 0 && AK.mod === 'toplam' ? vG : 0, mesaj: gerekliPesin > 0.5
       ? (vG > 0 && AK.mod === 'toplam' ? 'Anlaşılan genel toplam ' + fmtK(vG) + ' → kredi ' + fmtK(kd.tutar) + ' sabit; ' : 'Diğer ürünler için ') + '<b>tahsilat toplamı ' + fmtK(gerekliPesin) + '</b> olmalı (şu an ' + fmtK(_pk.tutar || 0) + ').'
       : 'Sepette yalnızca destekli ürün var: tahsilat gerekmez. Şu an <b>' + fmtK(_pk.tutar || 0) + '</b> tahsilat var; silin.' };
   }
@@ -5576,6 +5576,20 @@ function _calcAbakusKredi(resEl, zRows, nakit, kurum) {
       const lbl0 = kurum + ' ' + kd.plan + ' · %' + String(kd.destek).replace('.', ',') + ' destek';
       html += '<div style="background:#ecfdf5;border:1px solid #a7f3d0;color:#047857;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:.72rem;font-weight:600;line-height:1.5">🏦 <b>' + lbl0 + '</b> planı henüz seçilemiyor<br>' + kdDurum.mesaj
         + (kdDurum.ekle ? '<div><button type="button" onclick="tahEkle(\'Nakit\')" style="margin-top:7px;background:#047857;color:#fff;border:0;border-radius:8px;padding:7px 14px;font-size:.72rem;font-weight:700;cursor:pointer">➕ Tahsilat ekle</button></div>' : '') + '</div>';
+    }
+    // V12.27: diğer ürünler de AYNI krediye eklenebilsin (müşteri sepetin tamamını taksitlendirmek isterse) — ek tutar planın TAM oranıyla (destek yalnız kampanyalı üründe)
+    if (kd && kdDurum && !kdDurum.ok && kdDurum.ekle && !(kdDurum.vG > 0) && !(_pk.tutar > 0)) {
+      const satirK = zRows.find(r => { if (kd.erteleme) return Object.keys(r).some(k0 => { const pl = _krediPlanSutunu(k0); return pl && pl.plan === kd.plan; }); return parseFloat(r[kd.taksit + 'Taksit']) > 0; });
+      const oranK = (() => { if (!satirK) return NaN; if (kd.erteleme) { const k = Object.keys(satirK).find(k0 => { const pl = _krediPlanSutunu(k0); return pl && pl.plan === kd.plan; }); return k ? parseFloat(String(satirK[k]).replace(',', '.')) : NaN; } return parseFloat(String(satirK[kd.taksit + 'Taksit']).replace(',', '.')); })();
+      if (!isNaN(oranK) && oranK > 0) {
+        const ekNakit = _abKurus(kdDurum.gerekli), ekTutar = Math.ceil(ekNakit * (1 + oranK / 100) / 10) * 10, topK = kd.tutar + ekTutar, bK = _abTaksitBol(topK, kd.taksit);
+        const lblT = kurum + ' ' + kd.plan + ' · %' + String(kd.destek).replace('.', ',') + ' destek + ek ürün';
+        const rowT = JSON.stringify({ kart: kurum, taksit: kd.taksit, tahsilat: topK, kartTutar: topK, pesin: 0, pesinSekli: '', tahsilatlar: [], aylik: bK.aylik, zincir: (satirK && satirK.Zincir) || kurum, label: lblT, oran: oranK, ekIndirim: 0, stdToplam: topK, sonTaksit: bK.son, banka: null, tip: 'kredi', krediPlan: kd.plan, krediDestek: kd.destek, krediEk: { nakit: ekNakit, tutar: ekTutar }, hedefAnahtar: 'T' + kd.plan }).replace(/"/g, '&quot;');
+        html += '<div class="ab-kredi-table-wrap"><table class="ab-kredi-table"><thead><tr><th colspan="3" style="background:#ecfdf5;color:#047857">🏦 Tamamı krediye (' + fmtK(kd.tutar) + ' destekli + ' + fmtK(ekNakit) + ' diğer ürünler)</th></tr></thead><tbody>'
+          + `<tr class="ab-kredi-row" data-abrow="${rowT}" onclick="abSatirTikla(this)"><td><span class="ab-kredi-vade">${kd.erteleme ? kd.erteleme + ' Ay Ertele · ' + kd.taksit + ' Taksit' : kd.taksit + ' Ay'}</span><span class="ab-kredi-oran">${fmtK(kd.tutar)} + ${fmtK(ekTutar)} (diğer ürünler %${String(oranK).replace('.', ',')} vade farkıyla)</span></td>`
+          + `<td><span class="ab-kredi-aylik">${fmtN(bK.aylik)} ₺</span>${bK.son > 0 ? '<span style="font-size:.6em;color:#7c3aed;display:block">son taksit ' + fmtK(bK.son) + '</span>' : ''}</td>`
+          + `<td><span class="ab-kredi-toplam">${fmtN(topK)} ₺</span></td></tr></tbody></table></div>`;
+      }
     }
     if (kd && kdDurum && kdDurum.ok) {
       const b = _abTaksitBol(kd.tutar, kd.taksit);
