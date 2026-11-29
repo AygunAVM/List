@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.25-20261129-1003';
+const APP_BUILD_VERSION = 'V12.26-20261129-1154';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -2387,17 +2387,23 @@ const _anahtarOnbellek = new Map(); // sütun imzası → {urunKey,descKey,...}
 // ═══ V12.23: KAMPANYA ROZET ŞERİDİ (ürün listesi) ═══
 // Uzun kampanya metni yerine renkli rozetler: 🔒 kilitli (sarı) · ⎇ birleşen (mavi) · ❖ proje/kredi (yeşil/mor) · diğer gri. İlk 3 görünür, kalanı "+N". Rozete basınca tüm kampanyalar + liste filtresi.
 function _campRozetAyir(desc) {
-  const out = [], re = /\s*([^\[\]]*?)\s*\[(\d{1,2}\.\d{1,2}\.\d{2,4})\]([^\s\[]*)/g;
+  // Biçim: "metin [GG.AA.YY]işaret" — işaret 🔒 ⎇ ⌗ ❖ ✦ (yalnız bunlar; sonraki kampanya adına yapışık yazılmış olabilir).
+  // ✦ metin içinde ayraç olarak da geçer ("QR'sız +925 ✦EA+SFS 109.999 [..]❖"): ✦'den önceki parça tarihsiz bilgi, sonraki parça kampanyadır.
+  const out = [], re = /([^\[\]]*?)\[(\d{1,2}\.\d{1,2}\.\d{2,4})\]((?:🔒|⎇|⌗|❖|✦|︎|️)*)/g;
   let m, son = 0;
-  while ((m = re.exec(desc)) !== null) {
-    const metin = m[1].trim(); son = re.lastIndex;
-    if (!metin) continue;
+  const kur = (metin, tarih, isr) => {
+    metin = metin.trim(); if (!metin) return;
     const ad = (metin.match(/^\S+/) || [''])[0], kalan = metin.slice(ad.length);
     const kredi = /%\d/.test(ad), tutar = (kalan.match(/[-+]?\d[\d.,]*[kK]?/) || [''])[0], kosul = (kalan.match(/\(([^)]*)\)/) || ['', ''])[1];
-    const isr = m[3] || '';
     const tur = isr.includes('🔒') ? 'k' : kredi ? 'kr' : isr.includes('❖') ? 'g' : isr.includes('⎇') ? 's' : isr.includes('✦') ? 'b' : isr.includes('⌗') ? 'n' : 'x';
-    if (tur === 'b') out.push({ ad: metin.length > 26 ? metin.slice(0, 25) + '…' : metin, tam: metin, tutar: '', kosul: metin.length > 26 ? metin : '', tarih: m[2], tur, isr });
-    else out.push({ ad: kredi ? ad.replace(/%.*$/, '') : ad, tam: metin, tutar: kredi ? '' : tutar.replace(/^-/, '−'), kosul, tarih: m[2], tur, isr });
+    if (tur === 'b') out.push({ ad: metin.length > 26 ? metin.slice(0, 25) + '…' : metin, tam: metin, tutar: '', kosul: '', tarih, tur, isr });
+    else out.push({ ad: kredi ? ad.replace(/%.*$/, '') : ad, tam: metin, tutar: kredi ? '' : tutar.replace(/^-/, '−'), kosul, tarih, tur, isr });
+  };
+  while ((m = re.exec(desc)) !== null) {
+    son = re.lastIndex;
+    const parcalar = m[1].split('✦');
+    for (let i = 0; i < parcalar.length - 1; i++) kur(parcalar[i], '', '✦');
+    kur(parcalar[parcalar.length - 1], m[2], m[3] || '');
   }
   return { list: out, artik: desc.slice(son).trim() };
 }
@@ -2407,7 +2413,7 @@ function _campRozetHtml(desc) {
     if (!list.length) return '<span class="product-desc">' + desc + '</span>';
     const oncelik = { k: 0, kr: 1, g: 2, s: 3, n: 4, b: 5, x: 6 }, sirali = list.slice().sort((a, b) => oncelik[a.tur] - oncelik[b.tur]);
     const veri = encodeURIComponent(JSON.stringify(sirali));
-    const chip = r => '<span class="cz-chip cz-' + r.tur + '">' + ({ k: '🔒 ', kr: '🏦 ', s: '⎇ ', n: '⌗ ', b: '✦ ' }[r.tur] || '') + _esc(r.ad) + (r.tutar ? ' <i>' + _esc(r.tutar) + '</i>' : '') + '</span>';
+    const chip = r => '<span class="cz-chip cz-' + r.tur + '" title="' + _esc(r.tam) + '">' + ({ k: '🔒 ', kr: '🏦 ', s: '⎇ ', n: '⌗ ', b: '✦ ' }[r.tur] || '') + _esc(r.ad) + (r.tutar ? ' <i>' + _esc(r.tutar) + '</i>' : '') + '</span>';
     const gor = sirali.slice(0, 3).map(chip).join(''), kalan = sirali.length - 3;
     return '<span class="cz-satir" data-cz="' + veri + '">' + gor + (kalan > 0 ? '<span class="cz-chip cz-x">+' + kalan + '</span>' : '') + '</span>' + (artik ? '<span class="product-desc">' + _esc(artik) + '</span>' : '');
   } catch (_e) { return '<span class="product-desc">' + desc + '</span>'; }
@@ -2422,7 +2428,7 @@ document.addEventListener('click', function (e) {
   const p = document.createElement('div'); p.id = 'cz-pop';
   const tn = { k: '🔒 Kendine özgü kampanya', kr: '🏦 Banka destekli plan', g: '❖ Proje fiyatı (sabit fiyat)', s: '⎇ Birleşebilen kampanya', n: '⌗ Koşul yoksa tüm kampanyalarla birleşebilir', b: '✦ Bilgilendirme', x: 'Kampanya' };
   p.innerHTML = '<div class="cz-ust"><b>Kampanyalar</b><button type="button" class="cz-x-btn" aria-label="Kapat">✕</button></div>' + list.map((r, i) =>
-    '<div class="cz-li"><div><span class="cz-chip cz-' + r.tur + '">' + _esc(r.tur === 'b' ? 'Bilgi' : r.ad) + '</span> <b>' + _esc(r.tutar) + '</b><div class="cz-alt">' + tn[r.tur] + (r.tur === 'b' ? '' : r.kosul ? ' · koşul ' + _esc(r.kosul) : '') + ' · ' + _esc(r.tarih) + (r.tur === 'b' ? '<div class="cz-not">' + _esc(r.tam) + '</div>' : '') + '</div></div>'
+    '<div class="cz-li"><div><span class="cz-chip cz-' + r.tur + '">' + _esc(r.tur === 'b' ? 'Bilgi' : r.ad) + '</span> <b>' + _esc(r.tutar) + '</b><div class="cz-alt">' + tn[r.tur] + (r.tur === 'b' ? '' : r.kosul ? ' · koşul ' + _esc(r.kosul) : '') + (r.tarih ? ' · ' + _esc(r.tarih) : '') + '<div class="cz-not">' + _esc(r.tam) + '</div>' + '</div></div>'
     + (r.tur === 'b' ? '' : '<button type="button" class="cz-ara" data-ad="' + _esc(r.ad) + '">Bu kampanyalı ürünler</button>') + '</div>').join('');
   p.addEventListener('click', ev => {
     if (ev.target.closest('.cz-x-btn')) { _czKapat(); return; }
