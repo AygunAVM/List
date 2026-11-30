@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.29-20261129-2231';
+const APP_BUILD_VERSION = 'V12.30-20261130-1527';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -508,7 +508,7 @@ function _fbSerialize(obj) {
 //  3) "Yenile" butonları force=true ile çağırır ve TTL'i görmezden gelir.
 //  4) sipariş/analytics/motd de artık proposals/sales gibi localStorage'a
 //     yazılıyor — reload sonrası TTL içindeyse ekran boş kalmasın diye.
-const _FETCH_TTL_MS = 15 * 60 * 1000; // Rev 11.8: 4 dk → 15 dk (Firestore okuma tasarrufu; 'Yenile' düğmesi TTL'i atlar)
+const _FETCH_TTL_MS = 45 * 60 * 1000; // Rev 11.8: 4 dk → 15 dk (Firestore okuma tasarrufu; 'Yenile' düğmesi TTL'i atlar)
 
 function _fetchIsFresh(tsKey) {
   const ts = Number(localStorage.getItem(tsKey) || 0);
@@ -524,7 +524,7 @@ async function fetchProposalsOnce(force = false) {
     return true; // taze — ağa hiç gidilmedi
   }
   try {
-    const snap = await getDocs(query(_colProp(), orderBy('ts', 'desc'), limit(isAdmin() ? 300 : 150))); // Rev 11.8: personel son 150
+    const snap = await getDocs(query(_colProp(), orderBy('ts', 'desc'), limit(isAdmin() ? 200 : 100))); // okuma tasarrufu: 300/150 → 200/100
     proposals = snap.docs.map(d => d.data());
     localStorage.setItem('aygun_proposals', JSON.stringify(proposals));
     window._propLastFetchTs = Date.now();
@@ -567,7 +567,7 @@ async function fetchSiparisOnce(force = false) {
     return true; // taze — ağa hiç gidilmedi
   }
   try {
-    const snap = await getDocs(query(_colSiparis(), orderBy('ts', 'desc'), limit(isAdmin() ? 300 : 150)));
+    const snap = await getDocs(query(_colSiparis(), orderBy('ts', 'desc'), limit(isAdmin() ? 200 : 100)));
     window._siparisData = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     localStorage.setItem('aygun_siparis', JSON.stringify(window._siparisData));
     _markFetched('aygun_siparis_ts');
@@ -1550,12 +1550,30 @@ async function adminRunJanitor() {
   renderArchivedProposals();
 }
 
+// ASAMA-L: 🏁 Kapanış raporu düğmesi — yalnız profilde KapanisYetkili=true olan kullanıcıya, belirlenen saat aralığında (İstanbul) görünür.
+function _kapanisBtnGuncelle() {
+  const btn = document.getElementById('kapanis-btn'); if (!btn) return;
+  let goster = false;
+  try {
+    if (currentUser && currentUser.KapanisYetkili === true) {
+      const bas = Number.isFinite(Number(currentUser.KapanisBas)) && currentUser.KapanisBas !== '' && currentUser.KapanisBas != null ? Number(currentUser.KapanisBas) : 21;
+      const bit = Number.isFinite(Number(currentUser.KapanisBit)) && currentUser.KapanisBit !== '' && currentUser.KapanisBit != null ? Number(currentUser.KapanisBit) : 23;
+      const saat = Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Europe/Istanbul' }));
+      goster = saat >= bas && saat < bit;
+    }
+  } catch (_e) { goster = false; }
+  btn.style.display = goster ? 'inline-flex' : 'none';
+}
+window._kapanisBtnGuncelle = _kapanisBtnGuncelle;
+if (!window._kapanisBtnTimer) { window._kapanisBtnTimer = setInterval(() => { try { _kapanisBtnGuncelle(); } catch (_e) { /* yoksay */ } }, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { try { _kapanisBtnGuncelle(); } catch (_e) { /* yoksay */ } } }); }
+
 async function showApp() {
   try { if (window.Magaza) window.Magaza.baslat(); } catch(_e) {}   // V11.23: mağaza/depo seçimi
   document.getElementById('login-screen').style.display = 'none';
   document.getElementById('app-content').style.display = 'block';
   const ab = document.getElementById('admin-btn');
   if (ab) ab.style.display = isAdmin() ? 'flex' : 'none';
+  try { window._kapanisBtnGuncelle && window._kapanisBtnGuncelle(); } catch (_e) { /* yoksay */ }
 
   // ── Tab bar butonları ──
   // Admin butonu: sadece admin
@@ -1894,6 +1912,7 @@ function _profilDinle() {
     const taze = _kyProfil(snap.data(), em);
     const yetkiDegisti = ['Rol', 'MagazaTipi', 'SepetTipi'].some(k => String(currentUser[k] || '') !== String(taze[k] || ''));
     currentUser = { ...currentUser, ...taze };
+    try { window._kapanisBtnGuncelle && window._kapanisBtnGuncelle(); } catch (_e) { /* yoksay */ }
     const hatirla = !!localStorage.getItem('aygun_user');
     if (hatirla) { try { localStorage.setItem('aygun_user', JSON.stringify(currentUser)); } catch (_e) { /* yoksay */ } }
     if (yetkiDegisti) {
@@ -2726,6 +2745,7 @@ function fmtDate(iso) { return new Date(iso).toLocaleString('tr-TR', { day: '2-d
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
 // Toast bildirim fonksiyonu
+window.showToast = (...a) => showToast(...a);
 function showToast(message, type = 'info') {
   const ct = document.getElementById('change-toast');
   if (!ct) return;
@@ -13614,6 +13634,9 @@ function kullaniciDuzenle(email) {
     + '<div id="ky-ist" style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px;">'
     + markalar.map(m => '<label style="display:flex;align-items:center;gap:4px;font-size:13px;border:1px solid #ccc;border-radius:16px;padding:4px 10px;"><input type="checkbox" value="' + _kyH(m) + '"' + (seciliK.has(m.toLowerCase()) ? ' checked' : '') + '>' + _kyH(m) + '</label>').join('')
     + '</div>'
+    + '<div style="border:1px solid #e5e5ea;border-radius:12px;padding:10px;margin:0 0 12px;"><label style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;"><input id="ky-kapanis" type="checkbox"' + (u.KapanisYetkili === true ? ' checked' : '') + '> 🏁 Kapanış raporu butonu</label>'
+    + '<div style="font-size:11px;color:#888;margin:4px 0 8px;">İşaretlenince bu kullanıcının üst çubuğunda 🏁 düğmesi çıkar; basınca günlük kapanış raporu kopyalanır. Başka bir şey göstermez.</div>'
+    + '<div style="display:flex;align-items:center;gap:6px;font-size:13px;">Görünme saati: <input id="ky-kap-bas" type="number" min="0" max="23" value="' + (Number.isFinite(Number(u.KapanisBas)) && u.KapanisBas !== '' && u.KapanisBas != null ? Number(u.KapanisBas) : 21) + '" style="width:56px;padding:6px;border:1px solid #ccc;border-radius:8px;"> – <input id="ky-kap-bit" type="number" min="1" max="24" value="' + (Number.isFinite(Number(u.KapanisBit)) && u.KapanisBit !== '' && u.KapanisBit != null ? Number(u.KapanisBit) : 23) + '" style="width:56px;padding:6px;border:1px solid #ccc;border-radius:8px;"> (saat)</div></div>'
     + '<label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:6px;"><input id="ky-kilitli" type="checkbox"' + (u.Kilitli === true ? ' checked' : '') + ((benim || yeni) ? ' disabled' : '') + '> Hesabı kapat (girişi engelle)</label>'
     + (yeni ? '<div style="font-size:11px;color:#888;margin-bottom:6px;">Kaydedince giriş hesabı otomatik açılır ve geçici şifre gösterilir.</div>' : '')
     + (yeni ? '' : '<div style="display:flex;gap:8px;margin:8px 0;"><button id="ky-sifre" style="flex:1;padding:10px;border:1px solid #ccc;border-radius:10px;background:#fff;font-size:13px;">🔑 Şifre sıfırla / hesabı aç</button>'
@@ -13638,6 +13661,11 @@ function kullaniciDuzenle(email) {
       MagazaTipi: q('#ky-magaza').value, SepetTipi: q('#ky-sepet').value,
       Istisna: [...ov.querySelectorAll('#ky-ist input:checked')].map(c => c.value).join(',')
     };
+    if (!yeni) {   // ASAMA-L: kapanış raporu butonu (yalnız düzenlemede; yeni kullanıcıda önce oluştur, sonra düzenle)
+      veri.KapanisYetkili = !!q('#ky-kapanis').checked;
+      veri.KapanisBas = Math.max(0, Math.min(23, parseInt(q('#ky-kap-bas').value, 10) || 0));
+      veri.KapanisBit = Math.max(1, Math.min(24, parseInt(q('#ky-kap-bit').value, 10) || 23));
+    }
     const kilitliYeni = benim ? false : q('#ky-kilitli').checked;
     b.disabled = true; b.textContent = 'Kaydediliyor…';
     try {

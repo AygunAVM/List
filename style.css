@@ -5414,3 +5414,8 @@ main#main-content {
 .cz-n{background:#eaf6f7;border-color:#bfe0e4;color:#1e6470}
 #cz-pop .cz-not{margin-top:3px;font-size:.7rem;color:var(--text-2,#374151);font-weight:500;line-height:1.4;white-space:normal}
 #cz-pop .cz-li>div{min-width:0;flex:1}
+
+/* ASAMA-L: kapanış raporu düğmesi (üst çubuk) */
+.kapanis-btn { align-items:center; justify-content:center; width:32px; height:32px; border-radius:50%; border:1px solid rgba(212,175,55,.55); background:linear-gradient(145deg,#2b2b2e,#111); color:#fff; font-size:16px; line-height:1; cursor:pointer; box-shadow:0 1px 4px rgba(0,0,0,.25); padding:0; -webkit-tap-highlight-color:transparent; transition:transform .12s; }
+.kapanis-btn:active { transform:scale(.92); }
+.kapanis-btn[disabled] { opacity:.55; }

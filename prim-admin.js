@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.29-20261129-2231';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.29-20261129-2231';
+import * as P from './prim.js?v=V12.30-20261130-1527';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.30-20261130-1527';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -200,8 +200,9 @@ const renkAl = ad => { let h = 0; String(ad || '?').split('').forEach(c => { h =
 const bas = ad => String(ad || '?').trim().charAt(0).toLocaleUpperCase('tr');
 const satisBul = id => { const r = sonKayitlar.find(x => x.sale && (x.sale.id === id || x.sale.satisNo === id)); return r ? r.sale : {}; };
 // V12.7: İNDİRİM = Teklif taslağında fiyatı düşürme (fiyat elle çekme) + Anlaşılan tutarda fiyatı düşürme (pazarlık) — ikisi de indirimdir; kampanya (❖ ✦ ⌗ ⎇) indirimi şirkete maliyet değildir, ayrı gösterilir.
-const indToplam = d => Math.max(0, (Number(d.personelInd) || 0) + (d.cekmeDahil ? 0 : Number(d.fiyatCekme) || 0));   // cekmeDahil: elle çekme zaten personelInd içinde
-const indKaynak = d => (d.personelInd > 0 && !(d.cekmeDahil && d.personelInd <= (Number(d.fiyatCekme) || 0)) ? 1 : 0) + (d.fiyatCekme > 0 ? 1 : 0);
+const _cekDahil = d => !!d.cekmeDahil || ((Number(d.fiyatCekme) || 0) > 0 && (Number(d.personelInd) || 0) >= (Number(d.fiyatCekme) || 0) - 0.5);   // eski damgalı kayıtlarda (V12.19 öncesi) cekmeDahil yok: personel indirimi elle çekmeye eşit/büyükse zaten içinde sayılır (8.000 → 16.000 hatası)
+const indToplam = d => Math.max(0, (Number(d.personelInd) || 0) + (_cekDahil(d) ? 0 : Number(d.fiyatCekme) || 0));   // cekmeDahil: elle çekme zaten personelInd içinde
+const indKaynak = d => (d.personelInd > 0 && !(_cekDahil(d) && d.personelInd <= (Number(d.fiyatCekme) || 0)) ? 1 : 0) + (d.fiyatCekme > 0 ? 1 : 0);
 const indirimMetni = d => 'Liste <b>' + TL(d.listeToplam) + '</b> → ödenen <b>' + TL(d.odenenToplam) + '</b>';
 const IKON = { '🏦': '₺', '🛠': '↘', '🔻': '↘', '🏷': '❖', '🧾': '⇄', '📉': '▲', '⚪': '○', '❓': '?', '✏️': '✎' };   // V12.7: rozetlerde sade, kurumsal simgeler (iç anahtar emoji kalır: filtreler bunlara bakar)
 const rozetHtml = z => '<span class="pa2-roz r' + z[2] + (z[3] ? ' ' + z[3] : '') + '"><i>' + (IKON[z[0]] || z[0]) + '</i>' + esc(z[1]) + '</span>';
@@ -571,7 +572,7 @@ async function hesapla() {
     const ad = aktifDonem(); hesapDonem = ad; if (ad) ay = ad.bas.slice(0, 7);
     sonKayitlar = await ayKayitlari(ay, ad ? P.donemBilgi(ay, ad) : null); let ek = 0; bekleyenKayitlar = [];
     if (ayar().sevkiyatsizSay && !ad) { const dn = await ayDenetim(ay); dn.filter(x => x.durum === 'sevkiyatsiz').forEach(x => { sonKayitlar.push({ sale: x.sale, damga: P.damgaGecerli(x.sale.prim), teslimT: Date.parse(x.sale.ts) }); ek++; }); }
-    sonuc = sonucHesapla(); dzAcik = ''; destekVeri = null; try { await destekYukle(); } catch (_e) { /* */ }
+    sonuc = sonucHesapla(); dzAcik = ''; destekVeri = null; if (!kapSade) { try { await destekYukle(); } catch (_e) { /* */ } }
     mesaj = (sonKayitlar.length - ek) + ' teslim edilmiş satış okundu' + (ek ? ' + ' + ek + ' sevkiyatsız satış (satış tarihiyle)' : '') + '.';
   } catch (e) { hata = 'Hesap yapılamadı: ' + (e && e.message); sonuc = null; }
   yeniden();
@@ -701,9 +702,43 @@ function kapRaporHtml() {
 }
 // ═══ V12.29: WHATSAPP KAPANIŞ MESAJI ═══
 // Ciro (KDV hariç) + geçen hafta aynı gün / son 7 gün kıyası + tahsilat biçimleri (nakit düzeyi) + kişi bazlı: durum, kalan hedef, günlük gereken tutar.
-let kapMesaj = '';
+let kapMesaj = '', kapSade = false;
+// ASAMA-L: 🏁 düğmesi — yalnız KapanisYetkili kullanıcı; raporu üretir ve panoya kopyalar (başka ekran açmaz).
+async function kapanisRaporuKopyala(btn) {
+  if (kapSade) return;
+  const kul = kullanici() || {}; if (!(kul.KapanisYetkili === true || yonetici())) return;
+  const toast = (m, t) => { try { (W.showToast || (() => {}))(m, t || 'info'); } catch (_e) { /* yoksay */ } };
+  kapSade = true; if (btn) { btn.disabled = true; btn.style.opacity = '.55'; }
+  let ok = false;
+  const hazirla = (async () => {
+    cssEkle(); await ayarYukle(false); if (!hedeflerYuklendi) await hedefleriYukle();
+    kapGun = P.gunStr(Date.now()); ay = kapGun.slice(0, 7); sonuc = null; kapRapor = null; kapMesaj = ''; hata = '';
+    const h0 = hata; await kapMesajiUret();
+    if (!kapMesaj) throw new Error(hata || h0 || 'Rapor hazırlanamadı');
+    return kapMesaj;
+  })();
+  try {
+    toast('🏁 Rapor hazırlanıyor…', 'info');
+    try {
+      if (W.ClipboardItem && navigator.clipboard && navigator.clipboard.write) { await navigator.clipboard.write([new W.ClipboardItem({ 'text/plain': hazirla.then(t => new Blob([t], { type: 'text/plain' })) })]); ok = true; }
+    } catch (_e) { /* yedek yol aşağıda */ }
+    const metin = await hazirla;
+    if (!ok) { try { await navigator.clipboard.writeText(metin); ok = true; } catch (_e) { /* panel gösterilecek */ } }
+    if (ok) toast('✓ Kapanış raporu kopyalandı — WhatsApp\'a yapıştırın.', 'success');
+    else kapanisPanel(metin);
+  } catch (e) { toast('Rapor alınamadı: ' + (e && e.message ? e.message : e), 'error'); }
+  finally { kapSade = false; if (btn) { btn.disabled = false; btn.style.opacity = ''; } }
+}
+function kapanisPanel(metin) {   // pano izni yoksa: metin + Kopyala düğmesi
+  const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.innerHTML = '<div style="background:#fff;color:#111;border-radius:16px;padding:16px;max-width:380px;width:100%;max-height:88vh;display:flex;flex-direction:column"><b style="margin-bottom:8px">🏁 Kapanış raporu</b><textarea readonly style="flex:1;min-height:240px;font-size:13px;padding:8px;border:1px solid #ccc;border-radius:10px;white-space:pre-wrap">' + esc(metin) + '</textarea><div style="display:flex;gap:8px;margin-top:10px"><button type="button" id="kp-kapat" style="flex:1;padding:11px;border:1px solid #ccc;border-radius:10px;background:#fff">Kapat</button><button type="button" id="kp-kopya" style="flex:1;padding:11px;border:0;border-radius:10px;background:#1C1C1E;color:#fff;font-weight:600">Kopyala</button></div></div>';
+  document.body.appendChild(ov);
+  ov.querySelector('#kp-kapat').onclick = () => ov.remove();
+  ov.querySelector('#kp-kopya').onclick = async () => { const ta = ov.querySelector('textarea'); try { await navigator.clipboard.writeText(metin); } catch (_e) { ta.select(); try { document.execCommand('copy'); } catch (_e2) { /* yoksay */ } } ov.querySelector('#kp-kopya').textContent = '✓ Kopyalandı'; };
+}
+W.kapanisRaporuKopyala = kapanisRaporuKopyala;
 const kFmt = v => { const n = Math.round(Number(v || 0) / 1000); return n.toLocaleString('tr-TR') + 'k'; };
-const yuzFark = (b, o) => (o > 0 ? (b >= o ? '▲ %' : '▼ %') + Math.round(Math.abs(b - o) / o * 100) : '—');
+const yuzFark = (b, o) => (o > 0 ? (b >= o ? '▲%' : '▼%') + Math.round(Math.abs(b - o) / o * 100) : '—');
 const bas2 = ad => { const p = String(ad || '?').trim().split(/\s+/); const bas = s => (s || '').charAt(0).toLocaleUpperCase('tr-TR'); return p.length > 1 ? bas(p[0]) + '.' + bas(p[p.length - 1]) : bas(p[0]); };
 function haftaIzinli(x, ay, g) { const hg = new Date(Date.UTC(Number(ay.slice(0, 4)), Number(ay.slice(5)) - 1, g)).getUTCDay(); return Array.isArray(x && x.haftaIzin) && x.haftaIzin.includes(hg); }
 function tahsilatToplam(satislar) {
@@ -728,33 +763,40 @@ async function kapMesajiUret() {
     if (!sonuc) await hesapla();
     if (!kapRapor) await kapGetir();
     if (!sonuc || !kapRapor) return;
-    const A = ayar(), bas = Date.parse(gun + 'T00:00:00+03:00'), onceki = bas - 7 * 86400000;
+    const A = ayar(), bas = Date.parse(gun + 'T00:00:00+03:00'), onceki = bas - 30 * 86400000;
     const sn = await b.getDocs(b.query(b.collection(b.db, 'sales'), b.where('ts', '>=', new Date(onceki).toISOString()), b.where('ts', '<', new Date(bas).toISOString())));
     const gecmis = sn.docs.map(d => ({ ...d.data(), id: d.id })), gunler = {};
-    for (let i = 1; i <= 7; i++) { const g = P.gunStr(bas - i * 86400000 + 12 * 3600000); gunler[g] = P.kapanisRaporu(gecmis.map(s => ({ sale: s, damga: P.damgaGecerli(s.prim), teslimT: Date.parse(s.ts) })), A, g, urunBul, 'satis').toplam; }
-    const gv = Object.values(gunler), calisan = gv.filter(v => v > 0), ort7 = calisan.length ? calisan.reduce((a, v) => a + v, 0) / calisan.length : 0;
+    for (let i = 1; i <= 30; i++) { const g = P.gunStr(bas - i * 86400000 + 12 * 3600000); gunler[g] = P.kapanisRaporu(gecmis.map(s => ({ sale: s, damga: P.damgaGecerli(s.prim), teslimT: Date.parse(s.ts) })), A, g, urunBul, 'satis').toplam; }
+    const ortDe = (say) => { const l = []; for (let i = 1; i <= say; i++) { const v = gunler[P.gunStr(bas - i * 86400000 + 12 * 3600000)]; if (v > 0) l.push(v); } return l.length ? l.reduce((a, v) => a + v, 0) / l.length : 0; }, ort7 = ortDe(7), ort30 = ortDe(30);
     const gecenHafta = gunler[P.gunStr(bas - 7 * 86400000 + 12 * 3600000)] || 0, S = kapRapor.satilan;
     const [yy, mm, dd] = gun.split('-').map(Number), n = P.ayGunSayisi(ay), w = P.gunAgirliklari(A, ay), toplW = w.reduce((a, v) => a + v, 0), kalW = w.slice(dd).reduce((a, v) => a + v, 0);
     const ayAd = new Date(gun + 'T12:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }), saat = P.gunStr(Date.now()) === gun ? new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }) : '';
-    let m = '📊 *KAPANIŞ* · ' + ayAd + (saat ? ' ' + saat : '') + '\n_Ay sonuna: kalan %' + Math.round(kalW / (toplW || 1) * 100) + ' · ' + (n - dd) + ' gün_\n\n';
+    let m = '*Kapanış Raporlaması*\n* Ay bitimine _*' + (n - dd) + '* gün · *%' + Math.round(kalW / (toplW || 1) * 100) + '* kaldı_\n\n';
     const nk = S.noktalar.filter(x => x.kdvsiz > 0);
-    m += '*CİRO* (KDV hariç)\n' + (nk.length ? nk.map(x => x.nokta + ' *' + kFmt(x.kdvsiz) + '*').join(' · ') + ' = `' + kFmt(S.toplam) + '`' : 'Satış yok') + '\n';
-    if (gecenHafta > 0 || ort7 > 0) m += '_Geçen hafta aynı gün ' + kFmt(gecenHafta) + ' (' + yuzFark(S.toplam, gecenHafta) + ') · son 7 gün ort. ' + kFmt(ort7) + ' (' + yuzFark(S.toplam, ort7) + ')_\n';
-    const tah = tahsilatToplam((kapSatislar || [])), tk = Object.keys(tah).sort((a, c) => tah[c] - tah[a]);
-    if (tk.length) m += '\n*TAHSİLAT* (nakit düzeyi için)\n' + tk.map(k => k + ' ' + kFmt(tah[k])).join(' · ') + '\n';
+    m += (nk.length ? nk.map(x => x.nokta + ' *' + kFmt(x.kdvsiz) + '*').join(' · ') + ' = `' + kFmt(S.toplam) + '`' : 'Satış yok') + '\n';
+    const kiy = [];
+    if (gecenHafta > 0) kiy.push('Geçen hafta aynı gün *' + kFmt(gecenHafta) + '* ' + yuzFark(S.toplam, gecenHafta));
+    if (ort7 > 0) kiy.push('son 7 gün ort. *' + kFmt(ort7) + '* ' + yuzFark(S.toplam, ort7));
+    if (ort30 > 0) kiy.push('son 1 ay ort. *' + kFmt(ort30) + '* ' + yuzFark(S.toplam, ort30));
+    if (kiy.length) m += '> ' + kiy.join(' · ') + '\n';
+    const tah = tahsilatToplam((kapSatislar || [])), tk = Object.keys(tah).sort((a, c) => tah[c] - tah[a]), tad = { 'Kart/POS': 'Kartlı işlem' };
+    if (tk.length) m += '* _💸 ' + tk.map(k => (tad[k] || k) + ' *' + kFmt(tah[k]) + '*').join(' · ') + '_\n';
     const bugunKisi = {}; (S.kisiler || []).forEach(k => { bugunKisi[P.norm(k.ad)] = k.kdvsiz; });
     const kl = sonuc.kisiler.filter(k => k.hedef > 0).map(k => {
       const x = hedefTaslak[String(k.email).toLowerCase()] || hedefTaslak[k.email] || {}, izin = izinGunleri(x.izin && x.izin[ay], n);
       let top = 0, gec = 0, kalanG = 0; for (let g = 1; g <= n; g++) { if (izin.has(g) || haftaIzinli(x, ay, g)) continue; top++; if (g <= dd) gec++; else kalanG++; }
       const ilerleme = k.kdvsiz / k.hedef, beklenen = top ? gec / top : 0, oran = beklenen > 0 ? ilerleme / beklenen : 1, kalan = Math.max(0, k.hedef - k.kdvsiz);
-      return { ad: k.ad, ilerleme, kalan, kalanG, gunluk: kalanG ? kalan / kalanG : kalan, durum: kalan <= 0 ? '✅' : oran >= 1 ? '🟢' : oran >= 0.85 ? '🟡' : '🔴', bugun: bugunKisi[P.norm(k.ad)] || 0 };
-    }).sort((a, c) => c.ilerleme - a.ilerleme);
-    const tH = sonuc.kisiler.reduce((a, k) => a + (k.hedef > 0 ? k.hedef : 0), 0), tS = sonuc.kisiler.reduce((a, k) => a + (k.hedef > 0 ? k.kdvsiz : 0), 0);
+      return { ad: k.ad, ilerleme, kalan, gunluk: kalanG ? kalan / kalanG : kalan, durum: kalan <= 0 ? '✅' : oran >= 1 ? '🟢' : oran >= 0.85 ? '🟡' : '🔴', bugun: bugunKisi[P.norm(k.ad)] || 0 };
+    }).sort((a, c) => a.ilerleme - c.ilerleme);
     if (kl.length) {
-      m += '\n🎯 *AY HEDEFİ* · ekip %' + Math.round(tS / (tH || 1) * 100) + '\n';
-      m += kl.map(k => k.durum + ' *' + bas2(k.ad) + '* %' + Math.round(k.ilerleme * 100) + ' · bugün ' + kFmt(k.bugun) + (k.kalan > 0 ? ' · günde `' + kFmt(k.gunluk) + '`' : ' · hedef tamam')).join('\n') + '\n';
+      const dikkat = kl.filter(k => k.durum === '🔴' || k.durum === '🟡'), iyi = kl.filter(k => !(k.durum === '🔴' || k.durum === '🟡'));
+      m += '\n🎯\n';
+      dikkat.forEach(k => { m += '\n' + k.durum + ' *' + bas2(k.ad) + '* %' + Math.round(k.ilerleme * 100) + '\n* ' + (k.bugun > 0 ? '+' + kFmt(k.bugun) : 'Ciro yok') + ' · *↻* `' + kFmt(k.gunluk) + '`\n'; });
+      if (iyi.length) m += '\nDiğer personeller\n' + iyi.map(k => k.durum + ' *' + bas2(k.ad) + '* %' + Math.round(k.ilerleme * 100)).join(' · ') + '\n';
+      const yildiz = kl.slice().sort((a, c) => c.bugun - a.bugun)[0];
+      if (yildiz && yildiz.bugun > 0) m += '\n✨Günün yıldızı: *' + bas2(yildiz.ad) + '*\n';
     }
-    m += '\n> Rakamlar KDV hariç, ' + ayAd + (saat ? ' ' + saat : '') + ' kapanış verisidir. "Günde" = kalan hedef ÷ kalan çalışma günü (izinler düşülür).';
+    m += '\n> Rakamlar KDV hariç, *' + ayAd + (saat ? ' ' + saat : '') + '* kapanış verisidir.' + (kl.length ? ' *↻* haftalık izinler sonrası hedefe ulaşmak için günlük gereken ciro rakamını ifade etmektedir.' : '');
     kapMesaj = m;
   } catch (e) { hata = 'Kapanış mesajı hazırlanamadı: ' + (e && e.message); kapMesaj = ''; }
   yeniden();
@@ -883,10 +925,11 @@ function ayarHtml() {
     + katAdlari.map(c => { const x = T.kategoriler[c]; return '<tr><td>' + esc(c) + '</td><td><select class="pa-giris" style="width:auto" data-pa-yol="' + esc(JSON.stringify(['kategoriler', c, 'grup'])) + '" data-pa-metin="1"><option value="nitelikli"' + (x.grup !== 'verimsiz' ? ' selected' : '') + '>Nitelikli</option><option value="verimsiz"' + (x.grup === 'verimsiz' ? ' selected' : '') + '>Verimsiz</option></select></td><td style="width:70px">' + gir(['kategoriler', c, 'oran'], x.oran) + '</td><td style="width:60px">' + gir(['kategoriler', c, 'kdv'], x.kdv ?? '') + '</td></tr>'; }).join('')
     + '</tbody></table></div>';
   h += '<div class="pa-kart pa-kaydir"><h4>Ürün gamı → kategori</h4><p class="pa-not">Üründe yazan <b>Ürün Gamı</b> (Blender, Ütü, Tv…) hangi kategoriye giriyor. Yeni bir gam gelirse aşağıdaki düğmeyle ekleyip kategorisini seçin; seçilmezse "tanımsız" uyarısı çıkar.</p>'
-    + (tanimsiz.length ? '<div class="pa-uyari">Ürün listesinde olup kategorisi olmayan gamlar: ' + tanimsiz.map(g => '<button type="button" class="pa-btn gri" style="padding:4px 10px;margin:2px" data-pa-gam-ekle="' + esc(g) + '">＋ ' + esc(g) + '</button>').join('') + '</div>' : '')
+    + (tanimsiz.length ? '<div class="pa-uyari">Ürün listesinde olup kategorisi olmayan gamlar: ' + tanimsiz.map(g => '<button type="button" class="pa-btn gri" style="padding:4px 10px;margin:2px" data-pa-gam-ekle="' + esc(g) + '">＋ ' + esc(g) + '</button>').join('') + (tanimsiz.length > 1 ? '<div style="margin-top:6px"><button type="button" class="pa-btn" data-pa-gam-hepsi="' + esc(JSON.stringify(tanimsiz)) + '">＋ Hepsini listeye ekle (' + tanimsiz.length + ')</button></div>' : '') + '</div>' : '')
     + '<table class="pa-tab"><thead><tr><th>Gam</th><th>Kategori</th><th></th></tr></thead><tbody>'
     + Object.keys(T.gamKategori).sort((a, b) => a.localeCompare(b, 'tr')).map(g => '<tr><td>' + esc(g) + '</td><td>' + secKat(['gamKategori', g], T.gamKategori[g]) + '</td><td><button type="button" class="pa-btn gri" style="padding:4px 9px" data-pa-gam-sil="' + esc(g) + '">✕</button></td></tr>').join('')
     + '</tbody></table><div class="pa-sat" style="grid-template-columns:1fr auto;margin-top:8px"><input class="pa-giris" id="pa-gam-yeni" placeholder="Yeni gam adı"><button type="button" class="pa-btn" id="pa-gam-yeni-ekle">＋ Gam ekle</button></div>'
+    + '<p class="pa-not" style="margin-top:10px"><b>Toplu yükleme:</b> Excel\'den iki sütunu (Gam, Kategori) kopyalayıp aşağı yapıştırın; her satır "Gam ⇥ Kategori" olmalı (sekme, ; veya = ayracı olur). Kategori adı yukarıdaki kategorilerden biriyle aynı olmalı.</p><textarea class="pa-giris" id="pa-gam-toplu" rows="5" placeholder="Blender;Küçük Ev Aletleri&#10;Tv;Elektronik" style="width:100%"></textarea><div style="margin-top:6px"><button type="button" class="pa-btn" id="pa-gam-toplu-btn">⬆ Toplu işle</button></div>'
     + (Object.keys(T.gamlar).length ? '<p class="pa-not">Gama özel istisnalar (kategori oranını ezer):</p><table class="pa-tab"><tbody>' + Object.keys(T.gamlar).map(g => '<tr><td>' + esc(g) + '</td><td style="width:70px">' + gir(['gamlar', g, 'oran'], T.gamlar[g].oran) + '</td><td><button type="button" class="pa-btn gri" style="padding:4px 9px" data-pa-gamozel-sil="' + esc(g) + '">✕</button></td></tr>').join('') + '</tbody></table>' : '')
     + '<p class="pa-not">Hiç tanımı bulunamayan ürünler için varsayılan oran:</p><div class="pa-sat" style="grid-template-columns:1fr 70px 1fr 70px"><span>Nitelikli %</span>' + gir(['grupOran', 'nitelikli'], T.grupOran.nitelikli) + '<span>Verimsiz %</span>' + gir(['grupOran', 'verimsiz'], T.grupOran.verimsiz) + '</div></div>';
   h += '<div class="pa-kart"><h4>Sigorta / kasko / hizmet</h4><p class="pa-not">SC+ sigorta gibi hizmetler <b>nitelikli</b> sayılır. Prim: oran (%) <b>veya</b> sabit tutar (₺ / adet; sabit doluysa o kullanılır). Girilmezse sigorta primi 0 olur.</p>'
@@ -1024,6 +1067,18 @@ function olayBagla() {
     if (d.paNoktaSil !== undefined) { const i = Number(d.paNoktaSil), l = noktaTaslak || noktaListesi(); noktaDomOku(l); if (!l[i]) return; if (!(await onay('"' + l[i].ad + '" noktası çıkarılsın mı? (Eski satışlar bozulmaz; yeni raporda "Diğer" altında görünür.)'))) return; noktaTaslak = l; noktaTaslak.splice(i, 1); await noktaKaydet(false); return; }
     if (t.id === 'pa-nokta-kaydet') return noktaKaydet(true);
     if (d.paGamEkle) { taslak.gamKategori[d.paGamEkle] = taslak.gamKategori[d.paGamEkle] || ''; return yeniden(); }
+    if (d.paGamHepsi) { try { JSON.parse(d.paGamHepsi).forEach(g => { if (!(g in taslak.gamKategori)) taslak.gamKategori[g] = ''; }); } catch (_e) { /* yoksay */ } return yeniden(); }
+    if (t.id === 'pa-gam-toplu-btn') {
+      const tx = $('pa-gam-toplu'), kats = Object.keys(taslak.kategoriler); let ok = 0; const bad = [];
+      String((tx && tx.value) || '').split(/\r?\n/).forEach(satir => {
+        const p = satir.split(/\t|;|=/).map(x => x.trim()); if (!p[0]) return;
+        if (p[0].length < 80 && !p[1]) { if (!(p[0] in taslak.gamKategori)) taslak.gamKategori[p[0]] = ''; ok++; return; }
+        const k = kats.find(c => P.norm(c) === P.norm(p[1]));
+        if (k) { const var0 = Object.keys(taslak.gamKategori).find(g => P.norm(g) === P.norm(p[0])); taslak.gamKategori[var0 || p[0]] = k; ok++; } else { taslak.gamKategori[p[0]] = taslak.gamKategori[p[0]] || ''; bad.push(p[0] + ' → ' + p[1]); }
+      });
+      hata = ok + ' gam işlendi' + (bad.length ? '; kategori bulunamayan (elle seçin): ' + bad.join(', ') : '') + '. Kalıcı olması için en alttan "Ayarları kaydet".';
+      return yeniden();
+    }
     if (d.paGamSil) { delete taslak.gamKategori[d.paGamSil]; return yeniden(); }
     if (d.paGamozelSil) { delete taslak.gamlar[d.paGamozelSil]; return yeniden(); }
     if (t.id === 'pa-gam-yeni-ekle') { const v = $('pa-gam-yeni'), ad = v ? v.value.trim() : ''; if (ad && !(ad in taslak.gamKategori)) taslak.gamKategori[ad] = ''; return yeniden(); }
