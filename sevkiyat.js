@@ -60,12 +60,12 @@ import {
   eposta, yonetici, depoYetkili, gonderimYetkili, seriYetkili, kodAnahtar, kodEs, kalemListe, kalemTamam, durumHesapla, teslimTuru, gecikmeGun, kalemTur, gruplar, grupTeslim, markaServisleri, tumServisAdlari, kalemMarka, servisAdlari, MARKA_SERVIS, kalemKilitli, kismiTeslim, hepsiTeslim, grupPartileri, TUR_AD, TUR_KISA,
   state, kancalar, seriState, seriYukle, seriDogrula, seriSahibi, kalemSerisiz, bilinenOgren, durumEtiket, normSeri, cikisDurumu, tekYenile,
   yukle, gecmisYukle, aralikYukle, guncelle, olustur as olusturKayit, kayitUret, yeniIsSayisi, yetimSatislar, seriKilitleriniEsitle, maskeKimlik, maskeEposta, saticiAdi, csvAyristir, iceAktarPlan, iceAktarYaz, iceGrupDogrula, iceSunucuDenetim, iceCakisma, iceMevcutSatirlar, belgeNoDegistir, saticiNoktaDegistir, fiyatYaz, kisileriGetir, dosyaSatirlari, iceSayi, iceTarih, ICE_BASLIK, telNorm, dec
-} from './sevkiyat-veri.js?v=V12.33-20261202-1104';
-import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni } from './sevkiyat-belge.js?v=V12.33-20261202-1104';
-import { kameraTara } from './sevkiyat-kamera.js?v=V12.33-20261202-1104';
-import { stilEkle, ic } from './sevkiyat-stil.js?v=V12.33-20261202-1104';
-import * as Magaza from './sevkiyat-magaza.js?v=V12.33-20261202-1104';
-import * as Talep from './sevkiyat-talep.js?v=V12.33-20261202-1104';
+} from './sevkiyat-veri.js?v=V12.34-20261202-1134';
+import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni } from './sevkiyat-belge.js?v=V12.34-20261202-1134';
+import { kameraTara } from './sevkiyat-kamera.js?v=V12.34-20261202-1134';
+import { stilEkle, ic } from './sevkiyat-stil.js?v=V12.34-20261202-1134';
+import * as Magaza from './sevkiyat-magaza.js?v=V12.34-20261202-1134';
+import * as Talep from './sevkiyat-talep.js?v=V12.34-20261202-1134';
 
 const $ = id => document.getElementById(id);
 const SAYIM_MS = 4 * 60 * 1000;
@@ -777,12 +777,16 @@ function odemeSatirlari(f) {
   else L.push([(o.kart || 'Kart') + (o.taksit > 1 ? ' · ' + o.taksit + ' taksit (' + o.taksit + ' × ' + tl(o.aylik) + ')' : ' · tek çekim'), tl(o.pesin > 0 ? o.kartTutar : o.toplam)]);
   return L;
 }
+function _gerekceHtml(s) {
+  const d = s && s.indirimDenetim; if (!d || !d.gerekce) return '';
+  return '<br>📝 Gerekçe: ' + esc(d.gerekce) + (d.kod ? ' <small>(kod ' + esc(d.kod) + (d.onaylayan ? ' · ' + esc(d.onaylayan) : '') + ')</small>' : '');
+}
 function fiyatKartHtml(s) {
   const f = s.fiyat;
   if (!f) return s.odemeYontemi ? '<div class="svk-card"><div class="svk-ch">' + ic('wallet', 16) + ' Satış / fiyat</div><div class="svk-cb">' + esc(s.odemeYontemi) + '<div class="svk-not" style="margin-top:6px">Bu kayıt eski sürümde açıldı; ürün bazında fiyat ayrıntısı yok.</div></div></div>' : '';
   const sat = (a, b, ek) => '<div class="svk-fr' + (ek ? ' ' + ek : '') + '"><span>' + a + '</span><b>' + b + '</b></div>';
   const kal = (f.kalemler || []).map(k => '<div class="svk-fr"><span>' + esc(k.urun) + (k.kampanya ? '<small>🏷 ' + esc(k.kampanya) + '</small>' : '') + '</span><b>' +
-    (k.indirim > 0 ? '<s>' + tl(k.liste) + '</s> ' : '') + tl(k.net) + '</b></div>' + (k.elleFiyat > 0 ? '<div class="svk-not" style="margin:-2px 0 4px;color:#b45309">🛠 Fiyat elle çekildi: ' + tl(k.liste) + ' → ' + tl(k.liste - k.elleFiyat) + ' (−' + tl(k.elleFiyat) + ')</div>' : '')).join('');
+    (k.indirim > 0 ? '<s>' + tl(k.liste) + '</s> ' : '') + tl(k.net) + '</b></div>' + (k.elleFiyat > 0 ? '<div class="svk-not" style="margin:-2px 0 4px;color:#b45309">🛠 Fiyat elle çekildi: ' + tl(k.liste) + ' → ' + tl(k.liste - k.elleFiyat) + ' (−' + tl(k.elleFiyat) + ')' + _gerekceHtml(s) + '</div>' : '')).join('');
   const ind = (f.altIndirim > 0 ? sat('Ek indirim', '−' + tl(f.altIndirim)) : '') +
     (f.pazarlik > 0 ? sat('Pazarlık indirimi' + (f.pazarlikNotu ? ' <small>' + esc(f.pazarlikNotu) + '</small>' : ''), '−' + tl(f.pazarlik)) : '') +
     (f.pazarlik < 0 ? sat('Anlaşılan tutar artışı' + (f.pazarlikNotu ? ' <small>' + esc(f.pazarlikNotu) + '</small>' : ''), '+' + tl(-f.pazarlik)) : '');   // V11.81: yalnız personel kartında

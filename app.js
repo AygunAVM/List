@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.33-20261202-1104';
+const APP_BUILD_VERSION = 'V12.34-20261202-1134';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -1599,11 +1599,15 @@ function _indirimCanliGuncelle() {
     const _dh = disHesap(), ek = abakusSelection ? (abakusSelection.ekIndirim || 0) : (window._nakitEkIndirim || parseFloat(document.getElementById('ab-ek-indirim')?.value || '0') || 0);
     const fb = fiyatBlokOlustur(basket, abakusSelection, { ek: _abOdemeEk(abakusSelection), netNakit: Math.max(0, _dh.magaza - ek), toplamIndirim: _dh.itemDisc + _dh.altIndirim, ekIndirim: ek, pazarlikNotu: '', odemeMetni: '', dis: _dh });
     const d = _indirimDurum(basket, fb);
-    if (!d || d.den.asim <= 0) { if (sr) sr.style.display = 'none'; return; }
-    if (!sr) { sr = document.createElement('div'); sr.id = 'ind-canli'; sr.style.cssText = 'position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 74px);z-index:9500;background:#2b1210;color:#fff;border:1px solid #e0554a;border-radius:14px;padding:10px 12px;font-size:.84rem;line-height:1.45;box-shadow:0 6px 22px rgba(0,0,0,.35)'; document.body.appendChild(sr); }
-    const f = n => Math.round(n).toLocaleString('tr-TR') + ' ₺', yz = d.L.taban > 0 ? d.den.ind / d.L.taban * 100 : 0, iz = d.L.taban > 0 ? d.den.limit / d.L.taban * 100 : 0;
-    sr.innerHTML = '<b>🔒 İndirim sınırı aşıldı</b><br>İndirim <b>' + f(d.den.ind) + '</b> (%' + yz.toFixed(1).replace('.', ',') + ') · izin <b>' + f(d.den.limit) + '</b> (%' + iz.toFixed(1).replace('.', ',') + ') · aşım <b style="color:#ff8f86">' + f(d.den.asim) + '</b><br><span style="opacity:.8">Satışı onaylarken yönetici kodu istenecek. İndirimi azaltırsanız uyarı kalkar.</span>';
+    if (!d || d.den.asim <= 0) { if (sr) sr.style.display = 'none'; window._indSonAsim = 0; return; }
+    const _as = Math.round(d.den.asim);
+    if (window._indSonAsim === _as) return;
+    window._indSonAsim = _as;
+    if (!sr) { sr = document.createElement('div'); sr.id = 'ind-canli'; sr.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 8px);max-width:92vw;z-index:9500;pointer-events:none;background:rgba(43,18,16,.94);color:#fff;border:1px solid #e0554a;border-radius:999px;padding:6px 14px;font-size:.76rem;line-height:1.3;box-shadow:0 4px 14px rgba(0,0,0,.3);white-space:nowrap'; document.body.appendChild(sr); }
+    const f = n => Math.round(n).toLocaleString('tr-TR') + ' ₺';
+    sr.innerHTML = '🔒 İndirim sınırı aşıldı · aşım <b style="color:#ff8f86">' + f(d.den.asim) + '</b> · onayda kod istenir';
     sr.style.display = 'block';
+    clearTimeout(window._indGizle); window._indGizle = setTimeout(() => { const x = document.getElementById('ind-canli'); if (x) x.style.display = 'none'; }, 5000);
   } catch (_e) { if (sr) sr.style.display = 'none'; }
 }
 if (!window._indirimCanliTimer) window._indirimCanliTimer = setInterval(_indirimCanliGuncelle, 1200);
