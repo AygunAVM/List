@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.35-20261202-1151';
+const APP_BUILD_VERSION = 'V12.36-20261202-1214';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -1676,7 +1676,11 @@ async function showApp() {
 
   // Stok filtresi: HERKESe görünür
   const tabStokBtn = document.getElementById('tab-btn-stok');
-  if (tabStokBtn) { tabStokBtn.style.display = 'flex'; tabStokBtn.id = 'stock-filter-btn'; }
+  if (tabStokBtn) {
+    tabStokBtn.style.display = 'flex';
+    if (isAdmin()) { tabStokBtn.setAttribute('onclick', 'adminKodAc()'); tabStokBtn.title = 'İndirim kodu üret'; const ic2 = tabStokBtn.querySelector('.tab-icon'), lb2 = tabStokBtn.querySelector('.tab-label'); if (ic2) ic2.textContent = '🎟'; if (lb2) lb2.textContent = 'Kod'; }
+    else tabStokBtn.id = 'stock-filter-btn';
+  }
 
   // Performansım: sadece satis ve destek rollerine görünür
   const tabMyStatsBtn = document.getElementById('tab-btn-mystats');
@@ -2752,6 +2756,7 @@ function toggleZeroStock() {
       ? '<span style="position:relative">📦<span style="position:absolute;top:-4px;right:-4px;width:10px;height:10px;background:#22c55e;border-radius:50%;border:2px solid #fff"></span></span>'
       : '<span style="position:relative">📦<span style="position:absolute;top:-4px;right:-4px;width:10px;height:10px;background:#ef4444;border-radius:50%;border:2px solid #fff"></span></span>';
   }
+  { const ab = document.getElementById('admin-stok-btn'); if (ab) ab.textContent = showZeroStock ? '📦 Sıfır stok: GÖSTER' : '📦 Sıfır stok: gizli'; }
   filterData();
 }
 
@@ -5146,6 +5151,7 @@ function buildAbakusKartlar() {
   });
   const ks = document.getElementById('ab-kart');
   if (ks) ks.innerHTML = kartlar.map(k => `<option value="${k}">${k}</option>`).join('');
+  _abKartChipYaz();
 
   // ── Kredi kurum chip'leri ──
   const krediKartlar = [];
@@ -6348,7 +6354,7 @@ function tahPanelYaz(nakitTam, kalan, uyari) {
       + '<div class="sk-alt">Örnek: TR261116-55397249 · Numara girilirse satış <b>Samsung faturalı</b> olarak işaretlenir ve sevkiyat/PDF\'te görünür.</div></div>';
   }
   { const kl = Math.max(0, Math.round(Number(window._abKalanNakit) || 0)), kt = kl > 0 ? '<small>' + fmtK(kl) + '</small>' : '';
-    h += '<div class="tah-hizli"><button type="button" class="n" onclick="tahHizli(\'Nakit\')">Nakit' + kt + '</button><button type="button" onclick="tahHizli(\'EFT\')">EFT' + kt + '</button><button type="button" onclick="tahHizli(\'Teslimde\')">Teslimde' + kt + '</button><button type="button" onclick="tahEkle(\'3P\')">3P<small>formlu</small></button></div>'; }
+    h += '<div class="tah-hizli"><button type="button" class="n" onclick="tahHizli(\'Nakit\')">Nakit' + kt + '</button><button type="button" onclick="tahHizli(\'EFT\')">EFT' + kt + '</button><button type="button" onclick="tahEkle(\'3P\')">3P<small>formlu</small></button><button type="button" onclick="tahHizli(\'Teslimde\')">Teslimde' + kt + '</button></div>'; }
   if (var_ && nakitTam != null && kalan < -0.5) h += '<div class="tah-kalan asim"><span>Tahsilat sepeti aşıyor</span><b>' + fmtK(Math.abs(kalan)) + '</b></div>';
   if (uyari) h += '<div class="tah-uyari">' + _bEsc(uyari) + '</div>';
   el.innerHTML = h;
@@ -6364,6 +6370,51 @@ function skKodGir(inp) {
 window.skKodGir = skKodGir;
 function tahSil(id) { window._abTah = (window._abTah || []).filter(r => r.id !== id); abakusSelection = null; _abKaydirKoru(() => calcAbakus()); }
 // Tek dokunuş: kalan tutarın tamamı seçilen yönteme yazılır (kısmi/karma ödemede satıra dokunup tutarı düzeltin). Kalan yoksa / EFT'de hesap belli değilse form açılır
+// Admin alt bar: hızlı indirim kodu (Admin → Prim → Ayarlar'a gitmeden)
+async function adminKodAc() {
+  if (!isAdmin()) return;
+  document.getElementById('kod-sheet')?.remove();
+  const sureDk = Math.max(5, Number((window.Prim && window.Prim.ayar && window.Prim.ayar() && window.Prim.ayar().indirimLimit && window.Prim.ayar().indirimLimit.sureDk)) || 30);
+  const ov = document.createElement('div'); ov.id = 'kod-sheet';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center';
+  const cp = [100, 250, 500, 1000];
+  ov.innerHTML = '<div style="background:#fff;color:#111;width:100%;max-width:480px;border-radius:24px 24px 0 0;padding:18px 18px calc(env(safe-area-inset-bottom,0px) + 18px);font-family:inherit">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:1.1rem">🎟 İndirim kodu</b><button type="button" id="ks-x" style="border:0;background:#f2f2f7;border-radius:10px;width:34px;height:34px;font-size:1rem">✕</button></div>'
+    + '<div style="font-size:.78rem;color:#777;margin:2px 0 12px">Ek indirim tutarı seçin · ' + sureDk + ' dk geçerli · tek kullanımlık</div>'
+    + '<div id="ks-chips" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">' + cp.map(v => '<button type="button" data-v="' + v + '" style="padding:12px 0;border:1.5px solid #ddd;border-radius:14px;background:#fff;font:800 .95rem inherit;font-family:inherit">' + v + ' ₺</button>').join('') + '</div>'
+    + '<input id="ks-tut" inputmode="numeric" placeholder="veya tutar yazın (₺)" style="width:100%;box-sizing:border-box;margin-top:10px;padding:13px;font-size:1.05rem;border:1px solid #ddd;border-radius:14px">'
+    + '<input id="ks-ger" maxlength="140" placeholder="Gerekçe (örn. rakip fiyatı, sadık müşteri)" style="width:100%;box-sizing:border-box;margin-top:8px;padding:13px;font-size:.95rem;border:1px solid #ddd;border-radius:14px">'
+    + '<div id="ks-son" style="min-height:22px;margin-top:10px;text-align:center"></div>'
+    + '<button type="button" id="ks-uret" style="width:100%;padding:15px;border:0;border-radius:16px;background:#1C1C1E;color:#fff;font:800 1rem inherit;font-family:inherit">Kod üret</button></div>';
+  document.body.appendChild(ov);
+  const q = s => ov.querySelector(s), tut = q('#ks-tut'), son = q('#ks-son');
+  q('#ks-x').onclick = () => ov.remove(); ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
+  q('#ks-chips').onclick = e => { const b = e.target.closest('button[data-v]'); if (!b) return; tut.value = b.dataset.v; q('#ks-chips').querySelectorAll('button').forEach(x => x.style.borderColor = x === b ? '#1C1C1E' : '#ddd'); };
+  q('#ks-uret').onclick = async () => {
+    const tutar = Math.round(parseFloat(String(tut.value).replace(/\./g, '').replace(',', '.')) || 0), ger = q('#ks-ger').value.trim().slice(0, 140);
+    if (!(tutar > 0 && tutar <= 100000)) { son.innerHTML = '<span style="color:#c0392b">Tutarı seçin veya yazın.</span>'; return; }
+    const btn = q('#ks-uret'); btn.disabled = true; btn.textContent = '…';
+    try {
+      let kod = '', dene = 0;
+      while (!kod && dene++ < 8) { const k = String(100000 + Math.floor(Math.random() * 900000)); const sn = await getDoc(doc(_db, 'indirimKodlari', k)); if (!sn.exists()) kod = k; }
+      if (!kod) throw new Error('Kod üretilemedi, tekrar deneyin');
+      const t = Date.now();
+      await setDoc(doc(_db, 'indirimKodlari', kod), { kod, tutar, gerekce: ger, personel: '', olusturan: (currentUser && currentUser.Email) || '', t, bitis: t + sureDk * 60000, kullanildi: false });
+      son.innerHTML = '<div style="font-size:2.2rem;font-weight:800;letter-spacing:.28em;padding:6px 0">' + kod + '</div><div style="font-size:.78rem;color:#777">' + tutar.toLocaleString('tr-TR') + ' ₺ ek indirim · ' + sureDk + ' dk · tek kullanım</div>';
+      btn.disabled = false; btn.textContent = 'Kodu kopyala'; btn.onclick = async () => { try { await navigator.clipboard.writeText(kod); btn.textContent = '✓ Kopyalandı'; } catch (_e) { btn.textContent = 'Kodu elle yazın'; } };
+    } catch (e) { son.innerHTML = '<span style="color:#c0392b">' + String(e && e.message || e).replace(/</g, '') + '</span>'; btn.disabled = false; btn.textContent = 'Kod üret'; }
+  };
+}
+function _abKartChipYaz() {
+  const ks = document.getElementById('ab-kart'), c = document.getElementById('ab-kart-chips'); if (!ks || !c) return;
+  c.innerHTML = Array.from(ks.options).map(o => '<button type="button" class="ab-kc" data-k="' + _bEsc(o.value) + '">' + _bEsc(o.value) + '</button>').join('');
+  c.onclick = e => { const b = e.target.closest('.ab-kc'); if (!b) return; ks.value = b.dataset.k; calcAbakus(); };
+  _abKartChipSenk();
+}
+function _abKartChipSenk() {
+  const ks = document.getElementById('ab-kart'), c = document.getElementById('ab-kart-chips'); if (!ks || !c) return;
+  c.querySelectorAll('.ab-kc').forEach(b => b.classList.toggle('on', b.dataset.k === ks.value));
+}
 function tahHizli(tip) {
   const kl = Math.max(0, Math.round(Number(window._abKalanNakit) || 0));
   let banka = null;
@@ -6536,6 +6587,7 @@ function calcAbakus() {
   // ── Kart sekmesi ──────────────────────────────────────────────
   const ks = document.getElementById('ab-kart');
   if (!ks) return;
+  _abKartChipSenk();
   const secKart = ks.value;
   const maxT = KART_MAX_TAKSIT[secKart] || 9;
   const zRows = allRates.filter(r => r.Kart === secKart && !_ucPSatirMi(r) && (r.Tip || '').toLowerCase() !== 'kredi');   // V11.88: Tip=3P satırları (3P komisyon oranları) kart listesine girmez
@@ -15735,7 +15787,7 @@ Object.assign(window, {
 
   // Sepet işlemleri
   addToBasket, removeFromBasket, sigortaSec, fiyatGoster, _fyGos, abAnlasMod, abAnlasDeger, abAnlasTip, abAnlasAcKapa,
-  tahEkle, tahHizli, tahDuzenle, tahSil, tahForm, krediElleSec, renderKampanyaKontrol, kkFiltre,   // V11.71: app.js modül → onclick için window'a açılmalı
+  adminKodAc, tahEkle, tahHizli, tahDuzenle, tahSil, tahForm, krediElleSec, renderKampanyaKontrol, kkFiltre,   // V11.71: app.js modül → onclick için window'a açılmalı
   addToBasketPrim, openSiparisNotSafe, _initStockFilterBtn,
   deleteSelectedItems,   // Toplu silme fonksiyonu
   

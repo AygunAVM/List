@@ -99,6 +99,7 @@ td > .sig-rozet{display:table;margin-bottom:3px}
 .sk-giris input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#fff;padding:13px 14px 13px 4px;font:700 1.15rem/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:1.5px}.sk-giris input::placeholder{color:#5f7399;font-weight:500}
 .sk-alt{margin-top:9px;font-size:.7rem;line-height:1.35;color:#8fa4cc}.sk-alt b{color:#cfe0ff}
 .ab-manuel-kutu{margin:10px 0 4px;border:1px dashed #cfc9bd;border-radius:14px;padding:0;background:rgba(255,255,255,.5)}.ab-manuel-kutu summary{cursor:pointer;list-style:none;padding:10px 14px;font:700 .8rem inherit;font-family:inherit;color:#5d5b54;display:flex;justify-content:space-between;gap:8px}.ab-manuel-kutu summary::-webkit-details-marker{display:none}.ab-manuel-kutu summary small{font-weight:600;color:#8a8a96}.ab-manuel-kutu .footer-field{padding:0 14px 12px}
+.ab-kart-chips{display:flex;flex-wrap:wrap;gap:7px}.ab-kc{padding:10px 16px;border:1.5px solid var(--border,#DDE1EA);border-radius:999px;background:#fff;color:var(--text-1,#1C1C1E);font:800 .84rem inherit;font-family:inherit;cursor:pointer}.ab-kc.on{background:#1C1C1E;color:#fff;border-color:#1C1C1E}
 .tah-hizli{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.tah-hizli button{padding:11px 4px;border:1.5px solid var(--border,#DDE1EA);border-radius:14px;background:#fff;color:var(--text-1,#1C1C1E);font:800 .8rem inherit;font-family:inherit;cursor:pointer}.tah-hizli button:active{transform:scale(.97)}.tah-hizli button.n{border-color:#047857;color:#047857}.tah-hizli small{display:block;font-weight:600;font-size:.62rem;color:#8a8a96;margin-top:2px}
 .tah-ekle{display:block;width:100%;padding:11px;border:1.5px dashed #cfc9bd;border-radius:14px;background:rgba(255,255,255,.6);color:#5d5b54;font:800 .8rem inherit;font-family:inherit;cursor:pointer}
 .tah-ekle small{font-weight:600;color:#8a8a96}.tah-ekle.dolu{margin-top:6px;border-style:solid;border-color:var(--border,#DDE1EA);background:#fff;color:var(--text-1,#1C1C1E)}
@@ -473,7 +474,7 @@ td > .sig-rozet{display:table;margin-bottom:3px}
       <div id="ab-kart-row" class="ab-top-row">
         <div class="footer-field">
           <label>Kart</label>
-          <select id="ab-kart" onchange="calcAbakus()"></select>
+          <select id="ab-kart" onchange="calcAbakus()" style="display:none"></select><div id="ab-kart-chips" class="ab-kart-chips"></div>
         </div>
       </div>
 
@@ -988,6 +989,7 @@ td > .sig-rozet{display:table;margin-bottom:3px}
         </div>
       </div>
       <div style="display:flex;gap:8px;align-items:center">
+        <button type="button" class="admin-refresh-btn haptic-btn" id="admin-stok-btn" onclick="toggleZeroStock()" style="width:auto;padding:0 10px;font-size:.72rem">📦 Sıfır stok: gizli</button>
         <button class="admin-refresh-btn haptic-btn" id="admin-refresh-btn" onclick="refreshAdminPanel()" title="Güncel veriyi getir">
           <span class="prop-refresh-icon-wrap">
             <svg class="ico-refresh" width="13" height="13" viewBox="0 0 24 24" fill="none">
@@ -1259,13 +1261,13 @@ td > .sig-rozet{display:table;margin-bottom:3px}
   </div>
 </div>
 
-<script type="module" src="app.js?v=V12.35-20261202-1151"></script>
-<script type="module" src="sevkiyat.js?v=V12.35-20261202-1151"></script>
-<script type="module" src="gonderim.js?v=V12.35-20261202-1151"></script>
-<script type="module" src="prim-personel.js?v=V12.35-20261202-1151"></script>
-<script type="module" src="prim-admin.js?v=V12.35-20261202-1151"></script>
-<script type="module" src="analiz.js?v=V12.35-20261202-1151"></script>
-<script type="module" src="performans.js?v=V12.35-20261202-1151"></script>
+<script type="module" src="app.js?v=V12.36-20261202-1214"></script>
+<script type="module" src="sevkiyat.js?v=V12.36-20261202-1214"></script>
+<script type="module" src="gonderim.js?v=V12.36-20261202-1214"></script>
+<script type="module" src="prim-personel.js?v=V12.36-20261202-1214"></script>
+<script type="module" src="prim-admin.js?v=V12.36-20261202-1214"></script>
+<script type="module" src="analiz.js?v=V12.36-20261202-1214"></script>
+<script type="module" src="performans.js?v=V12.36-20261202-1214"></script>
 
 <!-- ═══════ MYSTATS MODAL ═══════ -->
 <div id="mystats-modal" class="modal-overlay" style="display:none">
