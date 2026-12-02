@@ -98,6 +98,8 @@ td > .sig-rozet{display:table;margin-bottom:3px}
 .sk-pre{padding:0 4px 0 14px;font:800 1.15rem/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:#7dd3fc;letter-spacing:1px}
 .sk-giris input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#fff;padding:13px 14px 13px 4px;font:700 1.15rem/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:1.5px}.sk-giris input::placeholder{color:#5f7399;font-weight:500}
 .sk-alt{margin-top:9px;font-size:.7rem;line-height:1.35;color:#8fa4cc}.sk-alt b{color:#cfe0ff}
+.ab-manuel-kutu{margin:10px 0 4px;border:1px dashed #cfc9bd;border-radius:14px;padding:0;background:rgba(255,255,255,.5)}.ab-manuel-kutu summary{cursor:pointer;list-style:none;padding:10px 14px;font:700 .8rem inherit;font-family:inherit;color:#5d5b54;display:flex;justify-content:space-between;gap:8px}.ab-manuel-kutu summary::-webkit-details-marker{display:none}.ab-manuel-kutu summary small{font-weight:600;color:#8a8a96}.ab-manuel-kutu .footer-field{padding:0 14px 12px}
+.tah-hizli{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.tah-hizli button{padding:11px 4px;border:1.5px solid var(--border,#DDE1EA);border-radius:14px;background:#fff;color:var(--text-1,#1C1C1E);font:800 .8rem inherit;font-family:inherit;cursor:pointer}.tah-hizli button:active{transform:scale(.97)}.tah-hizli button.n{border-color:#047857;color:#047857}.tah-hizli small{display:block;font-weight:600;font-size:.62rem;color:#8a8a96;margin-top:2px}
 .tah-ekle{display:block;width:100%;padding:11px;border:1.5px dashed #cfc9bd;border-radius:14px;background:rgba(255,255,255,.6);color:#5d5b54;font:800 .8rem inherit;font-family:inherit;cursor:pointer}
 .tah-ekle small{font-weight:600;color:#8a8a96}.tah-ekle.dolu{margin-top:6px;border-style:solid;border-color:var(--border,#DDE1EA);background:#fff;color:var(--text-1,#1C1C1E)}
 .tah-kutu{background:#fff;border:1px solid var(--border,#DDE1EA);border-radius:16px;padding:8px 12px 4px;box-shadow:0 1px 4px rgba(20,20,30,.06)}
@@ -473,10 +475,6 @@ td > .sig-rozet{display:table;margin-bottom:3px}
           <label>Kart</label>
           <select id="ab-kart" onchange="calcAbakus()"></select>
         </div>
-        <div class="footer-field">
-          <label>Manuel Nakit <span class="ab-hint">(boş = sepet)</span></label>
-          <input type="number" id="ab-nakit" placeholder="Otomatik…" oninput="calcAbakus()">
-        </div>
       </div>
 
       <!-- KREDİ sekmesi üst satırı -->
@@ -498,6 +496,11 @@ td > .sig-rozet{display:table;margin-bottom:3px}
 
       <div id="ab-oneri"></div>
       <div id="ab-result"></div>
+      <details id="ab-manuel-kutu" class="ab-manuel-kutu">
+        <summary>⚙️ Manuel nakit <small id="ab-manuel-ozet">opsiyonel · dokunun</small></summary>
+        <div class="footer-field"><label>Manuel Nakit <span class="ab-hint">(boş = sepet)</span></label>
+        <input type="number" id="ab-nakit" placeholder="Otomatik…" oninput="calcAbakus();var o=document.getElementById('ab-manuel-ozet');if(o)o.textContent=this.value?this.value+' ₺ (elle)':'opsiyonel · dokunun'"></div>
+      </details>
       <div id="kart-bilgi-kutusu" class="kart-info-badge" style="display: none;"></div>
       <!-- Seçilen ödeme yöntemi → Aksiyon butonları -->
       <div id="ab-actions" class="ab-actions" style="display:none;">
@@ -1256,13 +1259,13 @@ td > .sig-rozet{display:table;margin-bottom:3px}
   </div>
 </div>
 
-<script type="module" src="app.js?v=V12.34-20261202-1134"></script>
-<script type="module" src="sevkiyat.js?v=V12.34-20261202-1134"></script>
-<script type="module" src="gonderim.js?v=V12.34-20261202-1134"></script>
-<script type="module" src="prim-personel.js?v=V12.34-20261202-1134"></script>
-<script type="module" src="prim-admin.js?v=V12.34-20261202-1134"></script>
-<script type="module" src="analiz.js?v=V12.34-20261202-1134"></script>
-<script type="module" src="performans.js?v=V12.34-20261202-1134"></script>
+<script type="module" src="app.js?v=V12.35-20261202-1151"></script>
+<script type="module" src="sevkiyat.js?v=V12.35-20261202-1151"></script>
+<script type="module" src="gonderim.js?v=V12.35-20261202-1151"></script>
+<script type="module" src="prim-personel.js?v=V12.35-20261202-1151"></script>
+<script type="module" src="prim-admin.js?v=V12.35-20261202-1151"></script>
+<script type="module" src="analiz.js?v=V12.35-20261202-1151"></script>
+<script type="module" src="performans.js?v=V12.35-20261202-1151"></script>
 
 <!-- ═══════ MYSTATS MODAL ═══════ -->
 <div id="mystats-modal" class="modal-overlay" style="display:none">

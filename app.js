@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.34-20261202-1134';
+const APP_BUILD_VERSION = 'V12.35-20261202-1151';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -5038,6 +5038,7 @@ async function openAbakus() {
   const _nakitRow = document.getElementById('ab-nakit-row');
   const _pesinBox = document.getElementById('ab-pesin-box');
   if (_kartRow)  _kartRow.style.display  = 'flex';
+  { const _mk = document.getElementById('ab-manuel-kutu'); if (_mk) _mk.style.display = ''; }
   if (_krediRow) _krediRow.style.display = 'none';
   if (_nakitRow) _nakitRow.style.display = 'none';
   if (_pesinBox) _pesinBox.style.display = '';
@@ -5123,6 +5124,7 @@ function switchAbakusTab(tab) {
   const nakitRow = document.getElementById('ab-nakit-row');
   const pesinBox = document.getElementById('ab-pesin-box');
   if (kartRow)  kartRow.style.display  = tab === 'kart'  ? 'flex' : 'none';
+  { const _mk = document.getElementById('ab-manuel-kutu'); if (_mk) _mk.style.display = tab === 'kart' ? '' : 'none'; }
   if (krediRow) krediRow.style.display = tab === 'kredi' ? 'flex' : 'none';
   if (nakitRow) nakitRow.style.display = tab === 'nakit' ? 'flex' : 'none';
   if (pesinBox) pesinBox.style.display = '';   // V11.64: Nakit/EFT sekmesinde de peşin (karma ödeme) kutusu var
@@ -6345,7 +6347,8 @@ function tahPanelYaz(nakitTam, kalan, uyari) {
       + '<div class="sk-giris"><span class="sk-pre">TR</span><input id="sk-kod" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="17" placeholder="261116-55397249" value="' + _bEsc(kod.replace(/^TR/, '')) + '" oninput="skKodGir(this)"></div>'
       + '<div class="sk-alt">Örnek: TR261116-55397249 · Numara girilirse satış <b>Samsung faturalı</b> olarak işaretlenir ve sevkiyat/PDF\'te görünür.</div></div>';
   }
-  h += '<button type="button" class="tah-ekle' + (var_ ? ' dolu' : '') + '" onclick="tahEkle()">＋ Tahsilat ekle' + (var_ ? '' : ' <small>(nakit · EFT · 3P)</small>') + '</button>';
+  { const kl = Math.max(0, Math.round(Number(window._abKalanNakit) || 0)), kt = kl > 0 ? '<small>' + fmtK(kl) + '</small>' : '';
+    h += '<div class="tah-hizli"><button type="button" class="n" onclick="tahHizli(\'Nakit\')">Nakit' + kt + '</button><button type="button" onclick="tahHizli(\'EFT\')">EFT' + kt + '</button><button type="button" onclick="tahHizli(\'Teslimde\')">Teslimde' + kt + '</button><button type="button" onclick="tahEkle(\'3P\')">3P<small>formlu</small></button></div>'; }
   if (var_ && nakitTam != null && kalan < -0.5) h += '<div class="tah-kalan asim"><span>Tahsilat sepeti aşıyor</span><b>' + fmtK(Math.abs(kalan)) + '</b></div>';
   if (uyari) h += '<div class="tah-uyari">' + _bEsc(uyari) + '</div>';
   el.innerHTML = h;
@@ -6360,6 +6363,16 @@ function skKodGir(inp) {
 }
 window.skKodGir = skKodGir;
 function tahSil(id) { window._abTah = (window._abTah || []).filter(r => r.id !== id); abakusSelection = null; _abKaydirKoru(() => calcAbakus()); }
+// Tek dokunuş: kalan tutarın tamamı seçilen yönteme yazılır (kısmi/karma ödemede satıra dokunup tutarı düzeltin). Kalan yoksa / EFT'de hesap belli değilse form açılır
+function tahHizli(tip) {
+  const kl = Math.max(0, Math.round(Number(window._abKalanNakit) || 0));
+  let banka = null;
+  if (tip === 'EFT') { const b = _abBankaVarsayilan(); if (b) banka = { id: b.id, ad: b.ad, iban: b.iban }; }
+  if (!(kl > 0) || (tip === 'EFT' && !banka)) { tahEkle(tip); return; }
+  (window._abTah = window._abTah || []).push({ id: _tahId(), tip, tutar: _abKurus(kl), gerekce: '', ...(banka ? { banka } : {}) });
+  abakusSelection = null; _abKaydirKoru(() => calcAbakus());
+  try { window.showToast && window.showToast(tip + ' ' + fmtK(kl) + ' eklendi · değiştirmek için satıra dokunun'); } catch (_e) { /* yoksay */ }
+}
 async function tahEkle(tip) { const r = await tahForm(null, tip); if (!r) return; (window._abTah = window._abTah || []).push(r); abakusSelection = null; _abKaydirKoru(() => calcAbakus()); }
 async function tahDuzenle(id) {
   const m = (window._abTah || []).find(r => r.id === id); if (!m) return;
@@ -15722,7 +15735,7 @@ Object.assign(window, {
 
   // Sepet işlemleri
   addToBasket, removeFromBasket, sigortaSec, fiyatGoster, _fyGos, abAnlasMod, abAnlasDeger, abAnlasTip, abAnlasAcKapa,
-  tahEkle, tahDuzenle, tahSil, tahForm, krediElleSec, renderKampanyaKontrol, kkFiltre,   // V11.71: app.js modül → onclick için window'a açılmalı
+  tahEkle, tahHizli, tahDuzenle, tahSil, tahForm, krediElleSec, renderKampanyaKontrol, kkFiltre,   // V11.71: app.js modül → onclick için window'a açılmalı
   addToBasketPrim, openSiparisNotSafe, _initStockFilterBtn,
   deleteSelectedItems,   // Toplu silme fonksiyonu
   
@@ -17798,4 +17811,21 @@ window.renderSiparisBildirimBar = renderSiparisBildirimBar;
     planla();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', baslat); else baslat();
+})();
+
+// Anlaşılan tutar paneli: Tahsilat bölümünün hemen altına taşınır (fiyatı korumak ilk hedef)
+(function () {
+  const kur = () => {
+    const res = document.getElementById('ab-result'), tah = document.getElementById('ab-tah'); if (!res || !tah) return false;
+    const mo = new MutationObserver(() => {
+      mo.disconnect();
+      try {
+        document.querySelectorAll('.abakus-body > #ab-pazarlik-panel').forEach(x => x.remove());
+        const p = res.querySelector('#ab-pazarlik-panel'); if (p) tah.insertAdjacentElement('afterend', p);
+      } catch (_e) { /* yoksay */ }
+      mo.observe(res, { childList: true });
+    });
+    mo.observe(res, { childList: true }); return true;
+  };
+  if (!kur()) document.addEventListener('DOMContentLoaded', kur);
 })();
