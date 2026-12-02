@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.30-20261130-1527';
+const APP_BUILD_VERSION = 'V12.32-20261202-0229';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -1566,6 +1566,61 @@ function _kapanisBtnGuncelle() {
 }
 window._kapanisBtnGuncelle = _kapanisBtnGuncelle;
 if (!window._kapanisBtnTimer) { window._kapanisBtnTimer = setInterval(() => { try { _kapanisBtnGuncelle(); } catch (_e) { /* yoksay */ } }, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { try { _kapanisBtnGuncelle(); } catch (_e) { /* yoksay */ } } }); }
+
+// ── V12.32 İNDİRİM SINIRI ──────────────────────────────────────────────────
+// Dönüş: null (kontrol uygulanmadı) | { limit, ind, asim, ... } (denetim kaydı) | false (personel vazgeçti)
+async function _indirimSinirKontrol(sepet, fiyat) {
+  const PR = window.Prim; if (!PR || !PR.indirimLimit || isAdmin()) return null;
+  try { await PR.ayarYukle(false); } catch (_e) { /* önbellek */ }
+  const kal = (sepet || []).filter(u => u._projeNakit === undefined && !u._sigorta && !u._hizmet).map(u => {
+    const liste = Number(u.nakit || u.fiyat || 0) || 0, camp = Math.min(Math.max(0, Number(u._campDisc) || 0), liste);
+    return { kod: u.kod, gam: u.gam, urun: u.urun, taban: liste - camp };
+  });
+  const L = PR.indirimLimit(kal); if (!L.aktif) return null;
+  const ind = Math.round(Number(fiyat && fiyat.personelInisiyatifiIndirim) || 0), limit = Math.round(L.limit), asim = Math.max(0, ind - limit);
+  const den = { limit, ind, asim, taban: Math.round(L.taban) };
+  if (asim <= 0) return den;
+  const k = await _indirimKodSor(L, den);
+  if (!k) return false;
+  return { ...den, kod: k.kod, kodTutar: k.tutar, onaylayan: k.olusturan || '', gerekce: k.gerekce || '' };
+}
+function _indirimKodSor(L, den) {
+  return new Promise(resolve => {
+    const yuzde = L.taban > 0 ? (den.ind / L.taban * 100) : 0, izinli = L.taban > 0 ? (den.limit / L.taban * 100) : 0;
+    const f = n => Math.round(n).toLocaleString('tr-TR') + ' ₺';
+    const ov = document.createElement('div'); ov.id = 'ind-kod-ov';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px';
+    ov.innerHTML = '<div style="background:#fff;color:#111;border-radius:18px;padding:18px;max-width:380px;width:100%;max-height:92vh;overflow:auto;font-family:inherit">'
+      + '<div style="font-size:1.05rem;font-weight:800;margin-bottom:8px">🔒 İndirim sınırı aşıldı</div>'
+      + '<div style="background:#fff4f2;border:1px solid #f3c9c2;border-radius:12px;padding:10px;font-size:.9rem;line-height:1.5">Verdiğiniz indirim: <b>' + f(den.ind) + '</b> (%' + yuzde.toFixed(1).replace('.', ',') + ')<br>İzin verilen: <b>' + f(den.limit) + '</b> (%' + izinli.toFixed(1).replace('.', ',') + ')<br>Aşım: <b style="color:#c0392b">' + f(den.asim) + '</b></div>'
+      + '<ol style="margin:12px 0 10px 18px;padding:0;font-size:.88rem;line-height:1.6"><li>Yöneticiye ulaşın (yüz yüze veya telefonla).</li><li>Yönetici <b>Admin → Prim → Ayarlar → Kod üret</b> ile en az <b>' + f(den.asim) + '</b> ek indirim için kod üretir.</li><li>Kodu aşağıya yazın.</li></ol>'
+      + '<input id="ind-kod-in" inputmode="numeric" maxlength="6" placeholder="6 haneli kod" style="width:100%;box-sizing:border-box;padding:13px;font-size:1.3rem;letter-spacing:.3em;text-align:center;border:1px solid #ccc;border-radius:12px">'
+      + '<div id="ind-kod-hata" style="color:#c0392b;font-size:.84rem;min-height:20px;margin-top:6px"></div>'
+      + '<div style="display:flex;gap:8px;margin-top:6px"><button type="button" id="ind-kod-vaz" style="flex:1;padding:12px;border:1px solid #ccc;border-radius:12px;background:#fff">İndirimi düzenle</button><button type="button" id="ind-kod-ok" style="flex:1;padding:12px;border:0;border-radius:12px;background:#1C1C1E;color:#fff;font-weight:700">Kodu doğrula</button></div></div>';
+    document.body.appendChild(ov);
+    const hata = m => { const e = ov.querySelector('#ind-kod-hata'); if (e) e.textContent = m; };
+    const kapat = v => { ov.remove(); resolve(v); };
+    ov.querySelector('#ind-kod-vaz').onclick = () => kapat(null);
+    const ok = ov.querySelector('#ind-kod-ok');
+    ok.onclick = async () => {
+      const kod = String(ov.querySelector('#ind-kod-in').value || '').replace(/\D/g, '');
+      if (kod.length !== 6) return hata('6 haneli kodu yazın.');
+      ok.disabled = true; hata('');
+      try {
+        const ref = doc(_db, 'indirimKodlari', kod), sn = await getDoc(ref);
+        if (!sn.exists()) { ok.disabled = false; return hata('Kod bulunamadı.'); }
+        const k = sn.data(), em = String(currentUser?.Email || '').toLowerCase();
+        if (k.kullanildi) { ok.disabled = false; return hata('Bu kod daha önce kullanılmış.'); }
+        if (Date.now() > Number(k.bitis)) { ok.disabled = false; return hata('Kodun süresi dolmuş. Yeni kod isteyin.'); }
+        if (k.personel && String(k.personel).toLowerCase() !== em) { ok.disabled = false; return hata('Bu kod başka bir personel için üretilmiş.'); }
+        if (Number(k.tutar) + 1 < den.asim) { ok.disabled = false; return hata('Kod ' + f(k.tutar) + ' ek indirim veriyor; aşım ' + f(den.asim) + '. Yeni kod isteyin veya indirimi azaltın.'); }
+        await updateDoc(ref, { kullanildi: true, kullanan: em, kullanimT: Date.now() });
+        kapat({ kod, tutar: Number(k.tutar), olusturan: k.olusturan || '', gerekce: k.gerekce || '' });
+      } catch (e) { ok.disabled = false; hata('Doğrulanamadı: ' + (e && e.message ? e.message : e)); }
+    };
+    setTimeout(() => { const i = ov.querySelector('#ind-kod-in'); if (i) i.focus(); }, 50);
+  });
+}
 
 async function showApp() {
   try { if (window.Magaza) window.Magaza.baslat(); } catch(_e) {}   // V11.23: mağaza/depo seçimi
@@ -7863,6 +7918,14 @@ async function _finalizeAksiyonIc() {
     const _samsungKod = String(window._abSamsungKod || '').trim().toLocaleUpperCase('en-US');
     const _samsungFatura = /^TR\d{4,}/.test(_samsungKod);
     const _satisNokta = (svk && svk.veri && svk.veri.nokta) || _abNokta();   // V11.65: mağaza harfi için satış noktası
+    // V12.32: personel indirim sınırı — aşılırsa yönetici kodu gerekir (admin muaf; ayar kapalıysa / okunamazsa satış engellenmez)
+    let _indirimDenetim = null;
+    try {
+      const _fb0 = fiyatBlokOlustur(basket, abakusSelection, { ek: _abOdemeEk(abakusSelection), netNakit: nakitTahsilat, toplamIndirim, ekIndirim: _ekIndirimF, pazarlikNotu: _pazarlikNotuF, odemeMetni: odText, dis: _dh });
+      const _ik = await _indirimSinirKontrol(basket, _fb0);
+      if (_ik === false) return;   // personel vazgeçti → indirimi düzenlesin
+      _indirimDenetim = _ik;
+    } catch (_e) { console.warn('indirim sınırı kontrolü:', _e && _e.message); }
     const saleNo = await satisNoUret(_satisNoHarf(abakusSelection, _abOdemeEk(abakusSelection)), _satisNokta);   // V11.65: AYG + mağaza + ödeme + YYMMDD + sıra + kontrol
 
     let odemeTipi = 'nakit',
@@ -7948,6 +8011,7 @@ async function _finalizeAksiyonIc() {
       user: currentUser?.Email || '-',
       userAd: String(currentUser?.Ad || '').trim(),   // V11.59: PDF "Satış Danışmanı" için
       izin: _izin, ...(_aydKayit ? { aydinlatmaKaydi: _aydKayit } : {}),
+      ...(_indirimDenetim ? { indirimDenetim: _indirimDenetim } : {}),   // V12.32
       ...(_samsungFatura ? { faturaKesen: 'samsung', ...(_samsungKod ? { samsungKod: _samsungKod } : {}), faturaKesenAd: 'SAMSUNG ELECTRONICS İSTANBUL PAZ. VE TİC.LTD.ŞTİ.' } : {}),   // V12.3
       tip: 'satis'
     };

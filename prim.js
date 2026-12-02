@@ -36,6 +36,7 @@ export function varsayilanAyar() {
     kdv: 20,                                       // varsayılan KDV %
     kategoriler: JSON.parse(JSON.stringify(KATEGORILER)),   // { 'AKSESUAR': { grup, oran(%), kume?, kdv? } }
     gamKategori: { ...GAM_KATEGORI },              // { 'Blender': 'KÜÇÜK EV ALETLERİ' }
+    indirimLimit: { aktif: false, genel: 5, sureDk: 30 },   // V12.32: personel indirim sınırı (kampanya sonrası fiyata göre %); aşılırsa yönetici kodu gerekir
     gamlar: {},                                    // gama ÖZEL istisna (kategoriyi ezer): { 'Blender': { grup, oran(%), kdv? } }
     grupOran: { nitelikli: 0.7, verimsiz: 0.2 },   // gamı tanımsız ürünler için
     urunler: {},                                   // { 'KOD': { oran?, kdv? } }
@@ -65,6 +66,7 @@ export function ayarBirlestir(k) {
   if (!(Number(k.surum) >= 2)) Object.keys(o.gamlar).forEach(g => { const x = o.gamlar[g]; if (g in OLD_DEF && x && sayiya(x.oran) === OLD_DEF[g]) delete o.gamlar[g]; });   // V12.2'den kalan eski varsayılan gam satırları kategori kuralını ezmesin
   o.kategoriler = { ...v.kategoriler }; Object.keys(k.kategoriler || {}).forEach(c => { o.kategoriler[c] = { ...(v.kategoriler[c] || {}), ...k.kategoriler[c] }; });
   o.gamKategori = { ...v.gamKategori, ...(k.gamKategori || {}) };
+  o.indirimLimit = { ...v.indirimLimit, ...(k.indirimLimit || {}) };
   o.surum = 2;
   o.grupOran = { ...v.grupOran, ...(k.grupOran || {}) };
   o.sigorta = { ...v.sigorta, ...(k.sigorta || {}) };
@@ -103,7 +105,7 @@ export function gamBul(ayar, gam) {
   }
   if (bulunan) {
     const grup = bulunan.grup === 'verimsiz' ? 'verimsiz' : 'nitelikli';
-    return { ad, kategori, grup, oran: sayiya(bulunan.oran ?? ayar.grupOran[grup]), kdv: bulunan.kdv != null && bulunan.kdv !== '' ? sayiya(bulunan.kdv) : null, bilinmiyor: false };
+    return { ad, kategori, grup, maxInd: bulunan.maxInd != null && bulunan.maxInd !== '' ? sayiya(bulunan.maxInd) : null, oran: sayiya(bulunan.oran ?? ayar.grupOran[grup]), kdv: bulunan.kdv != null && bulunan.kdv !== '' ? sayiya(bulunan.kdv) : null, bilinmiyor: false };
   }
   // Tanımsız gam: bilinmeyenler nitelikli sayılır; Admin ekranında "tanımsız gam" uyarısı çıkar
   return { ad: String(gam || ''), kategori: '', grup: 'nitelikli', oran: sayiya(ayar.grupOran.nitelikli), kdv: null, bilinmiyor: true };
@@ -116,8 +118,21 @@ export function kalemSinifi(ayar, kalem) {
     return { tur: 'sigorta', grup: 'nitelikli', oran: ur && ur.oran != null && ur.oran !== '' ? sayiya(ur.oran) : sayiya(s.oran), sabit: sayiya(s.sabit), kdv: ur && ur.kdv != null && ur.kdv !== '' ? sayiya(ur.kdv) : (s.kdv != null && s.kdv !== '' ? sayiya(s.kdv) : sayiya(ayar.kdv)), gam: 'Sigorta', bilinmiyor: false };
   }
   const g = gamBul(ayar, kalem.gam);
-  return { tur: 'urun', grup: g.grup, oran: ur && ur.oran != null && ur.oran !== '' ? sayiya(ur.oran) : g.oran, sabit: 0,
+  return { tur: 'urun', grup: g.grup, maxInd: ur && ur.maxInd != null && ur.maxInd !== '' ? sayiya(ur.maxInd) : g.maxInd, oran: ur && ur.oran != null && ur.oran !== '' ? sayiya(ur.oran) : g.oran, sabit: 0,
     kdv: ur && ur.kdv != null && ur.kdv !== '' ? sayiya(ur.kdv) : (g.kdv != null ? g.kdv : sayiya(ayar.kdv)), gam: g.ad || String(kalem.gam || ''), kategori: g.kategori || '', bilinmiyor: g.bilinmiyor };
+}
+// V12.32 İNDİRİM SINIRI: kalemler [{ kod, gam, urun, taban }] — taban = kampanya SONRASI, personel indirimi ÖNCESİ tutar.
+// Limit (TL) = Σ taban × (ürün > gam > kategori "Maks. indirim %" > genel limit) / 100. Sigorta/hizmet ve proje(❖) kalemleri sayılmaz.
+export function indirimLimitHesapla(ayar, kalemler) {
+  const L = (ayar && ayar.indirimLimit) || {}, genel = sayiya(L.genel != null ? L.genel : 5);
+  let limit = 0, taban = 0; const satirlar = [];
+  for (const k of kalemler || []) {
+    const t = Math.max(0, Number(k.taban) || 0); if (!(t > 0)) continue;
+    if (hizmetMi(k)) continue;
+    const s = kalemSinifi(ayar, k), yuzde = s.maxInd != null ? s.maxInd : genel;
+    taban += t; limit += t * yuzde / 100; satirlar.push({ urun: k.urun || k.kod || '', yuzde, taban: r2(t) });
+  }
+  return { aktif: L.aktif === true, limit: r2(limit), taban: r2(taban), satirlar, sureDk: Math.max(5, Number(L.sureDk) || 30) };
 }
 // V12.3: v:1 damgaları (V12.0–V12.2) gam→kategori hatasıyla damgalanmıştı (Aksesuar %0,7 vb.) → geçersiz sayılır, güncel ayarla yeniden hesaplanır
 export const damgaGecerli = d => (d && Number(d.v) >= 10 ? d : null);   // V12.4: v:3 = şelale dağıtımı · V12.7: v:6 = dış ödeme ❖ farkı da kampanya · v:5 = kampanya işareti ürün açıklamasından da okunur · V12.6c: v:4 = kampanya fiyatlı kalem (❖/✦/⌗/⎇) kendi fiyatıyla sayılır → eski damgalar yeniden hesaplanır
@@ -246,14 +261,16 @@ export function ekstraTutar(ayar, kod, gun) {
   return { tutar: r2(t), tekil: r2(tekil), liste };
 }
 // V12.8: bir satışın (damga) özel ürün primi — adet ile çarpılır, kalem indirimliyse aynı oranda (ozelKat) düşer; tekil modda normal kalem primi düşülür.
+export const ozelAnahtar = e => [String(e.kod || '').trim(), e.bas || '', e.bit || '', e.mod === 'tekil' ? 't' : 'e', sayiya(e.tutar)].join('|');
 export function ozelHesap(ayar, d, gun) {
-  let ek = 0, ham = 0, dus = 0;
+  let ek = 0, ham = 0, dus = 0; const kir = [];
   for (const k of (d && d.kalemler) || []) {
     const e = ekstraTutar(ayar, k.kod, gun), adet = Number(k.adet) > 0 ? Number(k.adet) : 1, kat = k.ozelKat != null ? Number(k.ozelKat) : 1;
     const toplam = (e.tutar + e.tekil) * adet; if (!(toplam > 0)) continue;
     ham += toplam; ek += toplam * kat; if (e.tekil > 0) dus += Number(k.prim) || 0;
+    e.liste.forEach(x => kir.push({ anahtar: ozelAnahtar(x), adet, tutar: sayiya(x.tutar) * adet * kat }));   // kampanya bazında etki (arşiv/analiz)
   }
-  return { ek: r2(ek), ham: r2(ham), dus: r2(dus) };
+  return { ek: r2(ek), ham: r2(ham), dus: r2(dus), kir };
 }
 // V12.8: vitrin / sepet için ÜRÜN primi (₺, KDV'siz nakit × gam oranı) — Excel'deki Prim sütunu yerine PWA kendi hesaplar. Aktif tekil özel prim varsa o geçerlidir.
 export function urunPrimi(ayar0, u, gun) {
@@ -359,7 +376,7 @@ export function donemHedef(h, bas, bit) {
 export function aySonuc({ kayitlar, ayar: ayar0, hedefler, ay, bugun, urunBul, duzeltmeler, donem, gorunum, bekleyenler }) {
   const ayar = ayarBirlestir(ayar0), H = hedefler || {}, D = donemBilgi(ay, donem), n = D.gunSayisi, simdi = bugun || Date.now(), GR = gorunum || {};
   const bugunG = gunStr(simdi), gun = bugunG < D.bas ? 0 : bugunG > D.bit ? n : gunFark(D.bas, bugunG) + 1;
-  const kisiler = {};
+  const kisiler = {}, OZK = {};
   const DZ = duzeltmeler || {};
   const kisi = (em, ad) => (kisiler[em] = kisiler[em] || { email: em, ad: ad || em.split('@')[0], kesin: 0, duzeltmeSayisi: 0, duzeltmeFark: 0, satisSayisi: 0, kdvsiz: 0, nitelikli: 0, verimsiz: 0, brut: 0, ekstra: 0, ekstraKesinti: 0, liste: 0, ind: 0, kalemler: [] });
   Object.keys(H).forEach(em => kisi(em.toLowerCase(), H[em].ad));
@@ -377,6 +394,7 @@ export function aySonuc({ kayitlar, ayar: ayar0, hedefler, ay, bugun, urunBul, d
     K.satisSayisi++; K.kdvsiz = r2(K.kdvsiz + d.toplamKdvsiz); K.nitelikli = r2(K.nitelikli + d.nitelikliKdvsiz); K.verimsiz = r2(K.verimsiz + d.verimsizKdvsiz);
     K.brut = r2(K.brut + d.brutPrim); K.liste = r2(K.liste + d.listeToplam); K.ind = r2(K.ind + d.personelInd);
     const oz = ozelHesap(ayar, d, gunStr(t)), dus = dz && dz.prim != null && isFinite(Number(dz.prim)) ? 0 : Math.min(oz.dus, d.brutPrim);   // yönetici düzeltmesi varsa normal prim düşülmez
+    oz.kir.forEach(x => { const o = (OZK[x.anahtar] = OZK[x.anahtar] || { adet: 0, tutar: 0 }); o.adet += x.adet; o.tutar = r2(o.tutar + x.tutar); });
     K.ekstra = r2(K.ekstra + oz.ek); K.ekstraKesinti = r2((K.ekstraKesinti || 0) + (oz.ham - oz.ek)); K.brut = r2(K.brut - dus);
     K.kalemler.push({ saleNo: s.id || s.satisNo || '', t, d, ekstra: oz.ek, ekDus: dus, musteri: String(s.custName || '').replace(/&amp;/g, '&') });
   }
@@ -423,7 +441,7 @@ export function aySonuc({ kayitlar, ayar: ayar0, hedefler, ay, bugun, urunBul, d
   const ekip = { ay, gun, gunSayisi: n, kalanGun, donem: { bas: D.bas, bit: D.bit, tamAy: D.tamAy }, beklenenOran: r2(bek * 100), kisiSayisi: aktif.length, indirimOrani: r2(ekipInd),
     ortVerimlilik: ort(k => k.verimlilik), ortHedefYuzde: ort(k => k.hedefYuzde), ortNitelikliYuzde: ort(k => k.nitelikliYuzde), golge: !!ayar.golge,
     toplamKdvsiz: r2(liste.reduce((a, k) => a + k.kdvsiz, 0)), toplamHedef: r2(liste.reduce((a, k) => a + k.hedef, 0)) };
-  return { ekip, kisiler: aktif };
+  return { ekip, kisiler: aktif, ozelKirilim: OZK };
 }
 
 // ═══ V12.8: PRİM SİGORTASI — aykırı / uçuk değerleri yönetici ÖNCEDEN yakalasın (saf fonksiyonlar; ekran prim-admin.js'de) ═══
@@ -446,7 +464,7 @@ export function ayarKontrol(ayar0, urunler, bugun) {
     if (!(t > 0)) u.push({ s: 'k', m: 'Özel prim ' + ad + ': tutar girilmemiş.' });
     if (e.bas && e.bit && e.bit < e.bas) u.push({ s: 'k', m: 'Özel prim ' + ad + ': bitiş tarihi başlangıçtan önce.' });
     if (!e.bit) u.push({ s: 's', m: 'Özel prim ' + ad + ': bitiş tarihi yok, süresiz çalışır.' });
-    else if (e.bit < gun) u.push({ s: 'b', m: 'Özel prim ' + ad + ': süresi dolmuş (' + e.bit + '), pasife alabilirsiniz.' });
+    else if (e.bit < gun) { /* süresi dolmuş: Arşiv bölmesinde durur, uyarı gerekmez */ }
     if (e.bas && e.bit && gunFark(e.bas, e.bit) > 60) u.push({ s: 's', m: 'Özel prim ' + ad + ': ' + (gunFark(e.bas, e.bit) + 1) + ' günlük aralık — uzun.' });
     const x = ub(e.kod);
     if (x && t > 0) { try { const np = urunPrimi({ ...ayar, ekstra: [] }, x, gun).prim, nakit = Number(x.Nakit) || 0; if (np > 0 && t > np * 3 && t > 200) u.push({ s: 's', m: 'Özel prim ' + ad + ': ' + TLy(t) + ' / adet, ürünün normal priminin (' + TLy(np) + ') ' + Math.round(t / np) + ' katı.' }); if (nakit > 0 && t > nakit * 0.10) u.push({ s: 'k', m: 'Özel prim ' + ad + ': ' + TLy(t) + ', ürün fiyatının (' + TLy(nakit) + ') %10\'undan fazla.' }); } catch (_e) { /* */ } }
