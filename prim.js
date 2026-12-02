@@ -36,7 +36,7 @@ export function varsayilanAyar() {
     kdv: 20,                                       // varsayılan KDV %
     kategoriler: JSON.parse(JSON.stringify(KATEGORILER)),   // { 'AKSESUAR': { grup, oran(%), kume?, kdv? } }
     gamKategori: { ...GAM_KATEGORI },              // { 'Blender': 'KÜÇÜK EV ALETLERİ' }
-    indirimLimit: { aktif: false, genel: 5, sureDk: 30 },   // V12.32: personel indirim sınırı (kampanya sonrası fiyata göre %); aşılırsa yönetici kodu gerekir
+    indirimLimit: { aktif: false, genel: 5, sureDk: 30, adminDahil: false },   // V12.32: personel indirim sınırı (kampanya sonrası fiyata göre %); aşılırsa yönetici kodu gerekir
     gamlar: {},                                    // gama ÖZEL istisna (kategoriyi ezer): { 'Blender': { grup, oran(%), kdv? } }
     grupOran: { nitelikli: 0.7, verimsiz: 0.2 },   // gamı tanımsız ürünler için
     urunler: {},                                   // { 'KOD': { oran?, kdv? } }

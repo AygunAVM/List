@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.32-20261202-0229';
+const APP_BUILD_VERSION = 'V12.33-20261202-1104';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -1569,21 +1569,44 @@ if (!window._kapanisBtnTimer) { window._kapanisBtnTimer = setInterval(() => { tr
 
 // ── V12.32 İNDİRİM SINIRI ──────────────────────────────────────────────────
 // Dönüş: null (kontrol uygulanmadı) | { limit, ind, asim, ... } (denetim kaydı) | false (personel vazgeçti)
-async function _indirimSinirKontrol(sepet, fiyat) {
-  const PR = window.Prim; if (!PR || !PR.indirimLimit || isAdmin()) return null;
-  try { await PR.ayarYukle(false); } catch (_e) { /* önbellek */ }
+function _indirimDurum(sepet, fiyat) {   // → null (kural uygulanmaz) | { L, den }
+  const PR = window.Prim; if (!PR || !PR.indirimLimit) return null;
+  const ad = (PR.ayar && PR.ayar() && PR.ayar().indirimLimit) || {};
+  if (isAdmin() && ad.adminDahil !== true) return null;   // admin muaf (ayarda "Admin de sınıra tabi" açılırsa test edilebilir)
   const kal = (sepet || []).filter(u => u._projeNakit === undefined && !u._sigorta && !u._hizmet).map(u => {
     const liste = Number(u.nakit || u.fiyat || 0) || 0, camp = Math.min(Math.max(0, Number(u._campDisc) || 0), liste);
     return { kod: u.kod, gam: u.gam, urun: u.urun, taban: liste - camp };
   });
   const L = PR.indirimLimit(kal); if (!L.aktif) return null;
   const ind = Math.round(Number(fiyat && fiyat.personelInisiyatifiIndirim) || 0), limit = Math.round(L.limit), asim = Math.max(0, ind - limit);
-  const den = { limit, ind, asim, taban: Math.round(L.taban) };
-  if (asim <= 0) return den;
-  const k = await _indirimKodSor(L, den);
-  if (!k) return false;
-  return { ...den, kod: k.kod, kodTutar: k.tutar, onaylayan: k.olusturan || '', gerekce: k.gerekce || '' };
+  return { L, den: { limit, ind, asim, taban: Math.round(L.taban) } };
 }
+async function _indirimSinirKontrol(sepet, fiyat) {
+  const PR = window.Prim; if (!PR || !PR.indirimLimit) return null;
+  try { await PR.ayarYukle(false); } catch (_e) { /* önbellek */ }
+  const d = _indirimDurum(sepet, fiyat); if (!d) return null;
+  if (d.den.asim <= 0) return d.den;
+  const k = await _indirimKodSor(d.L, d.den);
+  if (!k) return false;
+  return { ...d.den, kod: k.kod, kodTutar: k.tutar, onaylayan: k.olusturan || '', gerekce: k.gerekce || '' };
+}
+// Canlı uyarı: sepette elle fiyat düzeltme, alt indirim veya Abaküs "Anlaşılan tutar" ile sınır aşılırsa ekranda şerit çıkar (satışta yine kod istenir)
+function _indirimCanliGuncelle() {
+  let sr = document.getElementById('ind-canli');
+  try {
+    if (document.hidden || !currentUser || !Array.isArray(basket) || !basket.length || !window.Prim) { if (sr) sr.style.display = 'none'; return; }
+    if (!window._indirimAyarYuk) { window._indirimAyarYuk = 1; try { window.Prim.ayarYukle(false).catch(() => {}); } catch (_e) { /* yoksay */ } }
+    const _dh = disHesap(), ek = abakusSelection ? (abakusSelection.ekIndirim || 0) : (window._nakitEkIndirim || parseFloat(document.getElementById('ab-ek-indirim')?.value || '0') || 0);
+    const fb = fiyatBlokOlustur(basket, abakusSelection, { ek: _abOdemeEk(abakusSelection), netNakit: Math.max(0, _dh.magaza - ek), toplamIndirim: _dh.itemDisc + _dh.altIndirim, ekIndirim: ek, pazarlikNotu: '', odemeMetni: '', dis: _dh });
+    const d = _indirimDurum(basket, fb);
+    if (!d || d.den.asim <= 0) { if (sr) sr.style.display = 'none'; return; }
+    if (!sr) { sr = document.createElement('div'); sr.id = 'ind-canli'; sr.style.cssText = 'position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 74px);z-index:9500;background:#2b1210;color:#fff;border:1px solid #e0554a;border-radius:14px;padding:10px 12px;font-size:.84rem;line-height:1.45;box-shadow:0 6px 22px rgba(0,0,0,.35)'; document.body.appendChild(sr); }
+    const f = n => Math.round(n).toLocaleString('tr-TR') + ' ₺', yz = d.L.taban > 0 ? d.den.ind / d.L.taban * 100 : 0, iz = d.L.taban > 0 ? d.den.limit / d.L.taban * 100 : 0;
+    sr.innerHTML = '<b>🔒 İndirim sınırı aşıldı</b><br>İndirim <b>' + f(d.den.ind) + '</b> (%' + yz.toFixed(1).replace('.', ',') + ') · izin <b>' + f(d.den.limit) + '</b> (%' + iz.toFixed(1).replace('.', ',') + ') · aşım <b style="color:#ff8f86">' + f(d.den.asim) + '</b><br><span style="opacity:.8">Satışı onaylarken yönetici kodu istenecek. İndirimi azaltırsanız uyarı kalkar.</span>';
+    sr.style.display = 'block';
+  } catch (_e) { if (sr) sr.style.display = 'none'; }
+}
+if (!window._indirimCanliTimer) window._indirimCanliTimer = setInterval(_indirimCanliGuncelle, 1200);
 function _indirimKodSor(L, den) {
   return new Promise(resolve => {
     const yuzde = L.taban > 0 ? (den.ind / L.taban * 100) : 0, izinli = L.taban > 0 ? (den.limit / L.taban * 100) : 0;

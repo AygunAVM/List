@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.32-20261202-0229';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.32-20261202-0229';
+import * as P from './prim.js?v=V12.33-20261202-1104';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.33-20261202-1104';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -961,6 +961,7 @@ function ayarHtml() {
   const katAdlari = Object.keys(T.kategoriler), secKat = (yol, v) => '<select class="pa-giris" style="width:auto" data-pa-yol="' + esc(JSON.stringify(yol)) + '" data-pa-metin="1"><option value="">— kategori seçin —</option>' + katAdlari.map(c => '<option value="' + esc(c) + '"' + (c === v ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>';
   h += '<div class="pa-kart"><h4>🎟️ İndirim sınırı ve yönetici kodu</h4><p class="pa-not">Personelin verdiği indirim (pazarlık, elle fiyat, alt indirim), <b>kampanya sonrası fiyata</b> göre aşağıdaki sınırı aşarsa satış, yönetici kodu girilmeden onaylanamaz. Sınır ürün/gam/kategori düzeyinde ayrı verilebilir (aşağıdaki tablolardaki <b>Maks. ind. %</b>); boş olanlar genel sınırı kullanır. Yöneticiler (admin) sınırsızdır.</p>'
     + onoff(['indirimLimit', 'aktif'], T.indirimLimit && T.indirimLimit.aktif, '<b>İndirim sınırı açık</b>')
+    + onoff(['indirimLimit', 'adminDahil'], T.indirimLimit && T.indirimLimit.adminDahil, '<b>Admin de sınıra tabi olsun</b> (yalnız test için; kendi hesabınla denemek istersen aç, sonra kapat)')
     + '<div class="pa-sat" style="grid-template-columns:1fr 90px"><span>Genel maks. indirim (%)</span>' + gir(['indirimLimit', 'genel'], T.indirimLimit && T.indirimLimit.genel) + '</div>'
     + '<div class="pa-sat" style="grid-template-columns:1fr 90px"><span>Kod geçerlilik süresi (dk)</span>' + gir(['indirimLimit', 'sureDk'], T.indirimLimit && T.indirimLimit.sureDk) + '</div>'
     + '<div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(0,0,0,.08)"><b>Kod üret</b><p class="pa-not">Kod, sınırın <b>üstüne</b> çıkılabilecek ek indirim tutarını (₺) verir. Tek kullanımlıktır, süre sonunda geçersiz olur.</p>'
@@ -1039,7 +1040,7 @@ function ayarTemizle(T) {
   o.kategoriler = {}; Object.keys(T.kategoriler).forEach(c => { const x = T.kategoriler[c]; o.kategoriler[c] = { grup: x.grup === 'verimsiz' ? 'verimsiz' : 'nitelikli', oran: sayi(x.oran), ...(String(x.kdv ?? '').trim() !== '' ? { kdv: sayi(x.kdv) } : {}), ...(String(x.maxInd ?? '').trim() !== '' ? { maxInd: sayi(x.maxInd) } : {}), ...(x.kume ? { kume: x.kume } : {}) }; });
   o.gamKategori = {}; Object.keys(T.gamKategori).forEach(g => { const n = String(g).trim(); if (n) o.gamKategori[n] = String(T.gamKategori[g] || ''); });
   o.grupOran = { nitelikli: sayi(T.grupOran.nitelikli), verimsiz: sayi(T.grupOran.verimsiz) };
-  o.indirimLimit = { aktif: !!(T.indirimLimit && T.indirimLimit.aktif), genel: sayi(T.indirimLimit && T.indirimLimit.genel), sureDk: Math.max(5, sayi(T.indirimLimit && T.indirimLimit.sureDk) || 30) };
+  o.indirimLimit = { aktif: !!(T.indirimLimit && T.indirimLimit.aktif), genel: sayi(T.indirimLimit && T.indirimLimit.genel), sureDk: Math.max(5, sayi(T.indirimLimit && T.indirimLimit.sureDk) || 30), adminDahil: !!(T.indirimLimit && T.indirimLimit.adminDahil) };
   o.sigorta = { oran: sayi(T.sigorta.oran), sabit: sayi(T.sigorta.sabit), kdv: sayi(T.sigorta.kdv) || o.kdv };
   o.urunler = {}; Object.keys(T.urunler).forEach(k => { const x = T.urunler[k], t = {}; if (String(x.oran ?? '').trim() !== '') t.oran = sayi(x.oran); if (String(x.kdv ?? '').trim() !== '') t.kdv = sayi(x.kdv); if (k.trim()) o.urunler[k.trim()] = t; });
   o.ekstra = T.ekstra.filter(e => String(e.kod || '').trim()).map((e, i) => ({ id: e.id || ('e' + Date.now().toString(36) + i), kod: String(e.kod).trim(), ad: String(e.ad || '').trim(), tutar: sayi(e.tutar), bas: e.bas || '', bit: e.bit || '', aktif: e.aktif !== false, mod: e.mod === 'tekil' ? 'tekil' : 'ek', ...(e.arsiv === true ? { arsiv: true } : {}) }));
