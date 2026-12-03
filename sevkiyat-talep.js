@@ -8,9 +8,9 @@
 //  Seri kilidi YOK (seri satılmıyor); yoldaki seri satış/sevkiyatta kullanılmaya çalışılırsa kurumsal uyarıyla engellenir (yoldaSeri).
 //  Resmi stok hareketi ana programda kalır; bu modül talep + hazırlık + teslim kanıtıdır. Süzgeç düzen içindir, güvenlik değildir.
 // ═══════════════════════════════════════════════════════════════
-import { B, esc, eposta, rol, yonetici, DEPOLAR, normSeri, seriYukle, seriSahibi, seriDogrula, seriState, seriGerekir, kodEs, zamanTR, yoldaSeri } from './sevkiyat-veri.js?v=V12.41-20261203-2201';
-import { kameraTara } from './sevkiyat-kamera.js?v=V12.41-20261203-2201';
-import * as Magaza from './sevkiyat-magaza.js?v=V12.41-20261203-2201';
+import { B, esc, eposta, rol, yonetici, DEPOLAR, normSeri, seriYukle, seriSahibi, seriDogrula, seriState, seriGerekir, kodEs, zamanTR, yoldaSeri } from './sevkiyat-veri.js?v=V12.42-20261203-2222';
+import { kameraTara } from './sevkiyat-kamera.js?v=V12.42-20261203-2222';
+import * as Magaza from './sevkiyat-magaza.js?v=V12.42-20261203-2222';
 
 const COL = 'talepler', TTL = 60 * 1000, YOLDA_TTL = 3 * 60 * 1000, SAYIM_MS = 2 * 60 * 1000;
 const $ = id => document.getElementById(id);
@@ -18,7 +18,7 @@ const tumMu = () => state.tum === null ? Magaza.kapsam() !== 'magaza' : state.tu
 const DURUM = { bekliyor: ['Bekliyor', 'amb'], yolda: ['Yolda', 'blu'], teslim: ['Teslim alındı', 'grn'], iptal: ['İptal', 'gry'] };
 const depoMu = a => /depo\s*$/i.test(String(a));
 let dep = { uyariGoster: h => { alert(h.message || h.mesaj || ''); return Promise.resolve(); }, onay: null, toast: null };
-const state = { tum: null, list: new Map(), ts: 0, ekran: 'liste', acik: null, filtre: 'aktif', yeni: null, hz: null, ta: null, mesgul: false, sonSayim: null, yoldaTs: 0, secimModu: false, secim: new Set(), rapor: null };
+const state = { tum: null, list: new Map(), ts: 0, ekran: 'liste', acik: null, filtre: 'aktif', yeni: null, hz: null, ta: null, mesgul: false, sonSayim: null, yoldaTs: 0, sekme: 'talep', sfiltre: 'aktif', rn: 0, sn: 0, sc: 0, secimModu: false, secim: new Set(), rapor: null };
 
 // ── Yetki ─────────────────────────────────────────────────────
 const olusturabilir = () => !!eposta();   // V11.25: satış, depo (mağaza adına) ve yönetici açabilir
@@ -101,7 +101,29 @@ export async function ac() {
   try { await yukle(true); } catch (e) { console.warn(e); state.hata = (e && e.code === 'permission-denied') ? 'Talepler okunamadı: Firestore izni yok (talepler koleksiyonu için okuma kuralı eklenmeli).' : 'Talepler okunamadı: ' + ((e && (e.code || e.message)) || 'bağlantı hatası'); }   // V11.92: sessizce boş liste gösterme
   if (derinlik() === 1) listeCiz(); sayim(true);
 }
+const sipGorunur = () => (window._siparisData || []).filter(x => yonetici() || !/^⚠️ MANUEL MÜDAHALE/.test(String(x.not || '')));   // elle fiyat müdahale notları yalnız yönetici
+function segHtml() {
+  const sa = sipGorunur().filter(x => x.durum !== 'tamamlandi').length;
+  return '<div class="tl-seg"><button data-a="sekme" data-k="talep" class="' + (state.sekme === 'talep' ? 'on' : '') + '">Talepler</button><button data-a="sekme" data-k="siparis" class="' + (state.sekme === 'siparis' ? 'on' : '') + '">Sipariş notları' + (state.sn > 0 ? ' <i class="tl-nb">' + state.sn + '</i>' : (sa ? ' <i>' + sa + '</i>' : '')) + '</button></div>';
+}
+function siparisCiz(yukleniyor) {
+  const adm = yonetici(), ben = String(eposta() || '').toLowerCase();
+  const hepsi = sipGorunur().slice().sort((a, b) => String(b.ts).localeCompare(String(a.ts)));
+  const aktif = hepsi.filter(x => x.durum !== 'tamamlandi'), bitti = hepsi.filter(x => x.durum === 'tamamlandi').slice(0, 40), l = state.sfiltre === 'aktif' ? aktif : bitti;
+  const kart = x => '<div class="svk-kart tl-kart"><div class="tl-r1"><b>' + esc(x.urun) + '</b><span class="tl-pill ' + (x.durum === 'tamamlandi' ? 'grn' : 'amb') + '">' + (x.durum === 'tamamlandi' ? 'Tamamlandı' : 'Bekliyor') + '</span></div>'
+    + '<div class="tl-r2">' + esc(x.not) + '</div>'
+    + '<div class="tl-r3">' + zamanTR(Date.parse(x.ts)) + (adm ? ' · ' + esc(ad(x.user)) : (String(x.user || '').toLowerCase() === ben ? ' · <b>Benim notum</b>' : '')) + '</div>'
+    + (x.yanitlar || []).map(y => '<div class="tl-yan"><b>' + (adm ? esc(ad(y.u)) : (y.r === 'a' ? 'Yönetici' : (String(y.u || '').toLowerCase() === ben ? 'Ben' : 'Ekip'))) + ':</b> ' + esc(y.m) + '</div>').join('')
+    + '<div class="tl-sb"><button class="svk-btn kucuk" data-a="syanit" data-id="' + esc(x.id) + '">✎ Not ekle</button>'
+    + (adm ? '<button class="svk-btn kucuk" data-a="sdurum" data-id="' + esc(x.id) + '">' + (x.durum === 'tamamlandi' ? '↩ Geri al' : '✓ Tamamlandı') + '</button><button class="svk-btn kucuk tehlike" data-a="ssil" data-id="' + esc(x.id) + '">🗑</button>' : '') + '</div></div>';
+  goster(baslikHtml('Talepler', konum()) + segHtml() +
+    '<div style="padding:8px 14px 4px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="svk-btn ana" data-a="syeni">＋ Yeni sipariş notu</button>' +
+    '<button class="svk-chip' + (state.sfiltre === 'aktif' ? ' on' : '') + '" data-a="sfiltre" data-k="aktif">Açık <i>' + aktif.length + '</i></button><button class="svk-chip' + (state.sfiltre === 'bitti' ? ' on' : '') + '" data-a="sfiltre" data-k="bitti">Tamamlanan</button>' +
+    '<span style="margin-left:auto"><button class="svk-ib tl-ib" data-a="syenile" aria-label="Yenile">⟳</button></span></div>' +
+    '<div class="svk-liste" style="overflow:auto;flex:1;padding-top:8px">' + (l.length ? l.map(kart).join('') : '<div class="svk-bos">' + (yukleniyor ? 'Yükleniyor…' : (state.sfiltre === 'aktif' ? 'Açık sipariş notu yok.' : 'Tamamlanan not yok.')) + '</div>') + '</div>');
+}
 function listeCiz(yukleniyor) {
+  if (state.sekme === 'siparis') return siparisCiz(yukleniyor);
   const hepsi = [...state.list.values()].sort((a, b) => (b.ts || 0) - (a.ts || 0));
   const aktif = hepsi.filter(t => t.durum === 'bekliyor' || t.durum === 'yolda'), bitti = hepsi.filter(t => !(t.durum === 'bekliyor' || t.durum === 'yolda')).slice(0, 40);
   const l = state.filtre === 'aktif' ? aktif : bitti;
@@ -109,7 +131,7 @@ function listeCiz(yukleniyor) {
   const kart = t => '<div class="svk-kart tl-kart' + (secMod && state.secim.has(t.id) ? ' tl-sec' : '') + '" data-a="' + (secMod ? 'sec' : 'ac') + '" data-id="' + esc(t.id) + '"><div class="tl-r1"><b>' + (secMod ? '<span class="tl-cb">' + (state.secim.has(t.id) ? '☑' : '☐') + '</span> ' : '')  + esc(t.magaza) + ' → ' + esc(t.depo) + '</b>' + pill(t.durum) + '</div>' +
     '<div class="tl-r2">' + (t.kalemler || []).slice(0, 3).map(k => esc(k.ad) + ' ×' + k.adet).join(' · ') + ((t.kalemler || []).length > 3 ? ' …' : '') + '</div>' +
     '<div class="tl-r3">' + zamanTR(t.ts) + ' · ' + esc(ad(t.olusturan)) + '</div></div>';
-  goster(baslikHtml('Talepler', konum()) +
+  goster(baslikHtml('Talepler', konum()) + segHtml() +
     '<div style="padding:12px 14px 4px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
     (olusturabilir() ? '<button class="svk-btn ana" data-a="yeni">＋ Yeni talep</button>' : '') +
     (Magaza.kapsam() && Magaza.secili() ? '<button class="svk-chip' + (tumMu() ? ' on' : '') + '" data-a="tum">' + (tumMu() ? 'Tüm talepler' : 'Yalnız ' + esc(Magaza.secili())) + '</button>' : '') +
@@ -281,6 +303,13 @@ async function tikla(e) {
   const a = el.dataset.a, i = Number(el.dataset.i), d = Number(el.dataset.d);
   if (a === 'kapat') return kapat();
   if (a === 'geri') return geri();
+  if (a === 'sekme') { state.sekme = el.dataset.k; if (state.sekme === 'siparis') { siparisCiz(true); try { await window.siparisPanelAl(false); } catch (_e) { /* yoksay */ } if (window.siparisGoruldu) window.siparisGoruldu(); state.sn = 0; rozetYaz(); } return listeCiz(); }
+  if (a === 'sfiltre') { state.sfiltre = el.dataset.k; return listeCiz(); }
+  if (a === 'syenile') { siparisCiz(true); try { await window.siparisPanelAl(true); } catch (_e) { /* yoksay */ } return listeCiz(); }
+  if (a === 'syeni') { if (await window.siparisYeniSor()) { state.sn = 0; rozetYaz(); } return listeCiz(); }
+  if (a === 'syanit') { await window.siparisYanitEkle(el.dataset.id); state.sn = 0; rozetYaz(); return listeCiz(); }
+  if (a === 'sdurum') { if (yonetici()) await window.siparisToggle(el.dataset.id); return listeCiz(); }
+  if (a === 'ssil') { if (yonetici() && window.confirm('Bu sipariş notu silinsin mi?')) await window.siparisDelete(el.dataset.id); return listeCiz(); }
   if (a === 'tum') { state.tum = !tumMu(); state.ts = 0; yukle(true).then(() => listeCiz()).catch(() => listeCiz()); return; }
   if (a === 'filtre') { state.filtre = el.dataset.k; return listeCiz(); }
   if (a === 'yenile') { el.disabled = true; try { await yukle(true); } catch (er) { console.warn(er); } return listeCiz(); }
@@ -401,10 +430,23 @@ async function raporIndir() {
 }
 
 // ── Sekme + rozet ─────────────────────────────────────────────
-function rozet(n) { const e = $('talep-tab-rozet'); if (!e) return; e.textContent = n > 0 ? (n > 99 ? '99+' : n) : ''; e.style.display = n > 0 ? 'flex' : 'none'; }   // V11.64: '' → CSS'teki display:none'a düşüp rozeti hiç göstermiyordu
+function rozetYaz() { const n = (state.rn || 0) + (state.sn || 0), e = $('talep-tab-rozet'); if (!e) return; e.textContent = n > 0 ? (n > 99 ? '99+' : n) : ''; e.style.display = n > 0 ? 'flex' : 'none'; }
+function rozet(n) { state.rn = n; rozetYaz(); }   // V11.64: '' → CSS'teki display:none'a düşüp rozeti hiç göstermiyordu
+// V12.42: sipariş notu bildirimi — son görülmeden sonra yazılan not/yanıt sayısı (tek count sorgusu, 3 sayımda bir)
+async function sipSayim(zorla) {
+  try {
+    if (!zorla && (++state.sc % 3)) return;
+    const b = B(); let seen = ''; try { seen = localStorage.getItem('aygun_siparis_seen') || ''; } catch (_e) { /* yoksay */ }
+    if (!seen) { if (window.siparisGoruldu) window.siparisGoruldu(); return; }
+    const n = (await b.getCountFromServer(b.query(b.collection(b.db, 'siparis'), b.where('son', '>', seen)))).data().count;
+    if (n > (state.sn || 0) && state.sn !== undefined && !zorla && dep.toast && state.sekme !== 'siparis') dep.toast('Yeni sipariş notu / yanıt var (' + n + ')', [['Aç', () => { state.sekme = 'siparis'; ac(); }]]);
+    state.sn = n; rozetYaz();
+  } catch (e) { console.warn('sip sayim:', e && e.message); }
+}
 // Depo: bekleyen talep sayısı · Mağaza: yoldaki (teslim alınacak) talep sayısı · Yönetici: bekleyen
 async function sayim(zorla) {
   if (document.hidden || !eposta()) return;
+  sipSayim(zorla);
   const b = B(), c = b.collection(b.db, COL), m = Magaza.secili(), k = Magaza.kapsam(); let qs = [];
   // V12.3: her nokta hem gönderen hem alan → seçili nokta için "hazırlanacak (bekleyen)" + "teslim alınacak (yolda)" birlikte sayılır
   if (yonetici() || (k && tumMu()) || !k) qs = [b.query(c, b.where('durum', '==', 'bekliyor'))];
@@ -427,7 +469,7 @@ export function navEkle() {
   btn.innerHTML = '<span class="tab-icon">📦</span><span class="tab-label">Talepler</span><span class="svk-tabrozet" id="talep-tab-rozet" style="display:none"></span>';
   btn.onclick = ac; ref.insertAdjacentElement('afterend', btn);
 }
-const CSS = '.tl-pill{font-size:.68rem;font-weight:800;padding:3px 9px;border-radius:99px;white-space:nowrap}.tl-pill.amb{background:#FEF3C7;color:#B45309}.tl-pill.blu{background:#DBEAFE;color:#1D4ED8}.tl-pill.grn{background:#DCFCE7;color:#15803D}.tl-pill.gry{background:#E5E7EB;color:#6B7280}' +
+const CSS = '.tl-seg{display:flex;gap:4px;margin:10px 14px 0;padding:4px;background:#E3E5EC;border-radius:14px}.tl-seg button{flex:1;padding:9px 4px;border:0;border-radius:11px;background:none;font:800 .82rem inherit;font-family:inherit;color:#6b6b74;cursor:pointer}.tl-seg button.on{background:#fff;color:#14161C;box-shadow:0 2px 6px rgba(0,0,0,.12)}.tl-seg i{font-style:normal;font-size:.62rem;background:#9aa0ad;color:#fff;border-radius:99px;padding:1px 6px;margin-left:3px}.tl-seg i.tl-nb{background:#D22B2B}.tl-yan{margin-top:6px;padding:6px 10px;background:#F4F5F9;border-radius:10px;font-size:.76rem;color:#3a3a44}.tl-sb{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}' + '.tl-pill{font-size:.68rem;font-weight:800;padding:3px 9px;border-radius:99px;white-space:nowrap}.tl-pill.amb{background:#FEF3C7;color:#B45309}.tl-pill.blu{background:#DBEAFE;color:#1D4ED8}.tl-pill.grn{background:#DCFCE7;color:#15803D}.tl-pill.gry{background:#E5E7EB;color:#6B7280}' +
   '.tl-r1{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.92rem}.tl-r2{margin-top:6px;font-size:.8rem;color:var(--k-ink2)}.tl-r3{margin-top:5px;font-size:.72rem;color:var(--k-mut)}.tl-r3.mono{font-family:ui-monospace,monospace;word-break:break-all}' +
   '.tl-k{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--k-line)}.tl-kad{flex:1;min-width:0}.tl-kad b{display:block;font-size:.88rem}.tl-kad small{color:var(--k-mut);font-size:.7rem}' +
   '.tl-st{display:inline-flex;align-items:center;gap:2px}.tl-st button{width:36px;height:36px;border-radius:10px;border:1px solid #D0D4DD;background:#fff;font:700 1.1rem system-ui;cursor:pointer;color:var(--k-ink)}.tl-st b{min-width:34px;text-align:center;font-size:1rem}' +

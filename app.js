@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.41-20261203-2201';
+const APP_BUILD_VERSION = 'V12.42-20261203-2222';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -14732,7 +14732,8 @@ window.adminHizliDuzenle = async function(urunAdi) {
     urun: urunAdi,
     not: manuelNot,
     user: currentUser?.Email || '-',
-    durum: 'bekliyor'
+    durum: 'bekliyor',
+    son: new Date().toISOString()
   };
   try {
     await setDoc(doc(_db, 'siparis', yeniKayit.id), yeniKayit);
@@ -15544,7 +15545,8 @@ async function openSiparisNot(urunAdi, urunIdx) {
     urun: urunAdi,
     not: not.trim(),
     user: currentUser?.Email||'-',
-    durum: 'bekliyor'
+    durum: 'bekliyor',
+    son: new Date().toISOString()
   };
   try {
     await setDoc(doc(_db, 'siparis', yeni.id), yeni);
@@ -15592,6 +15594,23 @@ function renderSiparisPanel() {
 // önce ekran/önbellek anında güncellenir (iyimser), Firestore yazması arkada biter; hata olursa geri alınır.
 function _siparisYerelKaydet() {
   try { localStorage.setItem('aygun_siparis', JSON.stringify(window._siparisData || [])); } catch (_e) { /* yoksay */ }
+}
+// V12.42: Talepler ekranındaki "Sipariş notları" sekmesi için
+async function siparisPanelAl(force) { await fetchSiparisOnce(!!force); return (window._siparisData || []).slice().sort((x, y) => String(y.ts).localeCompare(String(x.ts))); }
+function siparisGoruldu() { try { localStorage.setItem('aygun_siparis_seen', new Date().toISOString()); } catch (_e) { /* yoksay */ } }
+async function siparisYeniSor() {
+  const urun = await ayPrompt('Hangi ürün / konu için sipariş notu?', '', '');
+  if (!urun || !urun.trim()) return false;
+  await openSiparisNot(urun.trim(), -1); siparisGoruldu(); return true;
+}
+async function siparisYanitEkle(id) {
+  const item = (window._siparisData || []).find(s => s.id === id); if (!item) return false;
+  const m = await ayPrompt('Nota ekle / yanıtla:', '', ''); if (!m || !m.trim()) return false;
+  const y = { u: currentUser?.Email || '-', r: isAdmin() ? 'a' : 'p', t: new Date().toISOString(), m: m.trim().slice(0, 300) };
+  const eskiY = item.yanitlar, eskiSon = item.son;
+  item.yanitlar = [...(item.yanitlar || []), y]; item.son = y.t; _siparisYerelKaydet();
+  try { await updateDoc(doc(_db, 'siparis', id), { yanitlar: arrayUnion(y), son: y.t }); siparisGoruldu(); return true; }
+  catch (e) { console.warn('siparisYanit:', e); item.yanitlar = eskiY; item.son = eskiSon; _siparisYerelKaydet(); showToast('Not eklenemedi, bağlantıyı kontrol edin', 'error'); return false; }
 }
 async function siparisToggle(id) {
   const item = (window._siparisData||[]).find(s=>s.id===id);
@@ -15788,7 +15807,7 @@ Object.assign(window, {
 
   // Sepet işlemleri
   addToBasket, removeFromBasket, sigortaSec, fiyatGoster, _fyGos, abAnlasMod, abAnlasDeger, abAnlasTip, abAnlasAcKapa,
-  adminKodAc, tahEkle, tahHizli, tahDuzenle, tahSil, tahForm, krediElleSec, renderKampanyaKontrol, kkFiltre,   // V11.71: app.js modül → onclick için window'a açılmalı
+  siparisPanelAl, siparisGoruldu, siparisYeniSor, siparisYanitEkle, adminKodAc, tahEkle, tahHizli, tahDuzenle, tahSil, tahForm, krediElleSec, renderKampanyaKontrol, kkFiltre,   // V11.71: app.js modül → onclick için window'a açılmalı
   addToBasketPrim, openSiparisNotSafe, _initStockFilterBtn,
   deleteSelectedItems,   // Toplu silme fonksiyonu
   
