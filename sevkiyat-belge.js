@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════
 //  AYGÜN AVM — sevkiyat-belge.js  (Rev 11.0 — yazdırılabilir belgeler + WhatsApp)
 // ═══════════════════════════════════════════════════════════════
-import { B, svkNo, esc, tarihTR, kalemListe, tl, teslimTuru, kalemSerisiz, saatSira, kalemTur, gruplar, grupTeslim, grupPartileri, servisAdlari, TUR_KISA } from './sevkiyat-veri.js?v=V12.40-20261203-1640';
+import { B, svkNo, esc, tarihTR, kalemListe, tl, teslimTuru, kalemSerisiz, saatSira, kalemTur, gruplar, grupTeslim, grupPartileri, servisAdlari, TUR_KISA } from './sevkiyat-veri.js?v=V12.41-20261203-2201';
 
 const IMZA_OK = u => typeof u === 'string' && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(u) && u.length < 60000;
 
@@ -232,22 +232,16 @@ export function servisMesaji(s) {
     if (!g) { const p = (B() && B().urunBul && B().urunBul(k.kod)) || null; g = p ? String(p['Ürün Gamı'] || p.gam || '').trim() : ''; }
     return g || k.urun || k.kod || '';
   };
-  const markalar = new Map();
-  servisKalem.forEach(k => { const m = markaOf(k); if (!markalar.has(m)) markalar.set(m, []); markalar.get(m).push(k); });
-  if (!markalar.size) return 'Bu kayıtta servise gidecek ürün yok (tüm ürünleri müşteri alıyor).';
-  const blok = (m, kalemler) => {
-    const sat = ['`' + m + '`'];
-    sat.push(String(s.musteri || '').toLocaleUpperCase('tr-TR'));
-    if (tel) sat.push('* ' + tel);
-    if (s.adres) sat.push('📍 ' + String(s.adres).replace(/\s+/g, ' ').toLocaleUpperCase('tr-TR'));
-    sat.push('> ' + tarih + ', ' + (s.teslimSaati || 'Gün içinde') + (s.satisNoktasi ? ' - ' + s.satisNoktasi + ' Satışıdır' : ''));
-    if (Number(s.tahsilatTutari) > 0 && !s.tahsilatAlindi) sat.push('💰 Tahsilat: ' + tl(s.tahsilatTutari));
-    if (s.not) sat.push('_' + s.not + '_');
-    sat.push('', '📦');
-    const gamlar = new Map();
-    kalemler.forEach(k => { const g = gamOf(k); if (!gamlar.has(g)) gamlar.set(g, []); gamlar.get(g).push(k); });
-    gamlar.forEach((ks, g) => { sat.push('*' + g + '*'); ks.forEach(k => sat.push('• ' + (k.kod || k.urun) + (k.depo ? ' - ' + k.depo : ''))); });
-    return sat.join('\n');
-  };
-  return [...markalar].map(([m, ks]) => blok(m, ks)).join('\n\n');
+  if (!servisKalem.length) return 'Bu kayıtta servise gidecek ürün yok (tüm ürünleri müşteri alıyor).';
+  // V12.41: tek mesaj — müşteri bilgisi BİR kez; ürünler depoya göre (*TÖ Depo*), altında gam (`Çamaşır Makinesi`) ve • kod. Emoji yok (WhatsApp'ta bozuluyordu).
+  const sat = [String(s.musteri || '').toLocaleUpperCase('tr-TR')];
+  if (tel) sat.push('* *☏* ' + tel);
+  if (s.adres) sat.push('', '*𖡡* ' + String(s.adres).replace(/\s+/g, ' ').toLocaleUpperCase('tr-TR'));
+  sat.push('> ' + tarih + ', ' + (s.teslimSaati || 'Gün içinde') + (s.satisNoktasi ? ' - ' + s.satisNoktasi + ' Satışıdır' : ''));
+  if (Number(s.tahsilatTutari) > 0 && !s.tahsilatAlindi) sat.push('*Tahsilat:* ' + tl(s.tahsilatTutari));
+  if (s.not) sat.push('_' + s.not + '_');
+  const depolar = new Map();
+  servisKalem.forEach(k => { const d = String(k.depo || '').trim() || 'Depo'; if (!depolar.has(d)) depolar.set(d, new Map()); const g = gamOf(k), gm = depolar.get(d); if (!gm.has(g)) gm.set(g, []); gm.get(g).push(k); });
+  depolar.forEach((gm, d) => { sat.push('', '*' + d + '*'); gm.forEach((ks, g) => { sat.push('`' + g + '`'); ks.forEach(k => sat.push('• ' + (k.kod || k.urun))); }); });
+  return sat.join('\n');
 }
