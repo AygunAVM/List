@@ -6,7 +6,7 @@
 //   · Satışa damga (window.Prim.damga) — app.js yalnız bunu çağırır
 //  CSS'ini kendi içine enjekte eder. Dil: personelin anlayacağı sade Türkçe.
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.36-20261202-1214';
+import * as P from './prim.js?v=V12.40-20261203-1640';
 export { P };
 
 const W = window;
@@ -112,6 +112,7 @@ export function cssEkle() {
 .pm-dk-gon{width:100%;margin-top:8px;font:inherit;font-weight:800;border:0;border-radius:12px;padding:11px;cursor:pointer;color:#14161C;background:linear-gradient(135deg,#E6C77A,#C9A24B)}.pm-dk-gon:disabled{opacity:.5}
 .pm-ds{margin:8px 0}.pm-ds-bar{height:8px;border-radius:99px;background:rgba(20,22,28,.1);overflow:hidden;margin:4px 0}.pm-ds-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#C9A24B,#E6C77A)}
 .pm-ds-sat{display:flex;justify-content:space-between;font-size:.8rem;padding:6px 0;border-top:1px dashed rgba(20,22,28,.12)}
+.pm-kes,.pm-gec{display:inline-block;margin-left:6px;padding:2px 9px;border-radius:99px;font-size:.58rem;font-weight:800;letter-spacing:.04em;vertical-align:middle}.pm-kes{background:#14161C;color:#E6C77A;box-shadow:inset 0 0 0 1px rgba(201,162,75,.5)}.pm-gec{background:rgba(120,120,128,.14);color:#6b6b74}
 .pm-rozet.tekil{margin:3px 0 0 0;padding:1px 7px 1px 6px;font-size:.52rem;font-weight:600;letter-spacing:.03em;color:#E6C77A;background:#14161C;border-radius:99px;box-shadow:inset 0 0 0 1px rgba(201,162,75,.5);line-height:1.5}
 .pm-rozet.tekil::before{content:"★";font-size:.5rem;margin-right:4px;color:#C9A24B}
 .pm-rozet.tekil b{font-weight:800;color:#F4F1E8}
@@ -413,7 +414,7 @@ export async function ekranYenile(zorla) {
   const ay = seciliAy || bugunAy();
   g.innerHTML = '<div class="pm-bos">⏳ Yükleniyor…</div>';
   const o = await ozetYukle(ay, zorla); yukleniyor = false;
-  const ust = '<div class="pm-ust"><span>' + (o && o.guncelleme ? 'Son güncelleme: ' + esc(new Date(o.guncelleme).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) : 'Henüz hesap yok') + '</span><button type="button" id="pm-yenile">↻ Yenile</button></div>';
+  const ust = '<div class="pm-ust"><span>' + (o && o.guncelleme ? 'Son güncelleme: ' + esc(new Date(o.guncelleme).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + (o.kesinlesti ? ' <b class="pm-kes">🔒 Kesinleşti</b>' : ' <b class="pm-gec">Geçici</b>') : 'Henüz hesap yok') + '</span><button type="button" id="pm-yenile">↻ Yenile</button></div>';
   const ankete = rol() === 'satis' && destekEkibi().length > 0; if (ankete) await anketYukle(ay);
   g.innerHTML = ust + ekranHtml(o, ay) + (ankete ? '<div id="pm-dk-alan">' + anketKartHtml(ay, ekranYenile._dsk) + '</div>' : ''); filigranYenile();
   const dka = $('pm-dk-alan'); if (dka) dka.onclick = ev => anketTikla(ev, ay);
