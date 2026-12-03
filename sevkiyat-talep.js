@@ -8,9 +8,9 @@
 //  Seri kilidi YOK (seri satılmıyor); yoldaki seri satış/sevkiyatta kullanılmaya çalışılırsa kurumsal uyarıyla engellenir (yoldaSeri).
 //  Resmi stok hareketi ana programda kalır; bu modül talep + hazırlık + teslim kanıtıdır. Süzgeç düzen içindir, güvenlik değildir.
 // ═══════════════════════════════════════════════════════════════
-import { B, esc, eposta, rol, yonetici, DEPOLAR, normSeri, seriYukle, seriSahibi, seriDogrula, seriState, seriGerekir, kodEs, zamanTR, yoldaSeri } from './sevkiyat-veri.js?v=V12.43-20261203-2245';
-import { kameraTara } from './sevkiyat-kamera.js?v=V12.43-20261203-2245';
-import * as Magaza from './sevkiyat-magaza.js?v=V12.43-20261203-2245';
+import { B, esc, eposta, rol, yonetici, DEPOLAR, normSeri, seriYukle, seriSahibi, seriDogrula, seriState, seriGerekir, kodEs, zamanTR, yoldaSeri } from './sevkiyat-veri.js?v=V12.44-20261203-2310';
+import { kameraTara } from './sevkiyat-kamera.js?v=V12.44-20261203-2310';
+import * as Magaza from './sevkiyat-magaza.js?v=V12.44-20261203-2310';
 
 const COL = 'talepler', TTL = 60 * 1000, YOLDA_TTL = 3 * 60 * 1000, SAYIM_MS = 2 * 60 * 1000;
 const $ = id => document.getElementById(id);
@@ -495,6 +495,7 @@ async function sayim(zorla) {
     state.sonSayim = n; rozet(n);
   } catch (e) { console.warn('talep sayim:', e); }
 }
+export function siparisAc() { state.sekme = 'siparis'; return ac(); }
 export function navEkle() {
   if ($('tab-btn-talep')) return;
   const ref = $('tab-btn-sevkiyat') || $('tab-btn-teklifler'); if (!ref) return;
