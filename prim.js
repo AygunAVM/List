@@ -533,6 +533,43 @@ export function haftaHesap(k, simdi) {
   for (const x of k.kalemler || []) { const v = (x.d && x.d.toplamKdvsiz) || 0; if (x.t >= simdi - 7 * g) son += v; else if (x.t >= simdi - 14 * g) once += v; }
   return { son: r2(son), onceki: r2(once) };
 }
+// ── V12.46: TAKDİR — günün / haftanın yıldızı + küçük rozetler (kişinin KENDİ hedefine göre; ₺ tutar yayınlanmaz) ──
+export function adKisa(ad) {
+  const p = String(ad || '').trim().split(/\s+/).filter(Boolean); if (!p.length) return 'Ekip';
+  const bas = s => s.charAt(0).toLocaleUpperCase('tr') + s.slice(1).toLocaleLowerCase('tr');
+  return p.length > 1 ? bas(p[0]) + ' ' + p[p.length - 1].charAt(0).toLocaleUpperCase('tr') + '.' : bas(p[0]);
+}
+export function cumartesiId(simdi) {
+  const t = new Date(Number(simdi) + TR_MS), ileri = (6 - t.getUTCDay() + 7) % 7;
+  return new Date(t.getTime() + ileri * 864e5).toISOString().slice(0, 10);
+}
+export function yildizlar(sonuc, simdi) {
+  const g = 864e5, bugun = gunStr(simdi), E = sonuc.ekip || {}, gs = Math.max(1, Number(E.gunSayisi) || 26);
+  let gunY = null, haftaY = null, sepet = null, ilk = null, ozel = null; const rekor = [];
+  for (const k of sonuc.kisiler || []) {
+    const ad = adKisa(k.ad), gunler = {}; let hf = 0, bg = 0, bgAdet = 0, bgMax = 0, bgIlk = 0, bgOzel = 0;
+    for (const x of k.kalemler || []) {
+      const d = x.d || {}; if (d.duzeltme) continue; const v = d.toplamKdvsiz || 0, gn = gunStr(x.t);
+      gunler[gn] = (gunler[gn] || 0) + v;
+      if (x.t >= simdi - 7 * g) hf += v;
+      if (gn === bugun) { bg += v; bgAdet++; if (v > bgMax) bgMax = v; if (!bgIlk || x.t < bgIlk) bgIlk = x.t; if (x.ekstra > 0) bgOzel++; }
+    }
+    if (bgAdet > 0) {
+      if (!sepet || bgMax > sepet.v) sepet = { ad, v: bgMax };
+      if (!ilk || bgIlk < ilk.t) ilk = { ad, t: bgIlk };
+      if (bgOzel > 0 && (!ozel || bgOzel > ozel.n)) ozel = { ad, n: bgOzel };
+      const onc = Object.keys(gunler).filter(x => x !== bugun).map(x => gunler[x]);
+      if (onc.length >= 5 && bg > Math.max(...onc) && bg > 0) rekor.push(ad);
+    }
+    if (!(k.hedef > 0)) continue;
+    const hg = k.hedef / gs;
+    if (bg > 0 && (!gunY || bg / hg > gunY.o)) gunY = { ad, o: bg / hg };
+    if (hf > 0 && (!haftaY || hf / (hg * 7) > haftaY.o)) haftaY = { ad, o: hf / (hg * 7) };
+  }
+  const yz = x => Math.round(x * 100);
+  const rozetler = []; if (sepet) rozetler.push({ t: 'sepet', ad: sepet.ad }); if (ilk) rozetler.push({ t: 'ilk', ad: ilk.ad }); if (ozel) rozetler.push({ t: 'ozel', ad: ozel.ad }); [...new Set(rekor)].slice(0, 3).forEach(a => rozetler.push({ t: 'rekor', ad: a }));
+  return { v: 1, guncelleme: simdi, gun: gunY ? { id: bugun, ad: gunY.ad, oran: yz(gunY.o) } : null, rozetler: rozetler.length ? rozetler.map(r => ({ ...r })) : [], rozetGun: bugun, hafta: haftaY ? { id: cumartesiId(simdi), ad: haftaY.ad, oran: yz(haftaY.o) } : null };
+}
 export function anekdot(k, E, simdi) {
   const hf = haftaHesap(k, simdi || Date.now()), ad = String(k.ad || '').trim().split(/\s+/)[0] || 'Kişi', yeterli = (E.gun || 0) >= 14, o = { ton: 'n', personel: '', yonetici: '', hafta: hf };
   if (!(k.satisSayisi > 0) && !(E.gun >= 10)) return o;

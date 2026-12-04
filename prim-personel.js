@@ -6,7 +6,7 @@
 //   · Satışa damga (window.Prim.damga) — app.js yalnız bunu çağırır
 //  CSS'ini kendi içine enjekte eder. Dil: personelin anlayacağı sade Türkçe.
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.44-20261203-2310';
+import * as P from './prim.js?v=V12.46-20261205-0235';
 export { P };
 
 const W = window;
@@ -278,6 +278,7 @@ export async function ozetYukle(ay, zorla) {
     const sn = await b.getDoc(b.doc(b.db, 'primOzet', id));
     const veri = sn.exists() ? sn.data() : null;
     ozetKaydi[id] = { ts: Date.now(), veri }; lsYaz(LS_OZET, ozetKaydi);
+    if (ay === bugunAy()) setTimeout(() => kutlaKontrol(veri), 0);
     return veri;
   } catch (e) { console.warn('prim özeti okunamadı:', e && e.message); return k ? k.veri : null; }
 }
@@ -343,6 +344,7 @@ function ekranHtml(o, ay) {
   // 1) ÜST ÖZET: toplam puan + hedef çubuğu + kademe
   h += '<div class="pm-kart pm-hero"><h4>' + esc(P.ayAdi(ay)) + ' · ' + SOZLUK.kazanilan + '</h4><div class="pm-buyuk">' + PN(toplam) + ' <span class="pm-bp">puan</span></div>'
     + '<div class="pm-alt">' + o.satisSayisi + ' teslim edilen satıştan' + (o.sira && o.kisiSayisi > 1 ? ' · ekipte <b>' + o.sira + '. sıra</b>' : '') + '</div>';
+  h += yildizHtml();
   if (hedefVar) {
     const yz = Math.min(100, o.hedefYuzde), bek = Math.min(100, o.beklenenKdvsiz / o.hedef * 100);
     h += '<div class="pm-hbar"><i style="width:' + yz + '%"></i><u style="left:calc(' + bek + '% - 1px)"></u></div>'
@@ -507,6 +509,96 @@ export function urunPrim(u) {
   try { if (!(ayarZaman > 0)) return null; const x = P.urunPrimi(AYAR, u, P.gunStr(Date.now())); return x && isFinite(x.prim) ? x.prim : null; } catch (_e) { return null; }
 }
 
+// ═══ V12.46: MOTİVASYON — satış anı puan kartı · eşik kutlaması · günün/haftanın yıldızı ═══
+const TLK = v => { v = Math.round(Number(v) || 0); return v >= 10000 ? '₺' + (Math.round(v / 100) / 10).toLocaleString('tr-TR') + ' bin' : TL(v); };
+function mCss() {
+  if ($('prim-m-css')) return;
+  const s = document.createElement('style'); s.id = 'prim-m-css';
+  s.textContent = '.pmk-kart{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:100001;width:min(92vw,380px);box-sizing:border-box;padding:14px 16px 12px;border-radius:18px;color:#fff;background:linear-gradient(135deg,#1f2937,#0f172a);box-shadow:0 14px 40px rgba(0,0,0,.35);font-family:inherit;animation:pmkIn .35s ease-out}'
+    + '.pmk-kart .pmk-b{font-size:12px;opacity:.75;letter-spacing:.3px}.pmk-kart .pmk-p{font-size:24px;font-weight:800;margin:2px 0}.pmk-kart .pmk-n{font-size:11px;opacity:.6;margin-bottom:6px}.pmk-kart .pmk-s{font-size:13px;line-height:1.45;margin-top:4px}.pmk-kart .pmk-s b{color:#fbbf24}'
+    + '.pmk-kart button{margin-top:10px;width:100%;border:0;border-radius:12px;padding:9px;font-weight:700;background:rgba(255,255,255,.14);color:#fff}'
+    + '@keyframes pmkIn{from{opacity:0;transform:translate(-50%,-20px)}to{opacity:1;transform:translate(-50%,0)}}'
+    + '.pmk-konfeti{position:fixed;inset:0;pointer-events:none;z-index:100002;overflow:hidden}.pmk-konfeti i{position:absolute;top:-14px;width:9px;height:14px;border-radius:2px;opacity:.95;animation:pmkDus linear forwards}'
+    + '@keyframes pmkDus{to{transform:translateY(110vh) rotate(720deg);opacity:.9}}'
+    + '.pmk-ov{position:fixed;inset:0;z-index:100000;background:rgba(10,10,20,.72);display:flex;align-items:center;justify-content:center;padding:20px}'
+    + '.pmk-pop{width:min(92vw,360px);text-align:center;padding:26px 20px 18px;border-radius:26px;color:#fff;background:linear-gradient(160deg,#7c3aed,#db2777 60%,#f59e0b);box-shadow:0 20px 60px rgba(0,0,0,.5);animation:pmkPop .45s cubic-bezier(.2,1.4,.4,1)}'
+    + '@keyframes pmkPop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}'
+    + '.pmk-pop .t{font-size:56px;line-height:1}.pmk-pop h3{margin:6px 0 2px;font-size:15px;letter-spacing:1px;text-transform:uppercase;opacity:.9}.pmk-pop .ad{font-size:30px;font-weight:800;margin:4px 0}.pmk-pop .al{font-size:14px;opacity:.95;line-height:1.5}'
+    + '.pmk-pop button{margin-top:16px;border:0;border-radius:14px;padding:11px 26px;font-weight:800;background:#fff;color:#7c3aed}'
+    + '.pm-yildiz{margin:8px 0 0;padding:8px 10px;border-radius:12px;background:rgba(251,191,36,.14);font-size:13px;line-height:1.5}.pm-yildiz b{color:inherit}';
+  document.head.appendChild(s);
+}
+export function konfeti() {
+  mCss(); const k = document.createElement('div'), r = ['#ff4d6d', '#ffb703', '#06d6a0', '#118ab2', '#9b5de5', '#f15bb5']; let h = ''; k.className = 'pmk-konfeti';
+  for (let i = 0; i < 80; i++) h += '<i style="left:' + (Math.random() * 100).toFixed(1) + '%;background:' + r[i % 6] + ';animation-delay:' + (Math.random() * 0.9).toFixed(2) + 's;animation-duration:' + (2.4 + Math.random() * 1.8).toFixed(2) + 's;transform:rotate(' + Math.round(Math.random() * 360) + 'deg)"></i>';
+  k.innerHTML = h; document.body.appendChild(k); setTimeout(() => k.remove(), 5200);
+}
+function kartGoster(html, sn, konf) {
+  mCss(); const e = document.querySelector('.pmk-kart'); if (e) e.remove();
+  const d = document.createElement('div'); d.className = 'pmk-kart'; d.innerHTML = html + '<button type="button">Tamam</button>';
+  const kapa = () => { if (d.parentNode) d.remove(); }; d.querySelector('button').onclick = kapa; document.body.appendChild(d); setTimeout(kapa, (sn || 8) * 1000);
+  if (konf) konfeti();
+}
+const ESIKLER = [25, 50, 75, 100, 125, 150];
+// 1+2) Satış kaydedilince: tahmini puan + hedefe yaklaşma + sonraki basamak (app.js çağırır; hata satışı ASLA engellemez)
+export function satisKutla(sale) {
+  try {
+    if (!personelMi() || AYAR.personelEkran !== true) return;
+    const d = sale && sale.prim; if (!d || !(d.brutPrim >= 0)) return;
+    const o = ozetSenkron(), pk = o && o.puanKatsayisi > 0 ? o.puanKatsayisi : puanKat();
+    const f = o && o.brutPrim > 0 ? Math.max(0, Math.min(1.5, (o.hakEdis - (o.kesinPrim || 0)) / o.brutPrim)) : 1;
+    let h = '<div class="pmk-b">🎉 Satış kaydedildi</div><div class="pmk-p">Bu satış ≈ +' + PN(PUAN(d.brutPrim * f, pk)) + ' puan</div><div class="pmk-n">tahmini · teslimden sonra kesinleşir</div>', konf = false;
+    if (o && o.hedef > 0 && !o.destek) {
+      const kz = d.toplamKdvsiz || 0, once = o.hedefYuzde || 0, dy = kz / o.hedef * 100, son = once + dy;
+      h += '<div class="pmk-s">🎯 Hedefine ≈ <b>+' + PY(dy) + '</b> yaklaştın</div>';
+      const sonraki = ESIKLER.find(e => e > son);
+      if (sonraki) { const kal = sonraki / 100 * o.hedef - (o.kdvsiz || 0) - kz; if (kal > 0) h += '<div class="pmk-s">👉 %' + sonraki + ' basamağına ≈ <b>' + TLK(kal) + '</b> kaldı' + (o.kalanGun > 0 ? ' · günde ≈ <b>' + TLK(kal / o.kalanGun) + '</b>' : '') + '</div>'; }
+      if (ESIKLER.some(e => once < e && son >= e)) { konf = true; h += '<div class="pmk-s">🚀 Teslimde yeni basamağı geçiyorsun!</div>'; }
+    }
+    kartGoster(h, 9, konf);
+  } catch (_e) { /* yoksay */ }
+}
+// 2) Özet yenilenince eşik geçildiyse kutla (ilk görüşte sessiz kaydeder)
+function kutlaKontrol(o) {
+  try {
+    if (!personelMi() || AYAR.personelEkran !== true || !o || o.destek || !(o.hedef > 0)) return;
+    const key = 'prim-esik-' + (o.ay || '') + '-' + String((kullanici() || {}).Email || ''), eski = localStorage.getItem(key), yeni = Math.max(0, ...ESIKLER.filter(e => o.hedefYuzde >= e));
+    if (eski === null) { localStorage.setItem(key, String(yeni)); return; }
+    if (yeni > Number(eski)) { localStorage.setItem(key, String(yeni)); kartGoster('<div class="pmk-b">🏅 Basamak</div><div class="pmk-p">Hedefin %' + yeni + '\'ine ulaştın!</div><div class="pmk-s">Harika gidiyorsun, böyle devam 👏</div>', 10, true); }
+  } catch (_e) { /* yoksay */ }
+}
+// 4) Günün / haftanın yıldızı (meta/yildizlar; yönetici yayınlar; 2 saat önbellek)
+const LS_YILDIZ = 'aygun_prim_yildiz'; let yildizKaydi = lsOku(LS_YILDIZ) || {};
+export async function yildizYukle(zorla) {
+  const b = kopru(); if (!b || !kullanici()) return null;
+  if (!zorla && yildizKaydi.ts && Date.now() - yildizKaydi.ts < 2 * 3600e3) return yildizKaydi.veri || null;
+  try { const sn = await b.getDoc(b.doc(b.db, 'meta', 'yildizlar')); yildizKaydi = { ts: Date.now(), veri: sn.exists() ? sn.data() : null }; lsYaz(LS_YILDIZ, yildizKaydi); return yildizKaydi.veri; }
+  catch (e) { console.warn('yıldızlar okunamadı:', e && e.message); return yildizKaydi.veri || null; }
+}
+const ROZET_AD = { sepet: '🛒 En yüksek sepet', ilk: '🌅 İlk satış', ozel: '⭐ Özel ürün', rekor: '📈 Kişisel rekor' };
+function yildizHtml() {
+  const y = yildizKaydi.veri, bugun = P.gunStr(Date.now()); if (!y) return '';
+  let h = '';
+  if (y.gun && y.gun.id === bugun) h += '⭐ <b>Günün yıldızı:</b> ' + esc(y.gun.ad) + ' <small>(hedef hızının %' + y.gun.oran + '\'i)</small>';
+  const r = y.rozetGun === bugun && Array.isArray(y.rozetler) ? y.rozetler : [];
+  if (r.length) h += (h ? '<br>' : '') + r.map(x => ROZET_AD[x.t] + ': ' + esc(x.ad)).join(' · ');
+  return h ? '<div class="pm-yildiz">' + h + '</div>' : '';
+}
+export async function haftaPopup() {
+  try {
+    if (!kullanici()) return;
+    const t = new Date(Date.now() + 3 * 3600e3), dow = t.getUTCDay(); if (dow !== 6 && dow !== 0) return;
+    const y = await yildizYukle(false), h = y && y.hafta; if (!h || !h.ad) return;
+    const bu = dow === 6 ? P.cumartesiId(Date.now()) : new Date(t.getTime() - 864e5).toISOString().slice(0, 10);
+    if (h.id !== bu) return;
+    const key = 'prim-hafta-' + h.id; if (localStorage.getItem(key)) return; localStorage.setItem(key, '1');
+    mCss(); const benMi = P.adKisa((kullanici() || {}).Ad || '') === h.ad;
+    const ov = document.createElement('div'); ov.className = 'pmk-ov';
+    ov.innerHTML = '<div class="pmk-pop"><div class="t">🏆</div><h3>Haftanın Yıldızı</h3><div class="ad">' + esc(h.ad) + '</div><div class="al">' + (benMi ? 'Bu hafta yıldız SENSİN! 🎉<br>' : '') + 'Son 7 günde kendi hedef hızının <b>%' + h.oran + '</b>\'ine ulaştı.<br>Tüm ekibe iyi çalışmalar, güzel bir hafta sonu! 👏</div><button type="button">Tebrikler 🎉</button></div>';
+    ov.querySelector('button').onclick = () => ov.remove(); document.body.appendChild(ov); konfeti();
+  } catch (_e) { /* yoksay */ }
+}
+
 // ── Başlat (giriş sonrası; birden çok kez çağrılabilir) ──
 let kuruldu = false;
 export function baslat() {
@@ -514,10 +606,11 @@ export function baslat() {
   cssEkle();
   ayarYukle(false).then(() => { dugme(); try { sepetKocluk(); } catch (_e) { /* yoksay */ } });
   if (personelMi()) ozetYukle(bugunAy(), false).then(() => { try { sepetKocluk(); } catch (_e) { /* yoksay */ } });
+  yildizYukle(false).then(() => haftaPopup()).catch(() => {});
   dugme();
   if (!kuruldu) { kuruldu = true; setTimeout(dugme, 1500); setTimeout(dugme, 6000); }
 }
 
-W.Prim = { urunPrim, damga: damgala, indirimLimit: kal => P.indirimLimitHesapla(AYAR, kal), ayar, ayarYukle, baslat, sepetKocluk, rozet, ac, kapat, sozluk: SOZLUK, puan: puanYaz, versiyon: 'V12.11' };
+W.Prim = { urunPrim, damga: damgala, indirimLimit: kal => P.indirimLimitHesapla(AYAR, kal), ayar, ayarYukle, baslat, sepetKocluk, rozet, ac, kapat, sozluk: SOZLUK, puan: puanYaz, satisKutla, konfeti, haftaPopup, versiyon: 'V12.11' };
 // Modül yüklendiğinde oturum zaten açıksa (sayfa yenileme) otomatik başlat
 setTimeout(() => { try { baslat(); } catch (_e) { /* yoksay */ } }, 2500);

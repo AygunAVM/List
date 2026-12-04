@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.44-20261203-2310';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.44-20261203-2310';
+import * as P from './prim.js?v=V12.46-20261205-0235';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.46-20261205-0235';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -655,10 +655,11 @@ async function bekleyenleriTopla() {   // teslim edilmemiş satışlar (bu ay + 
 // Özet belgelerini yazar (onaysız çekirdek). kesin=true → "kesinleşti" işareti; değilse "geçici".
 function yayinRozetHtml() {
   const K = yayinDurum || {}, kes = K.kesin && K.kesin[ay];
-  if (!K.t && !kes) return '';
+  if (!K.t && !kes && !otoHata) return '';
   const f = t => new Date(Number(t)).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   return '<div class="pa2-hero-a" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">'
     + (kes ? '<span style="padding:4px 10px;border-radius:999px;background:#14161C;color:#E6C77A;font-weight:700">🔒 ' + esc(P.ayAdi(ay)) + ' kesinleşti · ' + esc(f(kes)) + '</span>' : '')
+    + (otoHata ? '<span style="padding:4px 10px;border-radius:999px;background:#7a1f1f;color:#fff">⚠️ Otomatik yayın hatası: ' + esc(otoHata) + '</span>' : '')
     + (K.t ? '<span style="padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.12)">📣 Son yayın: ' + esc(f(K.t)) + (K.oto ? ' · otomatik' : ' · elle') + (K.n ? ' · ' + K.n + ' kişi' + (K.dn ? ' + ' + K.dn + ' destek' : '') : '') + (K.ay ? ' · ' + esc(P.ayAdi(K.ay)) : '') + '</span>' : '') + '</div>';
 }
 async function ozetYaz(kesin) {
@@ -667,15 +668,17 @@ async function ozetYaz(kesin) {
   for (let i = 0; i < liste.length; i += 400) { const bt = b.writeBatch(b.db); liste.slice(i, i + 400).forEach(k => bt.set(b.doc(b.db, 'primOzet', P.ozetDocId(ay, k.email)), { ...kopya(P.kisiOzeti(sonuc, k, simdi, ayar())), ...isaret })); await bt.commit(); }
   let dN = 0, dHata = '';
   if (ayar().destek && ayar().destek.aktif) { try { await destekYukle(); const dl = destekHesap(), bt = b.writeBatch(b.db); dl.forEach(x => bt.set(b.doc(b.db, 'primOzet', P.ozetDocId(ay, x.email)), { ...kopya(P.destekOzeti(x, ay, simdi, ayar())), ...isaret })); if (dl.length) await bt.commit(); dN = dl.length; } catch (e3) { dHata = 'Destek özeti yazılamadı (' + (e3 && e3.message) + '). '; } }
+  try { await b.setDoc(b.doc(b.db, 'meta', 'yildizlar'), JSON.parse(JSON.stringify(P.yildizlar(sonuc, simdi)))); } catch (_e) { console.warn('yıldızlar yazılamadı:', _e && _e.message); }   // V12.46: takdir — hata yayını ASLA bozmaz
   return { n: liste.length, dN, dHata, simdi };
 }
 async function kilitOku() { const b = kopru(); try { const sn = await b.getDoc(b.doc(b.db, 'meta', 'yayinKilit')); yayinDurum = sn.exists() ? sn.data() : {}; } catch (_e) { yayinDurum = yayinDurum || {}; } return yayinDurum; }
 async function kilitYaz(ekle) { const b = kopru(), K = await kilitOku(); const yeni = { ...K, ...ekle, kesin: { ...(K.kesin || {}), ...((ekle && ekle.kesin) || {}) } }; await b.setDoc(b.doc(b.db, 'meta', 'yayinKilit'), yeni); yayinDurum = yeni; }
-let yayinDurum = null, otoCalisiyor = false;
+let yayinDurum = null, otoCalisiyor = false, otoHata = '', otoDeneme = 0;
 // V12.39: 13:30'dan sonra yönetici girişinde, günde bir kez otomatik (geçici) yayın. Ay kesinleştirilmişse dokunmaz.
 async function otoYayin() {
   try {
     if (!yonetici() || kapSade || otoCalisiyor) return;
+    if (otoDeneme && Date.now() - otoDeneme < 30 * 60000) return;   // hata sonrası 30 dk bekle
     const simdi = Date.now(), gun = P.gunStr(simdi), trd = new Date(simdi + 3 * 3600000);
     if (trd.getUTCHours() * 60 + trd.getUTCMinutes() < 13 * 60 + 30) return;
     if (lsGet('prim-oto-gun') === gun) return;
@@ -684,14 +687,16 @@ async function otoYayin() {
     if (Number(K.t) >= Date.parse(gun + 'T13:30:00+03:00')) { lsSet('prim-oto-gun', gun); return; }
     if (K.kesin && K.kesin[ayX]) { lsSet('prim-oto-gun', gun); return; }
     await ayarYukle(false); if (!hedeflerYuklendi) await hedefleriYukle(); await kisileriYukle();
-    ay = ayX; hesapDonem = null; sonKayitlar = await ayKayitlari(ay, null); bekleyenKayitlar = [];
+    ay = ayX; ozelAcik = false; otoHesap = true;
+    await hesapla();   // elle "Hesapla" ile aynı yol (sevkiyatsız satışlar, destek dahil) — farklı rakam çıkmasın
+    if (!sonuc) throw new Error('hesap yapılamadı');
     try { bekleyenKayitlar = await bekleyenleriTopla(); } catch (_e) { bekleyenKayitlar = []; }
-    sonuc = sonucHesapla(); otoHesap = true;
+    sonuc = sonucHesapla();
     const r = await ozetYaz(false);
     await kilitYaz({ t: r.simdi, n: r.n, dn: r.dN, ay: ay, by: (kullanici() || {}).Email || '', oto: true });
-    lsSet('prim-oto-gun', gun);
+    lsSet('prim-oto-gun', gun); otoHata = '';
     try { if (typeof W.showToast === 'function') W.showToast('📣 Skorlar otomatik güncellendi (' + r.n + ' kişi · geçici)', 'success'); } catch (_e) { /* yoksay */ }
-  } catch (e) { console.warn('otomatik yayın:', e && e.message); }
+  } catch (e) { console.warn('otomatik yayın:', e && e.message); otoHata = String((e && e.message) || e).slice(0, 120); otoDeneme = Date.now(); }
   finally { otoCalisiyor = false; }
 }
 async function yayinla(kesin) {
@@ -1218,7 +1223,7 @@ function olayBagla() {
   el.addEventListener('input', degisti); el.addEventListener('change', degisti);
 }
 async function ac() { await acIc(); olayBagla(); if (yonetici() && !sonuc && !otoHesap && alt === 'hesap') { otoHesap = true; hesapla(); } }
-W.PrimAdmin = { otoYayin, arkaPlan, ac, yenile: () => { taslak = null; return ac(); }, versiyon: 'V12.11' };
+W.PrimAdmin = { xlsxIndir, otoYayin, arkaPlan, ac, yenile: () => { taslak = null; return ac(); }, versiyon: 'V12.11' };
 
 // ── V12.7: Premium admin teması (tüm admin paneli) ───────────────────────────
 (function premiumTema() {

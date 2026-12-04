@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.44-20261203-2310';
+const APP_BUILD_VERSION = 'V12.46-20261205-0235';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -1693,7 +1693,10 @@ async function showApp() {
   startFirebaseListeners();
   startDataPolling();
   try { window.Prim && window.Prim.baslat(); } catch (_e) { /* V12 */ }
-  if (isAdmin()) setTimeout(() => { try { window.PrimAdmin && window.PrimAdmin.otoYayin && window.PrimAdmin.otoYayin(); } catch (_e) { /* otomatik yayın */ } }, 8000);   // V12.39: 13:30 sonrası günde bir kez
+  // V12.45: otomatik yayın — girişte bir kez değil, açık kaldığı sürece 10 dk'da bir ve uygulamaya dönüşte kontrol edilir (13:30'dan önce girip açık bırakınca hiç tetiklenmiyordu)
+  { const _oto = () => { try { if (isAdmin() && window.PrimAdmin && window.PrimAdmin.otoYayin) window.PrimAdmin.otoYayin(); } catch (_e) { /* otomatik yayın */ } };
+    setTimeout(_oto, 8000);
+    if (!window._otoYayinZamanlayici) { window._otoYayinZamanlayici = setInterval(_oto, 10 * 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(_oto, 3000); }); } }
   setTimeout(renderBugunKarti, 2500); setTimeout(renderBugunKarti, 9000);   // V11.97: personel açılış özeti (veriler gelince tazelenir)
   _initStockFilterBtn();
 
@@ -8110,6 +8113,7 @@ async function _finalizeAksiyonIc() {
     };
     try { const _pd = window.Prim && window.Prim.damga ? window.Prim.damga(saleRecord) : null; if (_pd) saleRecord.prim = _pd; } catch (_e) { /* V12: prim damgası satışı ASLA engellemez */ }
     sales.unshift(saleRecord);
+    try { if (window.Prim && window.Prim.satisKutla) window.Prim.satisKutla(saleRecord); } catch (_e) { /* V12.46: kutlama satışı ASLA engellemez */ }
     try { localStorage.setItem('aygun_sales', JSON.stringify(sales)); } catch (_e) { console.warn('aygun_sales yerel yazım:', _e.message); }   // V11.36b: depolama dolsa bile satış yarıda kesilmesin
     _obEkle(saleNo, { sale: JSON.parse(JSON.stringify(_fbSerialize(saleRecord))), svk: svk && svk.ok ? { veri: JSON.parse(JSON.stringify(svk.veri)), not: extraNote || '' } : null, gk: _gk.ok ? JSON.parse(JSON.stringify(pdfData)) : null });   // V11.61: önce yerel yedek
     const _salesSoz = fbSaveSale(saleRecord);
