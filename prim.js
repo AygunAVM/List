@@ -170,7 +170,11 @@ export function damga(sale, ayar0, urunBul) {
   let ks = f && Array.isArray(f.kalemler) && f.kalemler.length ? f.kalemler.map(k => ({ kod: k.kod, urun: k.urun, adet: Number(k.adet) > 0 ? Number(k.adet) : 1, liste: Number(k.liste) || 0, dis: k.dis === true, net: Number(k.net) || 0 })) : null;
   const urunler = Array.isArray(sale && sale.urunler) ? sale.urunler : [];
   if (!ks) ks = urunler.map(u => ({ kod: u.kod, urun: u.urun, adet: Number(u.adet) > 0 ? Number(u.adet) : 1, liste: Number(u.nakit || u.fiyat) || 0 }));   // eski kayıt: sepetten
-  const netToplam = f && f.netNakit != null ? Number(f.netNakit) : (sale && sale.nakit != null ? Number(sale.nakit) : ks.reduce((a, k) => a + k.liste, 0));
+  // V12.50: HİZMET / MASRAF (faturaya dahil toplu bedel; hizmeti biz öderiz). Müşterinin ödediğinden düşülür → fazlalık (artış) önce eriyip biter, yetmezse en yüksek primli kalemden (şelale, indirim gibi) düşer.
+  // 'ayri' (müşteriden ayrıca alınan) prime hiç girmez. Eski (V12.49) damga: kalemlere oranla yayıyordu — artış varken tüm kalemleri küçültüyordu.
+  const masrafTop = f && Array.isArray(f.masraflar) ? r2(f.masraflar.filter(m => m && m.mod !== 'ayri').reduce((a, m) => a + (Number(m.tutar) || 0), 0)) : 0;
+  const netToplamHam = f && f.netNakit != null ? Number(f.netNakit) : (sale && sale.nakit != null ? Number(sale.nakit) : ks.reduce((a, k) => a + k.liste, 0));
+  const netToplam = masrafTop > 0 && netToplamHam > masrafTop + 0.5 ? r2(netToplamHam - masrafTop) : netToplamHam;
   const ozet = ks.map(k => { const u0 = urunler.find(x => String(x.kod) === String(k.kod)) || {}, pr0 = urunBul ? urunBul(k.kod) : null; return kalemSinifi(ayar, { kod: k.kod, gam: u0.gam || (pr0 && (pr0['Ürün Gamı'] || pr0['Urun Gami'] || pr0.gam)) || '', _hizmet: u0._hizmet }); });
   // V12.4: DIŞ ÖDEME (Samsung ❖ proje fiyatı / 3P tahsilat): müşteri bunu mağazaya değil firmaya öder → netNakit'te YOKTU, kalemin payı ~0 çıkıyordu (prim eksik).
   // Kullanıcı kararı: prim/hedef SEPET fiyatından. ❖ kalemler kendi proje fiyatıyla (k.net) sayılır; elle 3P tahsilatın nakit değeri de diğer kalemlere eklenir. ayar.disSay=false → eski.
@@ -199,9 +203,6 @@ export function damga(sale, ayar0, urunBul) {
     hepsi.forEach((i, j) => { paylar[i] = yeni[j]; });
   }
   const disToplam = r2(paylar.reduce((a, b) => a + b, 0) - netToplam);   // sepete eklenen dış ödeme (bilgi)
-  // V12.48: HİZMET / MASRAF (faturaya dahil toplu bedel; hizmeti biz öderiz) → satış/prim tabanından düşer, kalemlere ORANLA yayılır (özel prim ozelKat ile küçülür). 'ayri' (müşteriden ayrıca alınan) prime hiç girmez.
-  const masrafTop = f && Array.isArray(f.masraflar) ? r2(f.masraflar.filter(m => m && m.mod !== 'ayri').reduce((a, m) => a + (Number(m.tutar) || 0), 0)) : 0;
-  { const paySon = paylar.reduce((a, b) => a + b, 0); if (masrafTop > 0 && paySon > masrafTop + 0.5) { const kk = (paySon - masrafTop) / paySon; for (let i = 0; i < paylar.length; i++) paylar[i] = r2(paylar[i] * kk); } }
   const kalemler = ks.map((k, i) => {
     const u = urunler[i] && String(urunler[i].kod) === String(k.kod) ? urunler[i] : (urunler.find(x => String(x.kod) === String(k.kod)) || {});
     const pr = urunBul ? urunBul(k.kod) : null, marka = String((pr && (pr.Marka || pr.marka)) || u.marka || u.Marka || '');
@@ -242,7 +243,7 @@ export function damga(sale, ayar0, urunBul) {
   const listeToplam = topla(ks, k => k.liste);
   return {
     v: 10, t: new Date().toISOString(), golgeKdv: ayar.kdv,
-    kalemler, listeToplam, odenenToplam: r2(netToplam), sepetToplam: r2(paylar.reduce((a, b) => a + b, 0)), disSayilan: disToplam > 0.005 ? disToplam : 0,
+    kalemler, listeToplam, odenenToplam: r2(netToplamHam), sepetToplam: r2(paylar.reduce((a, b) => a + b, 0)), disSayilan: disToplam > 0.005 ? disToplam : 0,
     kampInd: f ? r2(kampIndSon) : 0, personelInd: r2(personelInd), fiyatCekme, cekmeDahil,
     toplamKdvsiz: topla(kalemler, x => x.netKdvsiz),
     nitelikliKdvsiz: topla(kalemler.filter(x => x.grup === 'nitelikli'), x => x.netKdvsiz),

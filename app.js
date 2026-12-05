@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.50-20261205-1149';
+const APP_BUILD_VERSION = 'V12.51-20261205-1239';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -8868,6 +8868,7 @@ async function satisRevizeSepet(saleNo) {
   const ok = await teklifSepeteEkle(null, { id: saleNo, urunler: sale.urunler, custName: sale.custName });
   if (!ok || !basket.length) return false;
   window._satisRevize = { saleNo, ts: Date.now(), custName: sale.custName || '', phone: sale.custPhone || '', adres: sale.address || '', firma: sale.kurumsal ? (sale.firmaUnvan || '') : '', eskiToplam: _satisToplamTL(sale.fiyat) };
+  try { window._abMasraf = ((sale.fiyat && sale.fiyat.masraflar) || []).map(m => ({ id: _tahId(), tur: m.tur, tutar: m.tutar, mod: m.mod === 'ayri' ? 'ayri' : 'faturada', saglayici: m.saglayici || '', not: m.not || '' })); } catch (_e) { /* V12.50: revizede hizmet / masraf korunur */ }
   try { if (window.Sevkiyat && window.Sevkiyat.kapat) window.Sevkiyat.kapat(); } catch (_e) { /* yoksay */ }
   _revizeBaslik();   // Teklif Taslağı zaten açık (teklifSepeteEkle açtı)
   return true;
