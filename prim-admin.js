@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.52-20261205-1259';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.52-20261205-1259';
+import * as P from './prim.js?v=V12.54-20261206-0001';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.54-20261206-0001';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -525,7 +525,7 @@ function hesapHtml() {
   let h = '<div class="pa2-hero"><div class="pa2-hero-ust"><div><div class="pa2-eyebrow">PRİM YÖNETİMİ</div><div class="pa2-hero-b">' + esc(P.ayAdi(ay)) + '</div>'
     + '<div class="pa2-donem">📅 ' + esc(donemYazi()) + '</div><div class="pa2-hero-a">' + (E ? E.kisiSayisi + ' kişi · ' + sonKayitlar.length + ' teslim edilen satış · tutarlar KDV hariç · prim bazı: nakit fiyat' : 'Ay seçip hesaplayın; sonra personele yayınlayın.') + '</div></div></div>'
     + '<div class="pa2-hero-ctl"><input type="month" id="pa-ay" class="pa2-ay" value="' + esc(ay) + '"><button type="button" class="pa2-btn cam" id="pa-ozel-ac">' + (ozelAcik ? '✕ Tam ay' : '📅 Özel aralık') + '</button><button type="button" class="pa2-btn acik" id="pa-hesapla">' + (sonuc ? '↻ Yeniden hesapla' : 'Hesapla') + '</button>'
-    + (sonuc ? '<button type="button" class="pa2-btn cam" id="pa-excel">📥 Excel</button>' + (E && E.donem && E.donem.tamAy === false ? '' : '<button type="button" class="pa2-btn kirmizi" id="pa-yayinla">📣 Personele yayınla</button><button type="button" class="pa2-btn cam" id="pa-kesinlestir">🔒 Ayı kesinleştir</button>') : '') + '</div>' + yayinRozetHtml()
+    + (sonuc ? '<button type="button" class="pa2-btn cam" id="pa-excel">📥 Excel</button>' + (E && E.donem && E.donem.tamAy === false ? '' : ((yayinFark() || {}).d === 'ayni' ? '' : '<button type="button" class="pa2-btn kirmizi' + ((yayinFark() || {}).d === 'fark' ? ' nabiz' : '') + '" id="pa-yayinla">📣 Personele yayınla</button>') + '<button type="button" class="pa2-btn cam" id="pa-kesinlestir">🔒 Ayı kesinleştir</button>') : '') + '</div>' + yayinRozetHtml() + yayinFarkHtml()
     + (ozelAcik ? '<div class="pa2-hero-ctl" style="margin-top:8px"><label class="pa2-tarih">Başlangıç<input type="date" id="pa-ozel-bas" class="pa2-ay" value="' + esc(ozelBas || P.donemBilgi(ay).bas) + '"></label><label class="pa2-tarih">Bitiş<input type="date" id="pa-ozel-bit" class="pa2-ay" value="' + esc(ozelBit || P.donemBilgi(ay).bit) + '"></label></div><div class="pa2-hero-a" style="margin-top:6px">Hedefler aralık gününe göre küçülür (hedef × aralık günü ÷ ay günü). Teslim tarihi aralıkta olan satışlar sayılır. <b>Özel aralık personele yayınlanmaz</b>; yalnız burada ve Excel\'de görünür.</div>' : '')
     + (sonuc && E && E.donem && E.donem.tamAy === false ? '<div class="pa2-hero-a" style="margin-top:6px">⚠️ Sonuç <b>özel aralık</b> içindir; "Personele yayınla" gizlendi. Yayın için "✕ Tam ay"a dönüp yeniden hesaplayın.</div>' : '');
   if (E) {
@@ -653,13 +653,55 @@ async function bekleyenleriTopla() {   // teslim edilmemiş satışlar (bu ay + 
   return l;
 }
 // Özet belgelerini yazar (onaysız çekirdek). kesin=true → "kesinleşti" işareti; değilse "geçici".
+// ═══ V12.53: YAYIN FARKI — hesap ile personele yayınlanan arasında fark var mı? ═══
+function yayinFark() {
+  const K = yayinDurum || {};
+  if (!sonuc || !sonuc.ekip || (sonuc.ekip.donem && sonuc.ekip.donem.tamAy === false)) return null;
+  if (!Array.isArray(K.imza) || K.imzaAy !== ay) return { d: 'yok' };
+  const eski = new Map(K.imza.map(x => [x.e, x])), liste = []; let yeniTeslim = 0, topFark = 0;
+  for (const k of sonuc.kisiler) {
+    const e = eski.get(k.email), h = Math.round((Number(k.hakEdis) || 0) * 100) / 100, sy = Number(k.satisSayisi) || 0;
+    if (!e) { if (h > 0 || sy > 0) { liste.push({ ad: k.ad, eski: 0, yeni: h, yeniKisi: true }); topFark += h; yeniTeslim += sy; } continue; }
+    if (Math.abs(h - e.h) >= 1 || sy !== e.s) { liste.push({ ad: k.ad, eski: e.h, yeni: h }); topFark += h - e.h; if (sy > e.s) yeniTeslim += sy - e.s; }
+  }
+  return liste.length ? { d: 'fark', liste: liste.sort((a, b) => Math.abs(b.yeni - b.eski) - Math.abs(a.yeni - a.eski)), yeniTeslim, topFark } : { d: 'ayni' };
+}
+function farkCssEkle() {
+  if (document.getElementById('pa-fark-css')) return;
+  const st = document.createElement('style'); st.id = 'pa-fark-css';
+  st.textContent = '.pa-fark{margin-top:10px;border-radius:16px;padding:12px 14px;display:flex;gap:12px;align-items:flex-start;border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(6px)}'
+    + '.pa-fark.ok{background:linear-gradient(135deg,rgba(16,185,129,.22),rgba(16,185,129,.07));border-color:rgba(16,185,129,.45)}'
+    + '.pa-fark.fark{background:linear-gradient(135deg,rgba(245,158,11,.28),rgba(244,63,94,.12));border-color:rgba(245,158,11,.6)}'
+    + '.pa-fark.yok{background:rgba(255,255,255,.06)}'
+    + '.pa-fark-i{flex:0 0 38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:20px;background:rgba(255,255,255,.12)}'
+    + '.pa-fark-b{font-weight:800;font-size:15px;line-height:1.25}.pa-fark-a{font-size:12.5px;opacity:.82;margin-top:2px;line-height:1.4}'
+    + '.pa-fark details{margin-top:8px}.pa-fark summary{cursor:pointer;font-size:12.5px;font-weight:700;color:#fbbf24;list-style:none}.pa-fark summary::-webkit-details-marker{display:none}'
+    + '.pa-fark-l{display:grid;grid-template-columns:1fr auto auto;gap:4px 12px;margin-top:8px;font-size:13px;align-items:center}'
+    + '.pa-fark-l .ad{font-weight:600}.pa-fark-l .de{opacity:.75;font-variant-numeric:tabular-nums}.pa-fark-l .dk{font-weight:800;font-variant-numeric:tabular-nums}'
+    + '.pa-fark-l .dk.art{color:#34d399}.pa-fark-l .dk.az{color:#fb7185}'
+    + '@keyframes paNab{0%,100%{box-shadow:0 0 0 0 rgba(225,29,72,.55)}50%{box-shadow:0 0 0 8px rgba(225,29,72,0)}}.pa2-btn.nabiz{animation:paNab 1.8s infinite}';
+  document.head.appendChild(st);
+}
+function yayinFarkHtml() {
+  const F = yayinFark(); if (!F) return '';
+  farkCssEkle();
+  const K = yayinDurum || {}, f = t => new Date(Number(t)).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  if (F.d === 'yok') return '<div class="pa-fark yok"><div class="pa-fark-i">ℹ️</div><div><div class="pa-fark-b">Karşılaştırma için bir kez yayınlayın</div><div class="pa-fark-a">Yayın yapıldıktan sonra burada "fark var / yok" görünür.</div></div></div>';
+  if (F.d === 'ayni') return '<div class="pa-fark ok"><div class="pa-fark-i">✅</div><div><div class="pa-fark-b">Personel ekranı güncel</div><div class="pa-fark-a">Hesap, ' + esc(f(K.t || K.imzaT || Date.now())) + ' yayınıyla birebir aynı. Yeni yayına gerek yok.</div></div></div>';
+  const n = F.liste.length, tf = Math.round(F.topFark);
+  return '<div class="pa-fark fark"><div class="pa-fark-i">⚠️</div><div style="flex:1;min-width:0"><div class="pa-fark-b">' + n + ' kişide fark var · yeniden yayınlayın</div>'
+    + '<div class="pa-fark-a">' + (F.yeniTeslim ? F.yeniTeslim + ' yeni teslim · ' : '') + 'toplam hak ediş ' + (tf >= 0 ? '+' : '−') + TL(Math.abs(tf)) + '</div>'
+    + '<details><summary>Kimlerde? ▾</summary><div class="pa-fark-l">' + F.liste.slice(0, 15).map(x => { const d = x.yeni - x.eski; return '<span class="ad">' + esc(x.ad) + (x.yeniKisi ? ' <small>(yeni)</small>' : '') + '</span><span class="de">' + TL(x.eski) + ' → ' + TL(x.yeni) + '</span><span class="dk ' + (d >= 0 ? 'art' : 'az') + '">' + (d >= 0 ? '+' : '−') + TL(Math.abs(d)) + '</span>'; }).join('') + '</div></details></div></div>';
+}
+
 function yayinRozetHtml() {
   const K = yayinDurum || {}, kes = K.kesin && K.kesin[ay];
-  if (!K.t && !kes && !otoHata) return '';
+  if (!K.t && !kes && !otoHata && !otoDurum) return '';
   const f = t => new Date(Number(t)).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   return '<div class="pa2-hero-a" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">'
     + (kes ? '<span style="padding:4px 10px;border-radius:999px;background:#14161C;color:#E6C77A;font-weight:700">🔒 ' + esc(P.ayAdi(ay)) + ' kesinleşti · ' + esc(f(kes)) + '</span>' : '')
     + (otoHata ? '<span style="padding:4px 10px;border-radius:999px;background:#7a1f1f;color:#fff">⚠️ Otomatik yayın hatası: ' + esc(otoHata) + '</span>' : '')
+    + (otoDurum ? '<span style="padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.08);opacity:.85">🤖 Otomatik: ' + esc(otoDurum) + '</span>' : '')
     + (K.t ? '<span style="padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.12)">📣 Son yayın: ' + esc(f(K.t)) + (K.oto ? ' · otomatik' : ' · elle') + (K.n ? ' · ' + K.n + ' kişi' + (K.dn ? ' + ' + K.dn + ' destek' : '') : '') + (K.ay ? ' · ' + esc(P.ayAdi(K.ay)) : '') + '</span>' : '') + '</div>';
 }
 async function ozetYaz(kesin) {
@@ -669,23 +711,26 @@ async function ozetYaz(kesin) {
   let dN = 0, dHata = '';
   if (ayar().destek && ayar().destek.aktif) { try { await destekYukle(); const dl = destekHesap(), bt = b.writeBatch(b.db); dl.forEach(x => bt.set(b.doc(b.db, 'primOzet', P.ozetDocId(ay, x.email)), { ...kopya(P.destekOzeti(x, ay, simdi, ayar())), ...isaret })); if (dl.length) await bt.commit(); dN = dl.length; } catch (e3) { dHata = 'Destek özeti yazılamadı (' + (e3 && e3.message) + '). '; } }
   try { await b.setDoc(b.doc(b.db, 'meta', 'yildizlar'), JSON.parse(JSON.stringify(P.yildizlar(sonuc, simdi)))); } catch (_e) { console.warn('yıldızlar yazılamadı:', _e && _e.message); }   // V12.46: takdir — hata yayını ASLA bozmaz
-  return { n: liste.length, dN, dHata, simdi };
+  const imza = liste.map(k => ({ e: k.email, a: String(k.ad || '').slice(0, 30), h: Math.round((Number(k.hakEdis) || 0) * 100) / 100, s: Number(k.satisSayisi) || 0 }));   // V12.53: yayın imzası (fark göstergesi için)
+  return { n: liste.length, dN, dHata, simdi, imza };
 }
 async function kilitOku() { const b = kopru(); try { const sn = await b.getDoc(b.doc(b.db, 'meta', 'yayinKilit')); yayinDurum = sn.exists() ? sn.data() : {}; } catch (_e) { yayinDurum = yayinDurum || {}; } return yayinDurum; }
 async function kilitYaz(ekle) { const b = kopru(), K = await kilitOku(); const yeni = { ...K, ...ekle, kesin: { ...(K.kesin || {}), ...((ekle && ekle.kesin) || {}) } }; await b.setDoc(b.doc(b.db, 'meta', 'yayinKilit'), yeni); yayinDurum = yeni; }
-let yayinDurum = null, otoCalisiyor = false, otoHata = '', otoDeneme = 0;
+let yayinDurum = null, otoCalisiyor = false, otoHata = '', otoDeneme = 0, otoDurum = '';   // V12.53: otoDurum = son denemenin sonucu (neden yayınlanmadı?)
+const otoSaat = () => new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 // V12.39: 13:30'dan sonra yönetici girişinde, günde bir kez otomatik (geçici) yayın. Ay kesinleştirilmişse dokunmaz.
 async function otoYayin() {
   try {
-    if (!yonetici() || kapSade || otoCalisiyor) return;
-    if (otoDeneme && Date.now() - otoDeneme < 30 * 60000) return;   // hata sonrası 30 dk bekle
+    if (!yonetici()) { otoDurum = 'yönetici değil'; return; }
+    if (kapSade || otoCalisiyor) { otoDurum = otoCalisiyor ? 'çalışıyor…' : 'kapanış raporu açık'; return; }
+    if (otoDeneme && Date.now() - otoDeneme < 30 * 60000) { otoDurum = 'hata sonrası bekleme (30 dk)'; return; }   // hata sonrası 30 dk bekle
     const simdi = Date.now(), gun = P.gunStr(simdi), trd = new Date(simdi + 3 * 3600000);
-    if (trd.getUTCHours() * 60 + trd.getUTCMinutes() < 13 * 60 + 30) return;
-    if (lsGet('prim-oto-gun') === gun) return;
-    otoCalisiyor = true;
+    if (trd.getUTCHours() * 60 + trd.getUTCMinutes() < 13 * 60 + 30) { otoDurum = otoSaat() + ' · saat 13:30 öncesi'; return; }
+    if (lsGet('prim-oto-gun') === gun) { otoDurum = otoSaat() + ' · bu cihazda bugün zaten denendi'; return; }
+    otoCalisiyor = true; otoDurum = otoSaat() + ' · çalışıyor…';
     const K = await kilitOku(), ayX = P.ayStr(simdi);
-    if (Number(K.t) >= Date.parse(gun + 'T13:30:00+03:00')) { lsSet('prim-oto-gun', gun); return; }
-    if (K.kesin && K.kesin[ayX]) { lsSet('prim-oto-gun', gun); return; }
+    if (Number(K.t) >= Date.parse(gun + 'T13:30:00+03:00')) { lsSet('prim-oto-gun', gun); otoDurum = otoSaat() + ' · 13:30 sonrası zaten yayınlanmış'; return; }
+    if (K.kesin && K.kesin[ayX]) { lsSet('prim-oto-gun', gun); otoDurum = otoSaat() + ' · ay kesinleştirilmiş'; return; }
     await ayarYukle(false); if (!hedeflerYuklendi) await hedefleriYukle(); await kisileriYukle();
     ay = ayX; ozelAcik = false; otoHesap = true;
     await hesapla();   // elle "Hesapla" ile aynı yol (sevkiyatsız satışlar, destek dahil) — farklı rakam çıkmasın
@@ -693,10 +738,10 @@ async function otoYayin() {
     try { bekleyenKayitlar = await bekleyenleriTopla(); } catch (_e) { bekleyenKayitlar = []; }
     sonuc = sonucHesapla();
     const r = await ozetYaz(false);
-    await kilitYaz({ t: r.simdi, n: r.n, dn: r.dN, ay: ay, by: (kullanici() || {}).Email || '', oto: true });
-    lsSet('prim-oto-gun', gun); otoHata = '';
+    await kilitYaz({ t: r.simdi, n: r.n, dn: r.dN, ay: ay, by: (kullanici() || {}).Email || '', oto: true, imza: r.imza, imzaAy: ay });
+    lsSet('prim-oto-gun', gun); otoHata = ''; otoDurum = otoSaat() + ' · otomatik yayınlandı'; try { yayinDurum = null; await kilitOku(); } catch (_e) { /* yoksay */ }
     try { if (typeof W.showToast === 'function') W.showToast('📣 Skorlar otomatik güncellendi (' + r.n + ' kişi · geçici)', 'success'); } catch (_e) { /* yoksay */ }
-  } catch (e) { console.warn('otomatik yayın:', e && e.message); otoHata = String((e && e.message) || e).slice(0, 120); otoDeneme = Date.now(); }
+  } catch (e) { console.warn('otomatik yayın:', e && e.message); otoHata = String((e && e.message) || e).slice(0, 120); otoDeneme = Date.now(); otoDurum = otoSaat() + ' · hata'; }
   finally { otoCalisiyor = false; }
 }
 async function yayinla(kesin) {
@@ -708,7 +753,7 @@ async function yayinla(kesin) {
   try {
     try { bekleyenKayitlar = await bekleyenleriTopla(); } catch (e2) { bekleyenKayitlar = []; mesaj = 'Bekleyen satışlar okunamadı (' + (e2 && e2.message) + '); özet bekleyen puan olmadan yazıldı. '; }
     const r = await ozetYaz(!!kesin);
-    try { await kilitYaz(kesin ? { kesin: { [ay]: r.simdi } } : (ay === P.ayStr(Date.now()) ? { t: r.simdi, n: r.n, dn: r.dN, ay: ay, by: (kullanici() || {}).Email || '', oto: false, kesin: { [ay]: null } } : {})); } catch (_e) { /* kilit yazılamadı: yayın yine de tamam */ }
+    try { await kilitYaz(kesin ? { kesin: { [ay]: r.simdi }, imza: r.imza, imzaAy: ay } : (ay === P.ayStr(Date.now()) ? { t: r.simdi, n: r.n, dn: r.dN, ay: ay, by: (kullanici() || {}).Email || '', oto: false, kesin: { [ay]: null }, imza: r.imza, imzaAy: ay } : { imza: r.imza, imzaAy: ay })); } catch (_e) { /* kilit yazılamadı: yayın yine de tamam */ }
     mesaj += r.dHata + '✓ ' + r.n + ' kişinin özeti ' + (kesin ? 'KESİNLEŞTİRİLDİ 🔒' : 'yayınlandı (geçici)') + (r.dN ? ' + ' + r.dN + ' destek' : '') + (bekleyenKayitlar.length ? ' (' + bekleyenKayitlar.length + ' bekleyen satış dahil)' : '') + '.';
   } catch (e) { hata = 'Yayınlanamadı: ' + (e && e.message) + (/permission/i.test(String(e && e.message)) ? ' — Firestore kuralları (Aşama H) yayınlanmamış olabilir.' : ''); }
   yeniden();
@@ -1222,7 +1267,8 @@ function olayBagla() {
   el.addEventListener('input', ev => { if (ev.target && ev.target.id === 'pa-sorun-ara') { sorunAra = ev.target.value; clearTimeout(olayBagla._z); olayBagla._z = setTimeout(() => { const pos = ev.target.selectionStart; yeniden(); const n = $('pa-sorun-ara'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (_e) { /* yoksay */ } } }, 350); } });
   el.addEventListener('input', degisti); el.addEventListener('change', degisti);
 }
-async function ac() { await acIc(); olayBagla(); if (yonetici() && !sonuc && !otoHesap && alt === 'hesap') { otoHesap = true; hesapla(); } }
+async function ac() { await acIc(); olayBagla(); if (yonetici() && !sonuc && !otoHesap && alt === 'hesap') { otoHesap = true; hesapla(); }
+  setTimeout(() => { otoYayin().then(() => { try { const el = document.querySelector('.pa2-hero-a'); if (el && !otoCalisiyor && typeof yeniden === 'function') yeniden(); } catch (_e) { /* yoksay */ } }); }, 2500); }   // V12.53: Prim sekmesi açılınca da otomatik yayın denenir + durum rozeti yenilenir
 W.PrimAdmin = { xlsxIndir, otoYayin, arkaPlan, ac, yenile: () => { taslak = null; return ac(); }, versiyon: 'V12.11' };
 
 // ── V12.7: Premium admin teması (tüm admin paneli) ───────────────────────────
