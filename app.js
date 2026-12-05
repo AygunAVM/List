@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.46-20261205-0235';
+const APP_BUILD_VERSION = 'V12.47-20261205-1018';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -6237,7 +6237,7 @@ function _abAnlasPanelHtml(A, b, ek) {
   const bilgi = [];
   if (b.anlasilan > 0 || b.genelYeni > 0) {
     bilgi.push('Standart ' + fmtK(b.genelStd) + ' → <b style="color:' + (ek < 0 ? '#b45309' : '#15803d') + '">' + fmtK(b.genelYeni) + '</b> <span style="color:' + (ek < 0 ? '#b45309' : '#16a34a') + '">(' + _abEkEt(ek) + ')</span>');
-    if (tam) bilgi.push('Fark son Nakit / EFT satırına işlenir.');
+    if (tam) bilgi.push(b.p3 ? 'Fark 3P satırının nakit değerinden düşülür (komisyon yeniden hesaplanır).' : 'Fark son Nakit / EFT satırına işlenir.');
     else { bilgi.push('Fark <b>' + _abEkEt(ek).replace('-', '−') + '</b> kalan kartlı kısma işlenir.'); if (b.n > 1) bilgi.push('Kartlı kısım <b>' + fmtK(b.anlasilan) + '</b> → ' + b.n + ' × <b>' + fmtK(b.aylik) + '</b>' + (b.son > 0 ? ' · son taksit <b>' + fmtK(b.son) + '</b>' : '')); else bilgi.push('Kartlı kısım <b>' + fmtK(b.anlasilan) + '</b>'); }
     bilgi.push('Nakit karşılığı ≈ ' + fmtK(b.nakitKarsilik));
     if (b.yuv > 0) bilgi.push('ℹ️ <b>' + fmtK(b.yuv) + '</b> taksit yuvarlamasından doğar; pazarlık/indirim sayılmaz' + (ek - b.yuv > 0.5 ? ' (kalan gerçek indirim: <b>' + fmtK(ek - b.yuv) + '</b>)' : '') + '.');
@@ -6312,13 +6312,26 @@ function tahTurev() {
   const sat = (window._abTah || []).map(r => ({ ...r, tutar: _abKurus(r.tutar) })).filter(r => r.tutar > 0);
   const pesinRows = sat.filter(r => r.tip !== '3P');
   const p3 = sat.filter(r => r.tip === '3P').map(r => { const tk = r.komisyonlu ? Math.max(1, parseInt(r.taksit) || 1) : 0; return { ...r, komOran: r.komisyonlu ? Number(r.komOran) || 0 : 0, taksit: tk, musteri: r.komisyonlu ? _tahKomMusteri(r.tutar, Number(r.komOran) || 0, tk) : r.tutar }; });
+  // V12.47: YALNIZ 3P ile ödeme + Anlaşılan genel toplam: fark SON 3P satırından düşülür (müşteri toplamı = anlaşılan; nakit değeri komisyon oranıyla yeniden hesaplanır)
+  let anlasEk = 0, anlasStd = 0;
+  try {
+    const _A = _abAnlasDurum(), _v = parseFloat(String(_A.deger || '').replace(/\s/g, '').replace(',', '.'));
+    if (!pesinRows.length && p3.length && _A.mod !== 'aylik' && _v > 0) {
+      const son = p3[p3.length - 1], diger = p3.slice(0, -1).reduce((t, r) => t + r.musteri, 0), hedefM = _abKurus(_v - diger);
+      if (hedefM > 0 && hedefM < son.musteri - 0.5) {
+        anlasStd = _abKurus(diger + son.musteri);
+        const yeniNakit = son.komisyonlu && son.komOran > 0 ? _abKurus(hedefM * (1 - son.komOran / 100)) : hedefM;
+        anlasEk = _abKurus(son.tutar - yeniNakit); son.musteri = hedefM; son.tutar = yeniNakit;
+      }
+    }
+  } catch (_e) { /* yoksay */ }
   const pesin = _abKurus(pesinRows.reduce((t, r) => t + r.tutar, 0));
   const tipler = [...new Set(pesinRows.map(r => r.tip))];
   const eftR = pesinRows.find(r => r.tip === 'EFT');
   window._abDisElle = p3.map(r => ({ ad: _tahAd3P(r), tutar: r.musteri, nakit: r.tutar, komOran: r.komOran, taksit: r.taksit, kart: r.komisyonlu ? String(r.kart || '') : '', magazaCeker: true, tahId: r.id }));
   window._abPesin = window._abPesin || {}; window._abPesin.sekil = tipler.length === 1 ? tipler[0] : (tipler.length ? 'Karma' : 'Nakit');
   return { satirlar: sat, pesinRows, p3, pesin, pesinSekli: tipler.length === 1 ? tipler[0] : (tipler.length ? 'Karma' : ''), banka: eftR && eftR.banka ? eftR.banka : null,
-    p3Musteri: _abKurus(p3.reduce((t, r) => t + r.musteri, 0)), p3Nakit: _abKurus(p3.reduce((t, r) => t + r.tutar, 0)) };
+    p3Musteri: _abKurus(p3.reduce((t, r) => t + r.musteri, 0)), p3Nakit: _abKurus(p3.reduce((t, r) => t + r.tutar, 0)), anlasEk, anlasStd };
 }
 // Kayda / çıktıya giden sade satırlar (tip, tutar, gerekçe, banka)
 const tahPesinSatirlari = tv => tv.pesinRows.map(r => ({ tip: r.tip, tutar: r.tutar, gerekce: String(r.gerekce || ''), ...(r.tip === 'EFT' && r.banka ? { banka: { ad: r.banka.ad, iban: r.banka.iban } } : {}) }));
@@ -6509,14 +6522,24 @@ function _disTutarBicim(v) {
   return tam + (vi < 0 ? '' : ',' + kes);
 }
 // V11.73: mağazaya ödenecek tutar yok (hepsi firmaya) → seçilecek ödeme satırı yoktur, devam serbest
-function _abHepsiDis() { try { const h = disHesap(); return h.magaza <= 0 && disVar(h); } catch (_e) { return false; } }
-function _abSadeceDis(resEl, h) {
-  tahPanelYaz(h.magaza, 0, '');
-  resEl.innerHTML = '<div class="ab-dis-not">✓ Tüm tutar 3P Tahsilat (firmaya doğrudan ödenir); mağazaya tahsilat yok. Aşağıdan devam edebilirsiniz.</div>';
+function _abHepsiDis() { try { const h = disHesap(); return (h.magaza <= 0 || (window._abP3Anlas && Math.abs(h.magaza - (window._nakitEkIndirim || 0)) <= 0.5)) && disVar(h); } catch (_e) { return false; } }
+function _abSadeceDis(resEl, h, tv) {
+  const ek = tv && tv.anlasEk > 0 ? tv.anlasEk : 0, A = _abAnlasDurum(), _sn = (document.getElementById('ab-pazarlik-notu') || {}).value || '';
+  window._abHedef = 'nakit'; window._nakitEkIndirim = ek; window._abP3Anlas = ek > 0;
+  tahPanelYaz(ek ? 0 : h.magaza, 0, '');
+  let html = '<div class="ab-dis-not">✓ Tüm tutar 3P Tahsilat (firmaya doğrudan ödenir); mağazaya tahsilat yok. Aşağıdan devam edebilirsiniz.</div>';
+  const v = parseFloat(String(A.deger || '').replace(/\s/g, '').replace(',', '.'));
+  const std = ek ? tv.anlasStd : h.disToplam;
+  let b = { ek, uyari: '', hedefEt: '3P Tahsilat', std, n: 1, aylik: 0, son: 0, anlasilan: ek ? v : 0, genelStd: std, genelYeni: ek ? v : std, nakitKarsilik: ek ? h.elleToplam : 0, p3: true };
+  if (!ek && v > 0) b.uyari = v >= std - 0.5 ? 'Anlaşılan genel toplam, 3P tahsilat toplamından (' + fmtK(std) + ') küçük olmalı. Artış için 3P tutarını değiştirin.' : 'Tutar uygulanamadı.';
+  if (ek > 0 && h.baz > 0 && ek > h.baz * 0.07) b.uyari = '⚠️ %7 sınırını aşıyor (%' + ((ek / h.baz) * 100).toFixed(1) + ')';
+  html += _abAnlasPanelHtml(A, b, ek);
+  resEl.innerHTML = html;
+  const nn = document.getElementById('ab-pazarlik-notu'); if (nn && _sn) nn.value = _sn;
   abakusSelection = null; window._abPesinAktif = { tutar: 0, sekil: '' };
   const actDiv = document.getElementById('ab-actions'); if (actDiv) actDiv.style.display = 'block';
   const infoDiv = document.getElementById('ab-selection-info');
-  if (infoDiv) infoDiv.innerHTML = '<span class="ab-sel-chip ab-sel-nakit">3P ' + fmt(h.disToplam) + ' · Mağaza 0 ₺</span>';
+  if (infoDiv) infoDiv.innerHTML = '<span class="ab-sel-chip ab-sel-nakit">3P ' + fmt(h.disToplam) + ' · Mağaza 0 ₺</span>' + (ek ? '<span class="ab-sel-chip" style="color:#16a34a">' + _abEkEt(ek) + ' pazarlık</span>' : '');
 }
 function calcAbakus() {
   try { renderEnIyiOneri(); } catch (e) { console.warn('öneri:', e); }
@@ -6538,7 +6561,7 @@ function calcAbakus() {
   const _tv = tahTurev();            // _abDisElle burada senkronlanır → disHesap() güncel
   const _dh = disHesap();
   window._abDisAktif = _dh;
-  window._abNakitPlan = null; window._nakitEkIndirim = 0;
+  window._abNakitPlan = null; window._nakitEkIndirim = 0; window._abP3Anlas = false;
   let nakit = _dh.magaza;
   // Nakit: kredi sekmesinde ab-nakit-kredi, kart sekmesinde ab-nakit kullan
   const aktifTab = window._abAktifTab === 'kredi' ? 'kredi' : 'kart';   // V11.88: Nakit/EFT sekmesi kalktı
@@ -6570,7 +6593,7 @@ function calcAbakus() {
   // V11.88: tahsilat sepeti aşıyor → seçim yok
   if (_asimUyari) { resEl.innerHTML = '<div class="ab-no-data">' + _bEsc(_asimUyari) + '</div>'; return; }
   // V11.69: mağazaya ödenecek tutar yok (hepsi firmaya) → ödeme sekmeleri yerine bilgi kartı
-  if (_dh.magaza <= 0 && disVar(_dh)) { _abSadeceDis(resEl, _dh); return; }
+  if ((_dh.magaza <= 0 || (_tv.anlasEk > 0 && Math.abs(_dh.magaza - _tv.anlasEk) <= 0.5)) && disVar(_dh)) { _abSadeceDis(resEl, _dh, _tv); return; }
   // V11.88: tahsilat satırları tutarın TAMAMINI karşılıyor (kalan 0) → kart/kredi yok; tam Nakit/EFT satışı
   if (_anlasTam) { _abTahTamam(resEl, nakitTam, _tv, _dh, kalanNakit); return; }
   if (pesin > 0 && kalanNakit <= 0.5) { _abTahTamam(resEl, nakitTam, _tv, _dh); return; }
