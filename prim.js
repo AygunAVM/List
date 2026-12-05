@@ -199,6 +199,9 @@ export function damga(sale, ayar0, urunBul) {
     hepsi.forEach((i, j) => { paylar[i] = yeni[j]; });
   }
   const disToplam = r2(paylar.reduce((a, b) => a + b, 0) - netToplam);   // sepete eklenen dış ödeme (bilgi)
+  // V12.48: HİZMET / MASRAF (faturaya dahil toplu bedel; hizmeti biz öderiz) → satış/prim tabanından düşer, kalemlere ORANLA yayılır (özel prim ozelKat ile küçülür). 'ayri' (müşteriden ayrıca alınan) prime hiç girmez.
+  const masrafTop = f && Array.isArray(f.masraflar) ? r2(f.masraflar.filter(m => m && m.mod !== 'ayri').reduce((a, m) => a + (Number(m.tutar) || 0), 0)) : 0;
+  { const paySon = paylar.reduce((a, b) => a + b, 0); if (masrafTop > 0 && paySon > masrafTop + 0.5) { const kk = (paySon - masrafTop) / paySon; for (let i = 0; i < paylar.length; i++) paylar[i] = r2(paylar[i] * kk); } }
   const kalemler = ks.map((k, i) => {
     const u = urunler[i] && String(urunler[i].kod) === String(k.kod) ? urunler[i] : (urunler.find(x => String(x.kod) === String(k.kod)) || {});
     const pr = urunBul ? urunBul(k.kod) : null, marka = String((pr && (pr.Marka || pr.marka)) || u.marka || u.Marka || '');
@@ -244,7 +247,8 @@ export function damga(sale, ayar0, urunBul) {
     toplamKdvsiz: topla(kalemler, x => x.netKdvsiz),
     nitelikliKdvsiz: topla(kalemler.filter(x => x.grup === 'nitelikli'), x => x.netKdvsiz),
     verimsizKdvsiz: topla(kalemler.filter(x => x.grup === 'verimsiz'), x => x.netKdvsiz),
-    brutPrim: topla(kalemler, x => x.prim)
+    brutPrim: topla(kalemler, x => x.prim),
+    ...(masrafTop > 0 ? { masraf: masrafTop } : {})
   };
 }
 

@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.47-20261205-1018';
+const APP_BUILD_VERSION = 'V12.49-20261205-1130';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -1359,6 +1359,7 @@ function fiyatBlokOlustur(sepet, sel, ctx) {
     kalemler, listeToplam: sayi(kalemler.reduce((s, k) => s + k.liste, 0)),
     urunIndirim: sayi(kalemler.reduce((s, k) => s + k.indirim, 0)), altIndirim: _altInd,
     pazarlik: sayi(ctx.ekIndirim), pazarlikNotu: String(ctx.pazarlikNotu || ''),
+    ...(typeof window !== 'undefined' && Array.isArray(window._abMasraf) && window._abMasraf.length ? { masraflar: window._abMasraf.map(m => ({ tur: String(m.tur || ''), tutar: sayi(m.tutar), mod: m.mod === 'ayri' ? 'ayri' : 'faturada', saglayici: String(m.saglayici || ''), not: String(m.not || ''), durum: m.mod === 'ayri' ? 'bekliyor' : '' })) } : {}),   // V12.48
     netNakit: sayi(ctx.netNakit), vadeFarki: Math.max(0, sayi(toplam - ctx.netNakit)),
     odeme: { tip: o.tip, kart: String(o.kartAdi || ''), taksit: o.taksit || 0, aylik: sayi(o.aylik), pesin: sayi(o.pesin || 0), pesinSekli: o.pesinSekli || '', kartTutar: o.tip === 'nakit' ? 0 : sayi(o.kartToplam || (o.pesin > 0 ? toplam - o.pesin : toplam)), zincir: String((sel && sel.zincir) || ''), toplam, etiket: String(ctx.odemeMetni || ''),
       sekil: o.tip === 'nakit' ? (o.sekil || 'Nakit') : '', banka: o.banka ? { ad: String(o.banka.ad || ''), iban: String(o.banka.iban || '') } : null,   // V11.63: EFT hesabı kayda ADI + IBAN olarak yazılır
@@ -3461,7 +3462,7 @@ function _doClearBasket() {
   console.log("📦 _doClearBasket çalıştı, sepet temizleniyor...");
   stopSessionTimer(); // ✅ Sepet temizlenince idle timer durdur
   basket = [];
-  window._abDisElle = []; window._abTah = []; window._abSamsungKod = '';   // V11.69 / V11.88
+  window._abDisElle = []; window._abTah = []; window._abMasraf = []; window._abSamsungKod = '';   // V11.69 / V11.88 / V12.48
   window._satisRevize = null; _revizeBaslik();   // V11.83: sepet boşalınca revize oturumu da biter (yanlışlıkla başka satışın üzerine yazılmasın)
   discountAmount = 0;
   abakusSelection = null;
@@ -5796,7 +5797,7 @@ window._abPesin = window._abPesin || { sekil: 'Nakit' };
 window._abPesinAktif = { tutar: 0, sekil: '' };
 function _abPesinTutar() { return tahTurev().pesin; }
 function _abPesinHintYaz() { /* V11.88: peşin ipucu kalktı (Tahsilat paneli kalanı gösterir) */ }
-function abPesinTemizle() { window._abTah = []; window._abDisElle = []; window._abSamsungKod = ''; window._abPesin.sekil = 'Nakit'; }
+function abPesinTemizle() { window._abMasraf = []; window._abTah = []; window._abDisElle = []; window._abSamsungKod = ''; window._abPesin.sekil = 'Nakit'; }
 // ═══ BANKA HESAPLARI (V11.63) ═══════════════════════════════════
 // Admin panelinden tanımlanır (meta/bankaHesaplari: { liste:[{id, ad, iban, aktif, varsayilan:[satış noktası kodları]}] }).
 // EFT seçilince aktif hesaplar çıkar; mağazanın varsayılanı hazır seçilidir. Satış kaydına hesap ADI + IBAN o günkü haliyle YAZILIR
@@ -6372,6 +6373,9 @@ function tahPanelYaz(nakitTam, kalan, uyari) {
   }
   { const kl = Math.max(0, Math.round(Number(window._abKalanNakit) || 0)), kt = kl > 0 ? '<small>' + fmtK(kl) + '</small>' : '';
     h += '<div class="tah-hizli"><button type="button" class="n" onclick="tahHizli(\'Nakit\')">Nakit' + kt + '</button><button type="button" onclick="tahHizli(\'EFT\')">EFT' + kt + '</button><button type="button" onclick="tahEkle(\'3P\')">3P<small>formlu</small></button><button type="button" onclick="tahHizli(\'Teslimde\')">Teslimde' + kt + '</button></div>'; }
+  { const ms = window._abMasraf || [];
+    h += '<div class="tah-masraf">' + ms.map(m => '<div class="tah-sat"><span class="tah-tip" style="background:#7c3aed">HİZMET</span><div class="tah-ad" onclick="masrafDuzenle(\'' + m.id + '\')"><span>' + _bEsc(m.tur) + (m.saglayici ? ' · ' + _bEsc(m.saglayici) : '') + '</span><small>' + (m.mod === 'ayri' ? 'müşteriden ayrıca alınır · sağlayıcıya verilecek · prime girmez' : 'faturada dahil · prim tabanından düşer') + (m.not ? ' · ' + _bEsc(m.not) : '') + '</small></div><div class="tah-tut"><b>' + fmtK(m.tutar) + '</b></div><button type="button" class="tah-sil" aria-label="Sil" onclick="masrafSil(\'' + m.id + '\')">✕</button></div>').join('')
+      + '<button type="button" class="anl-ac" onclick="masrafEkle()" style="margin-top:6px"><span>🧾 Hizmet / masraf ekle</span><small>lojistik · yedek parça · opsiyonel</small></button></div>'; }
   if (var_ && nakitTam != null && kalan < -0.5) h += '<div class="tah-kalan asim"><span>Tahsilat sepeti aşıyor</span><b>' + fmtK(Math.abs(kalan)) + '</b></div>';
   if (uyari) h += '<div class="tah-uyari">' + _bEsc(uyari) + '</div>';
   el.innerHTML = h;
@@ -6441,6 +6445,48 @@ function tahHizli(tip) {
   abakusSelection = null; _abKaydirKoru(() => calcAbakus());
   try { window.showToast && window.showToast(tip + ' ' + fmtK(kl) + ' eklendi · değiştirmek için satıra dokunun'); } catch (_e) { /* yoksay */ }
 }
+// ═══ V12.48: HİZMET / MASRAF (lojistik, yedek parça…) ═══
+//  faturada: müşteri toplu bedeli öder, hizmeti biz öderiz → ürünlere dağıtılmış faturada görünür; PWA'da ayrı kayıt, prim tabanından düşer.
+//  ayri: müşteriden ayrıca alınır, doğrudan sağlayıcıya verilir → ciro/prim dışı; "bekliyor" olarak izlenir.
+function masrafForm(mevcut) {
+  return new Promise(resolve => {
+    document.getElementById('dis-form-ov')?.remove();
+    const ov = document.createElement('div'); ov.id = 'dis-form-ov';
+    const S = { tur: (mevcut && mevcut.tur) || 'Lojistik', mod: (mevcut && mevcut.mod) || 'faturada', saglayici: (mevcut && mevcut.saglayici) || '', not: (mevcut && mevcut.not) || '', tutar: mevcut ? _disTutarBicim(String(mevcut.tutar).replace('.', ',')) : '' };
+    const cip = (v, et, on) => '<button type="button" class="tah-cip' + (on ? ' on' : '') + '" data-v="' + v + '">' + et + '</button>';
+    const ciz = () => {
+      ov.innerHTML = '<div class="dis-form" role="dialog" aria-modal="true" aria-label="Hizmet / masraf"><div class="dis-form-bas"><span class="dis-form-rozet">🧾</span><div><b>' + (mevcut ? 'Hizmet / masrafı düzenle' : 'Hizmet / masraf ekle') + '</b><small>Bizim satmadığımız, bizim ödediğimiz hizmet</small></div></div>'
+        + '<div class="dis-form-et">Tür</div><div class="tah-cipler" id="mf-tur">' + ['Lojistik', 'Yedek parça', 'Diğer'].map(x => cip(x, x, S.tur === x)).join('') + '</div>'
+        + '<div class="dis-form-et">Nasıl tahsil edildi?</div><div class="tah-cipler" id="mf-mod">' + cip('faturada', 'Faturada dahil', S.mod === 'faturada') + cip('ayri', 'Ayrıca alındı', S.mod === 'ayri') + '</div>'
+        + '<div class="tah-komnot" style="display:block">' + (S.mod === 'ayri' ? 'Müşteriden ürün bedelinin DIŞINDA alınır, sağlayıcıya verilir. Ciro ve prime girmez; "sağlayıcıya ödenecek" olarak izlenir.' : 'Tutar ürünlerin toplam bedelinin İÇİNDE (ör. havale). Faturaya ürünlere dağıtılır; PWA\'da ayrı görünür, prim tabanından düşer.') + '</div>'
+        + '<label class="dis-form-et" for="mf-tut">Tutar (KDV dahil, ₺)</label><div class="dis-form-para"><input id="mf-tut" class="dis-form-in" type="text" inputmode="decimal" autocomplete="off" placeholder="0"><span>₺</span></div>'
+        + '<label class="dis-form-et" for="mf-sag">Hizmet sağlayıcı <i style="font-style:normal;opacity:.6">(isteğe bağlı)</i></label><input id="mf-sag" class="dis-form-in" type="text" maxlength="40" autocomplete="off" placeholder="Örn. Karbon filtre tedarikçisi">'
+        + '<label class="dis-form-et" for="mf-not">Not <i style="font-style:normal;opacity:.6">(isteğe bağlı)</i></label><input id="mf-not" class="dis-form-in" type="text" maxlength="60" autocomplete="off" placeholder="Örn. Davlumbaz karbon filtresi">'
+        + '<div class="dis-form-hata" id="mf-hata"></div><div class="dis-form-btn"><button type="button" class="dis-form-vaz">Vazgeç</button><button type="button" class="dis-form-kay">Kaydet</button></div></div>';
+      const g = id => ov.querySelector(id), tut = g('#mf-tut'), sag = g('#mf-sag'), nt = g('#mf-not'), hata = g('#mf-hata');
+      tut.value = S.tutar; sag.value = S.saglayici; nt.value = S.not;
+      tut.addEventListener('input', () => { tut.value = _disTutarBicim(tut.value); S.tutar = tut.value; hata.textContent = ''; });
+      sag.addEventListener('input', () => { S.saglayici = sag.value; }); nt.addEventListener('input', () => { S.not = nt.value; });
+      ov.querySelectorAll('#mf-tur .tah-cip').forEach(b => b.onclick = () => { S.tur = b.dataset.v; ciz(); });
+      ov.querySelectorAll('#mf-mod .tah-cip').forEach(b => b.onclick = () => { S.mod = b.dataset.v; ciz(); });
+      const kaydet = () => {
+        const v = parseFloat(String(tut.value || '').replace(/\./g, '').replace(',', '.'));
+        if (!(v > 0)) { hata.textContent = 'Geçerli bir tutar girin.'; tut.focus(); return; }
+        kapat({ id: (mevcut && mevcut.id) || _tahId(), tur: S.tur, tutar: _abKurus(v), mod: S.mod, saglayici: S.saglayici.trim(), not: S.not.trim() });
+      };
+      tut.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); kaydet(); } });
+      g('.dis-form-kay').onclick = kaydet; g('.dis-form-vaz').onclick = () => kapat(null);
+    };
+    const kapat = v => { ov.remove(); document.removeEventListener('keydown', esc); resolve(v); };
+    const esc = e => { if (e.key === 'Escape') kapat(null); };
+    document.addEventListener('keydown', esc);
+    ov.addEventListener('click', e => { if (e.target === ov) kapat(null); });
+    document.body.appendChild(ov); ciz();
+  });
+}
+async function masrafEkle() { const r = await masrafForm(null); if (!r) return; (window._abMasraf = window._abMasraf || []).push(r); abakusSelection = null; _abKaydirKoru(() => calcAbakus()); }
+async function masrafDuzenle(id) { const m = (window._abMasraf || []).find(x => x.id === id); if (!m) return; const r = await masrafForm(m); if (!r) return; window._abMasraf = window._abMasraf.map(x => x.id === id ? r : x); abakusSelection = null; _abKaydirKoru(() => calcAbakus()); }
+function masrafSil(id) { window._abMasraf = (window._abMasraf || []).filter(x => x.id !== id); abakusSelection = null; _abKaydirKoru(() => calcAbakus()); }
 async function tahEkle(tip) { const r = await tahForm(null, tip); if (!r) return; (window._abTah = window._abTah || []).push(r); abakusSelection = null; _abKaydirKoru(() => calcAbakus()); }
 async function tahDuzenle(id) {
   const m = (window._abTah || []).find(r => r.id === id); if (!m) return;
@@ -15847,7 +15893,7 @@ Object.assign(window, {
 
   // Sepet işlemleri
   addToBasket, removeFromBasket, sigortaSec, fiyatGoster, _fyGos, abAnlasMod, abAnlasDeger, abAnlasTip, abAnlasAcKapa,
-  siparisPanelAl, siparisGoruldu, siparisOlustur, siparisYanitEkle, adminKodAc, tahEkle, tahHizli, tahDuzenle, tahSil, tahForm, krediElleSec, renderKampanyaKontrol, kkFiltre,   // V11.71: app.js modül → onclick için window'a açılmalı
+  siparisPanelAl, siparisGoruldu, siparisOlustur, siparisYanitEkle, adminKodAc, tahEkle, masrafEkle, masrafDuzenle, masrafSil, tahHizli, tahDuzenle, tahSil, tahForm, krediElleSec, renderKampanyaKontrol, kkFiltre,   // V11.71: app.js modül → onclick için window'a açılmalı
   addToBasketPrim, openSiparisNotSafe, _initStockFilterBtn,
   deleteSelectedItems,   // Toplu silme fonksiyonu
   
