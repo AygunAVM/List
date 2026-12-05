@@ -232,11 +232,11 @@ export function damga(sale, ayar0, urunBul) {
     const ef = f.kalemler.reduce((a, k) => a + (Number(k.elleFiyat) || 0), 0);
     if (ef !== 0) { fiyatCekme = r2(ef); if (f.personelInisiyatifiIndirim != null && personelInd >= fiyatCekme - 0.5) cekmeDahil = true; }   // V12.19: elle fiyat zaten personel indirimi içinde → çift sayılmaz (6.500 → 13.000 hatası)
     else if (!(Array.isArray(f.dis) && f.dis.length)) {
-      const bek = f.kalemler.reduce((a, k) => a + (Number(k.net) || 0), 0) - (Number(f.altIndirim) || 0) - (Number(f.pazarlik) || 0), fark = r2(bek - netToplam);
+      const bek = f.kalemler.reduce((a, k) => a + (Number(k.net) || 0), 0) - (Number(f.altIndirim) || 0) - (Number(f.pazarlik) || 0), fark = r2(bek - netToplamHam);   // V12.52: hizmet/masraf indirim sayılmaz (ham ödenen ile karşılaştır)
       if (fark >= 1) { fiyatCekme = fark; if (f.personelInisiyatifiIndirim != null) { personelInd += fark; cekmeDahil = true; } }
     } else {
       // V12.7: DIŞ ÖDEMELİ (❖ proje) satışta yanındaki mamuller bedelsiz/indirimli çıkmışsa (kalem fiyatları > ödenen) fark ŞİRKET zararıdır → indirim
-      const bek = f.kalemler.reduce((a, k) => a + (k && k.dis !== true ? (Number(k.net) || 0) : 0), 0) - (Number(f.altIndirim) || 0) - (Number(f.pazarlik) || 0), fark = r2(bek - (netToplam + elleDis));
+      const bek = f.kalemler.reduce((a, k) => a + (k && k.dis !== true ? (Number(k.net) || 0) : 0), 0) - (Number(f.altIndirim) || 0) - (Number(f.pazarlik) || 0), fark = r2(bek - (netToplamHam + elleDis));
       if (fark >= 1) { fiyatCekme = fark; if (f.personelInisiyatifiIndirim != null) { personelInd += fark; cekmeDahil = true; } }
     }
   }
