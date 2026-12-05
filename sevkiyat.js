@@ -60,12 +60,12 @@ import {
   eposta, yonetici, depoYetkili, gonderimYetkili, seriYetkili, kodAnahtar, kodEs, kalemListe, kalemTamam, durumHesapla, teslimTuru, gecikmeGun, kalemTur, gruplar, grupTeslim, markaServisleri, tumServisAdlari, kalemMarka, servisAdlari, MARKA_SERVIS, kalemKilitli, kismiTeslim, hepsiTeslim, grupPartileri, TUR_AD, TUR_KISA,
   state, kancalar, seriState, seriYukle, seriDogrula, seriSahibi, kalemSerisiz, bilinenOgren, durumEtiket, normSeri, cikisDurumu, tekYenile,
   yukle, gecmisYukle, aralikYukle, guncelle, olustur as olusturKayit, kayitUret, yeniIsSayisi, yetimSatislar, seriKilitleriniEsitle, maskeKimlik, maskeEposta, saticiAdi, csvAyristir, iceAktarPlan, iceAktarYaz, iceGrupDogrula, iceSunucuDenetim, iceCakisma, iceMevcutSatirlar, belgeNoDegistir, saticiNoktaDegistir, fiyatYaz, kisileriGetir, dosyaSatirlari, iceSayi, iceTarih, ICE_BASLIK, telNorm, dec
-} from './sevkiyat-veri.js?v=V12.49-20261205-1130';
-import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni } from './sevkiyat-belge.js?v=V12.49-20261205-1130';
-import { kameraTara } from './sevkiyat-kamera.js?v=V12.49-20261205-1130';
-import { stilEkle, ic } from './sevkiyat-stil.js?v=V12.49-20261205-1130';
-import * as Magaza from './sevkiyat-magaza.js?v=V12.49-20261205-1130';
-import * as Talep from './sevkiyat-talep.js?v=V12.49-20261205-1130';
+} from './sevkiyat-veri.js?v=V12.50-20261205-1149';
+import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni } from './sevkiyat-belge.js?v=V12.50-20261205-1149';
+import { kameraTara } from './sevkiyat-kamera.js?v=V12.50-20261205-1149';
+import { stilEkle, ic } from './sevkiyat-stil.js?v=V12.50-20261205-1149';
+import * as Magaza from './sevkiyat-magaza.js?v=V12.50-20261205-1149';
+import * as Talep from './sevkiyat-talep.js?v=V12.50-20261205-1149';
 
 const $ = id => document.getElementById(id);
 const SAYIM_MS = 4 * 60 * 1000;
@@ -908,8 +908,8 @@ function detayHtml(s) {
   }).join('');
   const taraBtn = (kameraVar && !dz && k.some(x => kgir(x) && !kalemTamam(x)))
     ? '<button class="svk-btn ana tam" style="margin-top:12px" data-act="tara">' + ic('camera', 16) + ' Kamera ile seri tara</button>' : '';
-  const guncelBtn = girilebilir && !s.iptal && !s.iade && !s.silindi && !s.kapali && (yonetici() || depoYetkili() || seriYetkili(s))
-    ? '<button class="svk-btn tam" style="margin-top:10px" data-act="satisrevize">🛒 Ürün güncelle</button><div class="svk-ipucu nt" style="margin-top:6px">' + ic('info', 14) + '<span>Satış, müşteri bilgisiyle <b>Teklif Taslağı</b>na alınır; ürünü orada değiştirir / çıkarır, ödemeyi seçip satış belgesini güncellersiniz. Fiyat değişimi ve seri girilmiş ürünler yalnız yönetici.</span></div>' : '';
+  const guncelBtn = !s.iptal && !s.iade && !s.silindi && ((girilebilir && !s.kapali && (yonetici() || depoYetkili() || seriYetkili(s))) || dz)   // V12.50: yönetici, tamamlanmış (çıkışı doğrulanmış) satışta da ürün güncelleyebilir
+    ? '<button class="svk-btn tam" style="margin-top:10px" data-act="satisrevize">🛒 Ürün güncelle</button><div class="svk-ipucu nt" style="margin-top:6px">' + ic('info', 14) + '<span>' + (dz ? '<b>Tamamlanmış satış:</b> yönetici düzeltmesi, hareket geçmişine yazılır. ' : '') + 'Satış, müşteri bilgisiyle <b>Teklif Taslağı</b>na alınır; ürünü orada değiştirir / çıkarır, ödemeyi seçip satış belgesini güncellersiniz. Fiyat değişimi ve seri girilmiş ürünler yalnız yönetici.</span></div>' : '';
   const ekleBtn = guncelBtn;   // V12.2: "Ürün ekle" kaldırıldı — "Ürün güncelle" yeterli
 
   // — Teslimat bilgileri
@@ -1493,7 +1493,8 @@ const FIYAT_NOT = ' · ⚠ satış fiyatı bu işlemle güncellenmedi';
 // fiyat.kalemler[] sevkiyat satır numarasına (n) hizalanır; çıkarılan satır net 0 ile yer tutar.
 function satisRevizePlan(sunucu, yeni, simdi, kim, yon) {
   if (sunucu.iptal || sunucu.iade || sunucu.silindi) return { hata: 'İptal / iade / silinmiş satış güncellenemez.', tur: 'kapali' };
-  if (sunucu.kapali) return { hata: 'Sevkiyat kapanmış (tamamlanmış). Önce “Teslimi geri al” ile açın.', tur: 'kapali' };
+  const yonDuz = !!yon && !!sunucu.kapali && !!sunucu.teslimEdildi;   // V12.50: yönetici, tamamlanmış satışı doğrudan düzeltir
+  if (sunucu.kapali && !yonDuz) return { hata: 'Sevkiyat kapanmış (tamamlanmış). Önce “Teslimi geri al” ile açın.', tur: 'kapali' };
   const eski = sunucu.kalemler || {};
   const aktif = Object.keys(eski).map(Number).sort((a, b) => a - b).filter(n => !eski[n].cikarildi);
   const kullanildi = new Set();
@@ -1503,7 +1504,7 @@ function satisRevizePlan(sunucu, yeni, simdi, kim, yon) {
     return n === undefined ? -1 : n;
   });
   const cikar = aktif.filter(k => !kullanildi.has(k));
-  for (const k of cikar) if (kalemKilitli(sunucu, eski[k])) return { hata: '“' + eski[k].urun + '” teslim edilmiş; satıştan çıkarılamaz / değiştirilemez.', tur: 'kilitli' };
+  if (!yonDuz) for (const k of cikar) if (kalemKilitli(sunucu, eski[k])) return { hata: '“' + eski[k].urun + '” teslim edilmiş; satıştan çıkarılamaz / değiştirilemez.', tur: 'kilitli' };
   if (!yon && cikar.some(k => seriDolu(eski[k]))) return { hata: SERI_YONETICI, tur: 'kilitli' };   // seri girilmiş ürünü yalnız yönetici değiştirir/çıkarır
   const yaz = {}, seriSil = [], hizali = [];
   let son = Math.max(-1, ...Object.keys(eski).map(Number));
@@ -1536,7 +1537,7 @@ async function satisRevizeUygula(saleNo, yeni) {
 async function satisRevizeBaslat(s) {
   if (!B().satisRevizeSepet) return;
   if (!(yonetici() || depoYetkili() || seriYetkili(s))) return;
-  if (s.iptal || s.iade || s.silindi || s.kapali) return hataTekrar('İptal / iade / tamamlanmış sevkiyatta ürün güncellenemez. Tamamlanmışsa önce “Teslimi geri al”.', 'kapali');
+  if (s.iptal || s.iade || s.silindi || (s.kapali && !duzeltme(s))) return hataTekrar('İptal / iade / tamamlanmış sevkiyatta ürün güncellenemez. Tamamlanmışsa önce “Teslimi geri al”.', 'kapali');
   await B().satisRevizeSepet(s.saleNo);
 }
 async function kalemEkle(s) {
