@@ -60,12 +60,13 @@ import {
   eposta, yonetici, depoYetkili, gonderimYetkili, seriYetkili, kodAnahtar, kodEs, kalemListe, kalemTamam, durumHesapla, teslimTuru, gecikmeGun, kalemTur, gruplar, grupTeslim, markaServisleri, tumServisAdlari, kalemMarka, servisAdlari, MARKA_SERVIS, kalemKilitli, kismiTeslim, hepsiTeslim, grupPartileri, TUR_AD, TUR_KISA,
   state, kancalar, seriState, seriYukle, seriDogrula, seriSahibi, kalemSerisiz, bilinenOgren, durumEtiket, normSeri, cikisDurumu, tekYenile,
   yukle, gecmisYukle, aralikYukle, guncelle, olustur as olusturKayit, kayitUret, yeniIsSayisi, yetimSatislar, seriKilitleriniEsitle, maskeKimlik, maskeEposta, saticiAdi, csvAyristir, iceAktarPlan, iceAktarYaz, iceGrupDogrula, iceSunucuDenetim, iceCakisma, iceMevcutSatirlar, belgeNoDegistir, saticiNoktaDegistir, fiyatYaz, kisileriGetir, dosyaSatirlari, iceSayi, iceTarih, ICE_BASLIK, telNorm, dec
-} from './sevkiyat-veri.js?v=V12.54-20261206-0001';
-import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni } from './sevkiyat-belge.js?v=V12.54-20261206-0001';
-import { kameraTara } from './sevkiyat-kamera.js?v=V12.54-20261206-0001';
-import { stilEkle, ic } from './sevkiyat-stil.js?v=V12.54-20261206-0001';
-import * as Magaza from './sevkiyat-magaza.js?v=V12.54-20261206-0001';
-import * as Talep from './sevkiyat-talep.js?v=V12.54-20261206-0001';
+} from './sevkiyat-veri.js?v=V12.55-20261206-1600';
+import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni } from './sevkiyat-belge.js?v=V12.55-20261206-1600';
+import { kameraTara } from './sevkiyat-kamera.js?v=V12.55-20261206-1600';
+import { stilEkle, ic } from './sevkiyat-stil.js?v=V12.55-20261206-1600';
+import * as Magaza from './sevkiyat-magaza.js?v=V12.55-20261206-1600';
+import * as Talep from './sevkiyat-talep.js?v=V12.55-20261206-1600';
+import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim } from './sevkiyat-servis.js?v=V12.55-20261206-1600';
 
 const $ = id => document.getElementById(id);
 const SAYIM_MS = 4 * 60 * 1000;
@@ -155,6 +156,8 @@ kancalar.yazimHata = (id, e) => {
   toast('Sevkiyat kaydı sunucuya YAZILAMADI (' + esc(id) + '): ' + esc((e && e.message) || e) + '. Yönetici Araçları → “Sevkiyat kaydı olmayan satışlar”.', []);
 };
 kancalar.bekleyen = n => pillGuncelle(n);
+kancalar.servis = (onceki, kayit) => { servisSenk(onceki, kayit); };   // V12.55: servis ekibi ozeti (hata ana islemi bozmaz)
+try { servisAdminBagla(); setTimeout(() => { servisBakim(); }, 25000); } catch (_e) { /* yoksay */ }
 
 // V11.55/57: Satış sonrası müşteri bilgisi düzeltme (ad, telefon 1-2, T.C./pasaport, e-posta, kurumsal alanlar, adres) + (unutulduysa) KVKK-WhatsApp onay işareti → WhatsApp kuyruğuna alma.
 // Doğrulamalar satış formuyla aynıdır (app.js _musteriAlanDogrula). Onay kutuları "müşteriden bu onayları aldım" beyanıdır; kayıtta sonradan:true + kim/ne zaman tutulur.
@@ -2188,13 +2191,14 @@ function yonetimCiz() {
   kok().innerHTML =
     '<div class="svk-panel"><div class="svk-head"><button class="svk-ib" data-act="geri" aria-label="Listeye dön">' + ic('back', 18) + '</button>' +
     '<div class="svk-ht"><h1>' + ic('tools', 19) + ' Yönetici Araçları</h1><p>Veri bütünlüğü ve denetim</p></div></div><div class="svk-scroll svk-det">' +
-    tanimKartHtml() + topluKartHtml() + iceKartHtml() +
+    tanimKartHtml() + servisKartHtml() + topluKartHtml() + iceKartHtml() +
     '<div class="svk-card"><div class="svk-ch">' + ic('alert', 16) + ' Sevkiyat kaydı olmayan satışlar</div><div class="svk-cb"><p class="svk-not">Son 14 gündeki satış belgeleri taranır (≤150 + ≤300 okuma). ' +
     'Sevkiyat kaydı yazılamamış satışları (cihaz kaybı, depolama temizliği vb.) yakalar.</p>' +
     '<button class="svk-btn koyu" data-act="yetim">Tara</button><div id="svk-yetim" style="margin-top:8px"></div></div></div>' +
     '<div class="svk-card"><div class="svk-ch">' + ic('lock', 16) + ' Seri kilitlerini eşitle (bir kerelik)</div><div class="svk-cb"><p class="svk-not">V10\'da girilmiş serileri “tek kullanım” kilidine aktarır (son 500 sevkiyat). ' +
     'Aynı seri iki sevkiyatta varsa listelenir.</p>' +
     '<button class="svk-btn" data-act="esitle">Çalıştır</button><div id="svk-esitle" style="margin-top:8px;font-size:.8rem"></div></div></div></div></div>';
+  servisKartBaslat();
 }
 async function yetimTara(btn) {
   const out = $('svk-yetim'); btn.disabled = true; out.textContent = 'Taranıyor…';

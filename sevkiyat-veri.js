@@ -301,7 +301,7 @@ export class SvkHata extends Error {
 }
 
 // UI'nın bağlandığı kancalar (veri katmanı DOM bilmez)
-export const kancalar = { bekleyen: null, yazimHata: null, yazildi: null, uyari: null };
+export const kancalar = { bekleyen: null, yazimHata: null, yazildi: null, uyari: null, servis: null };   // V12.55: servis = (onceki, kayit) => servis ekrani ozeti
 
 // ── State ──────────────────────────────────────────────────────
 export const state = { list: new Map(), aktifTs: 0, gecmisTs: 0, filtre: 'aktif', ara: '', servis: '', acik: null, bekleyen: 0 };
@@ -599,11 +599,13 @@ export async function guncelle(s, yazOrFn, aksiyon, ek, secenek) {
     return true;
   }
 
+  let onceki = null;
   try {
     const sonuc = await b.runTransaction(b.db, async tx => {
       const snap = await tx.get(ref);
       if (!snap.exists()) throw new SvkHata('Sevkiyat kaydı bulunamadı (silinmiş olabilir).');
       const sunucu = snap.data();
+      onceki = { ...sunucu, saleNo: s.saleNo };
       const plan = typeof yazOrFn === 'function' ? (yazOrFn(sunucu) || {}) : { yaz: yazOrFn };
       if (plan.hata) throw new SvkHata(plan.hata, plan.tur, plan.detay);
       const yaz = buyutYaz(plan.yaz || {});
@@ -642,6 +644,7 @@ export async function guncelle(s, yazOrFn, aksiyon, ek, secenek) {
     });
     Object.assign(s, sonuc);
     state.list.set(s.saleNo, s);
+    try { if (kancalar.servis) kancalar.servis(onceki, s); } catch (_e) { /* servis ozeti ana islemi bozmaz */ }   // V12.55
     return true;
   } catch (e) {
     if (e instanceof SvkHata) {
@@ -704,6 +707,7 @@ export function olustur(sale, v, not) {
   const kayit = kayitUret(sale, v, not);
   const p = b.setDoc(b.doc(b.db, COL, sale.id), kayit);
   state.list.set(sale.id, kayit);
+  try { if (kancalar.servis) kancalar.servis(null, { ...kayit, saleNo: sale.id }); } catch (_e) { /* yoksay */ }   // V12.55
   const izleyen = bekleyenIzle(p, sale.id, true);
   return { kayit, izleyen };
 }
