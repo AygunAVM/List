@@ -6,7 +6,7 @@
 //  Yetki: meta/servisKullanicilar { liste:[{email, servisler:[], aktif}], kapali:[email] } (yalniz yonetici yazar).
 //  Ozet belgesinin servisEpostalar dizisi, kuralda erisim anahtaridir (profil okumasi gerekmez).
 // ═══════════════════════════════════════════════════════════════
-import { B, COL, kalemListe, kalemTur, kalemTamam, grupTeslim, hizmetKalemi, svkNo, yonetici, depoYetkili, eposta, tumServisAdlari, esc } from './sevkiyat-veri.js?v=V12.55-20261206-1600';
+import { B, COL, kalemListe, kalemTur, kalemTamam, grupTeslim, hizmetKalemi, svkNo, yonetici, depoYetkili, eposta, tumServisAdlari, esc } from './sevkiyat-veri.js?v=V12.56-20261206-2111';
 
 export const SVC = 'servisIsleri';
 const MAP_DOC = ['meta', 'servisKullanicilar'];
@@ -94,7 +94,7 @@ export async function servisSenk(onceki, s, zorla) {
     for (const [ad, d] of yeni) {
       const id = servisDocId(s.saleNo, ad), im = imzaOf(d);
       if (!zorla && imzalar.get(id) === im) continue;
-      await b.setDoc(b.doc(b.db, SVC, id), d);
+      await b.setDoc(b.doc(b.db, SVC, id), d, { merge: true });   // merge: servisin yazdigi teslimEttim alani korunur
       imzalar.set(id, im);
     }
     for (const ad of kayitServisAdlari(onceki)) {   // servisi degisen / kalkan satir: eski servisin belgesini kapat
@@ -135,6 +135,29 @@ export async function servisYenidenEsitle(ilerle) {
   let n = 0;
   for (const d of sn.docs) { await servisSenk(null, { ...d.data(), saleNo: d.id }, true); n++; if (ilerle && n % 20 === 0) ilerle(n, sn.size); }
   return { kayit: sn.size };
+}
+
+// ── Servisin yazdigi not / "teslim ettim" bildirimi: sevkiyat detayinda gosterilir (kayit basina 1 okuma, 30 sn'de bir) ──
+const bildirim = new Map(), bildirimT = new Map();
+const zamanTR = ms => { const d = new Date(ms); return d.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }); };
+export function servisBildirimHtml(saleNo) {
+  const L = (bildirim.get(String(saleNo)) || []).filter(d => d.servisNot || d.teslimEttim);
+  if (!L.length) return '';
+  return '<div class="svk-card"><div class="svk-ch">🚚 Servis bildirimi</div><div style="padding:10px 14px;display:grid;gap:10px">' + L.map(d =>
+    '<div><b>' + esc(d.servis) + '</b>' + (d.teslimEttim ? ' <span style="color:#16A34A;font-weight:700">· Müşteriye teslim edildi' + (d.teslimEttimT ? ' (' + esc(zamanTR(d.teslimEttimT)) + ')' : '') + '</span>' : '') +
+    (d.servisNot ? '<div style="margin-top:4px;white-space:pre-wrap">' + esc(d.servisNot) + '</div><div style="font-size:.74rem;opacity:.65">Servis notu' + (d.servisNotT ? ' · ' + esc(zamanTR(d.servisNotT)) : '') + '</div>' : '') + '</div>').join('') + '</div></div>';
+}
+export async function servisBildirimYukle(saleNo, yenile) {
+  try {
+    const id = String(saleNo), simdi = Date.now();
+    if (simdi - (bildirimT.get(id) || 0) < 30000) return;
+    bildirimT.set(id, simdi);
+    const h = await haritaYukle(); const b = B(); if (!b || !h.var) return;
+    const sn = await b.getDocs(b.query(b.collection(b.db, SVC), b.where('saleNo', '==', id), b.limit(6)));
+    const yeni = sn.docs.map(d => d.data()), eski = JSON.stringify(bildirim.get(id) || []);
+    bildirim.set(id, yeni);
+    if (JSON.stringify(yeni) !== eski && yenile) yenile();
+  } catch (_e) { /* bildirim yuklenemezse detay yine acilir */ }
 }
 
 // ═══ YONETICI EKRANI: Yonetici Araclari → Servis kullanicilari ═══
