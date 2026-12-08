@@ -6,7 +6,7 @@
 //   · Satışa damga (window.Prim.damga) — app.js yalnız bunu çağırır
 //  CSS'ini kendi içine enjekte eder. Dil: personelin anlayacağı sade Türkçe.
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.56-20261206-2111';
+import * as P from './prim.js?v=V12.57-20261208-0216';
 export { P };
 
 const W = window;
@@ -353,7 +353,7 @@ function ekranHtml(o, ay) {
   if (o.anekdot && o.anekdot.m) h += '<div class="pm-anek ' + esc(o.anekdot.ton || 'n') + '">' + (o.anekdot.ton === 'iyi' ? '🌟 ' : '💬 ') + esc(o.anekdot.m) + '</div>';
   if (o.hedefYok) h += '<div class="pm-alt">🎯 Bu dönem için hedefin girilmedi; verimlilik kesintisi uygulanmaz.</div>';
   else h += '<div class="pm-kademe"><div><span>⚡ Verimlilik</span><b>' + PY(o.verimlilik) + '</b></div></div>'
-    + (tabanAktif ? '<div class="pm-alt pm-iyi2">🎉 Hedefini tamamladın: puan oranın en az ' + PY(o.hedefTaban) + ' kalır.</div>' : '')
+    + (o.kampanya && o.hedefTuttu ? '<div class="pm-alt pm-iyi2">🎉 Hedefini tamamladın: kesinti yok' + (o.kampanya.bonus > 0 ? ', <b>+' + PY(o.kampanya.bonus) + ' ekstra</b> kazandın!' : '.') + '</div>' : o.kampanya && hedefVar ? '<div class="pm-alt">🎯 Bu ay hedefini tamamlarsan: ' + (o.kampanya.kesintisiz ? 'kesinti yok' : 'normal hesap') + (o.kampanya.bonus > 0 ? ', <b>+' + PY(o.kampanya.bonus) + ' ekstra</b>' : '') + '.</div>' : tabanAktif ? '<div class="pm-alt pm-iyi2">🎉 Hedefini tamamladın: puan oranın en az ' + PY(o.hedefTaban) + ' kalır.</div>' : '')
     + (sk ? '<div class="pm-alt">👉 Bir sonraki kademeye <b>' + PY(sk.kalan) + '</b> kaldı: verimliliğin <b>' + PY(sk.esik) + '</b> olunca puan oranın <b>' + PY(sk.oran) + '</b> olur.</div>' : (o.verimlilik >= 1 && orani >= 100 ? '<div class="pm-alt pm-iyi2">🏆 En üst kademedesin!</div>' : ''))
     + (o.gorunumCarpani != null && Math.abs(o.gorunumCarpani - 100) > 0.05 ? '<div class="pm-alt">👁 Hizmet kalitesi performansı: <b>' + PY(o.gorunumCarpani) + '</b></div>' : '')
     + (golge ? '<div class="pm-rozet-golge">🧪 Deneme ayı: fazla indirim çarpanı bu ay uygulanmıyor, sadece bilgi için gösteriliyor.</div>' : '') + '</div>';
@@ -386,7 +386,8 @@ function ekranHtml(o, ay) {
   if (hedefVar) d2 += '<div class="pm-alt2"><b>Hedefin:</b> şu ana kadar ' + TL(o.kdvsiz) + ' / ' + TL(o.hedef) + ' (' + PY(o.hedefYuzde) + '). Bugün olman gereken ' + TL(o.beklenenKdvsiz) + '. '
     + (o.hedefYuzde < 100 ? 'Hedefe ulaşmak için günde yaklaşık <b>' + TL(o.gunlukGereken) + '</b> satış gerekiyor (' + o.kalanGun + ' gün kaldı).' : '<b class="pm-iyi">Hedefi tamamladın! 🎉</b>') + '<br><small>Tutarlar KDV hariç; satış, ürün müşteriye <b>teslim edildiğinde</b> sayılır.</small></div>';
   else d2 += '<div class="pm-alt2"><b>Hedefin:</b> bu ay için henüz girilmemiş. Teslim edilen satışın: ' + TL(o.kdvsiz) + ' (KDV hariç).</div>';
-  const a = AYAR.verimlilik.hedef, b2 = AYAR.verimlilik.nitelikli, pa = Math.min(100, o.hedefYuzde) * a, pb = o.nitelikliYuzde * b2;
+  if (o.kampanya) d2 += '<div class="pm-alt2"><b>Bu ayın kuralı:</b> verimlilikte hedef payı ' + PY(o.kampanya.hedefAg) + ', nitelikli satış payı ' + PY(100 - o.kampanya.hedefAg) + '. Hedefinin ' + PY(o.kampanya.esik) + '\'ünü tamamlayan' + (o.kampanya.kesintisiz ? ' kişiye verimlilik kesintisi uygulanmaz' : ' kişi') + (o.kampanya.bonus > 0 ? (o.kampanya.kesintisiz ? ', ' : ' ') + 'puanına <b>+' + PY(o.kampanya.bonus) + ' ekstra</b> eklenir.' : '.') + '</div>';
+  const a = o.agirlik ? o.agirlik.hedef : AYAR.verimlilik.hedef, b2 = o.agirlik ? o.agirlik.nitelikli : AYAR.verimlilik.nitelikli, pa = Math.min(100, o.hedefYuzde) * a, pb = o.nitelikliYuzde * b2;
   d2 += '<div class="pm-alt2"><b>Verimliliğin ' + PY(o.verimlilik) + ':</b> hedef ' + PY(Math.min(100, o.hedefYuzde)) + ' × ' + String(a).replace('.', ',') + ' = ' + (Math.round(pa * 10) / 10).toLocaleString('tr-TR') + ' · nitelikli satış ' + PY(o.nitelikliYuzde) + ' × ' + String(b2).replace('.', ',') + ' = ' + (Math.round(pb * 10) / 10).toLocaleString('tr-TR') + '<br><small>💡 <b>Nitelikli</b> = beyaz eşya, klima, ankastre, küçük ev aletleri, aksesuar ve sigorta. Telefon/TV satarken yanına ekran koruyucu, aksesuar veya sigorta eklemek verimliliğini artırır.</small></div>';
   const ustte = o.indirimOrani > o.ekipIndirimOrani + 0.05;
   d2 += '<div class="pm-alt2"><b>İndirimin:</b> senin ' + PY(o.indirimOrani) + ' · ekip ortalaması ' + PY(o.ekipIndirimOrani) + '. ' + (ustte ? '<span class="pm-kotu">Ekip ortalamasının üstündesin;</span> puanların yaklaşık <b>×' + String(o.katsayi).replace('.', ',') + '</b> ile çarpılır' + (golge ? ' (deneme ayında uygulanmıyor).' : '.') : '<span class="pm-iyi">Ekip ortalamasının altındasın 👍</span>') + '<br><small>Yalnız senin verdiğin indirim sayılır; sistemin kampanya indirimleri hesabına yazılmaz.</small></div>';

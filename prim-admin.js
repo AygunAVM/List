@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.56-20261206-2111';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.56-20261206-2111';
+import * as P from './prim.js?v=V12.57-20261208-0216';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.57-20261208-0216';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -562,6 +562,7 @@ function kisiDetay(k) {
     + (k.ekstra > 0 || k.ekstraKesinti > 0 ? satir('⭐ Özel ürün puanı' + (k.ekstraKesinti > 0 ? ' <small>· indirim nedeniyle ' + TL2(k.ekstraKesinti) + ' düştü</small>' : ''), TL2(k.ekstra), ' arti') : '')
     + satir('İndirim aşımından kaybedilen' + (E.golge ? ' <small>(gölge: uygulanmıyor)</small>' : ''), TL2(k.indirimEtkisi), k.indirimEtkisi < 0 ? ' eksi' : '')
     + satir('Verimlilik (' + PY(k.verimlilik) + ') kaybı', (oranKayip > Math.abs(k.verimlilikEtkisi) && k.verimlilikEtkisi < 0 ? '<s style="opacity:.5;font-weight:500">' + TL2(-oranKayip) + '</s> ' : '') + TL2(k.verimlilikEtkisi), k.verimlilikEtkisi < 0 ? ' eksi' : '')
+    + (k.hedefBonus > 0 ? satir('🎯 Hedef bonusu', TL2(k.hedefBonus), ' arti') : '')
     + (k.onayKesinti ? satir('Hizmet kalitesi performansı ' + PY(Number(k.gorunumCarpani) * 100) + (k.gorunumNeden ? ' <small>· ' + esc(k.gorunumNeden) + '</small>' : ''), TL2(k.onayKesinti), k.onayKesinti < 0 ? ' eksi' : '') : '') + (k.kesin > 0 ? satir('✏️ Yönetici kesin primi', TL2(k.kesin)) : '')
     + satir('<b>Hak ediş</b>' + (E.golge ? ' <small>gölge: ' + TL2(k.golgeHakEdis) + '</small>' : ''), TL2(k.hakEdis), ' son') + '</div>'
     + gorunumKutusu(k) + '<div class="pa2-bolum k">Satışlar <small>· kişinin indirimi ' + PY(k.indirimOrani) + ' · ekip ' + PY(k.ekipIndirimOrani) + '</small></div>';
@@ -946,8 +947,8 @@ const onoff = (yol, v, ad) => '<label class="pa2-sw"><input type="checkbox" data
 function simulasyonHtml() {
   let h = '<div class="pa-kart pa-kaydir"><h4>Simülasyon: ödeme etkisi</h4>';
   if (!sonuc) return h + '<p class="pa-not">Önce <b>Hesap</b> sekmesinde bir ayı hesaplayın. Sonra burada, <b>kaydetmeden</b>, barem değişikliğinin toplam ödemeyi ve kişileri nasıl etkilediğini görürsünüz.</p></div>';
-  let tv; try { tv = ayarTemizle(taslak).verimlilik; } catch (_e) { tv = {}; }
-  const sc = [{ ad: 'Şu an kayıtlı', verimlilik: {} }, { ad: 'Taslak (ekrandaki)', verimlilik: tv }, { ad: 'Eski: sürekli çarpan', verimlilik: { mod: 'surekli', hedefTaban: 0 } }, { ad: 'Alternatif: verimlilik ÷ 85', verimlilik: { mod: 'v85', hedefTaban: 0 } }];
+  let tv, tk; try { const tt = ayarTemizle(taslak); tv = tt.verimlilik; tk = tt.kampanya; } catch (_e) { tv = {}; tk = null; }
+  const sc = [{ ad: 'Şu an kayıtlı', verimlilik: {} }, { ad: 'Taslak (ekrandaki)', verimlilik: tv, kampanya: tk || undefined }, { ad: 'Eski: sürekli çarpan', verimlilik: { mod: 'surekli', hedefTaban: 0 }, kampanya: { ay: '' } }, { ad: 'Alternatif: verimlilik ÷ 85', verimlilik: { mod: 'v85', hedefTaban: 0 }, kampanya: { ay: '' } }, { ad: 'Taslak, kampanya olmadan', verimlilik: tv, kampanya: { ay: '' } }];
   const R = P.simulasyon({ kayitlar: sonKayitlar, ayar: ayar(), hedefler: hedefTaslak, ay, bugun: Date.now(), urunBul, duzeltmeler, donem: hesapDonem, gorunum: gorunumler[ay] || {} }, sc), taban = R.senaryolar[2].toplam;
   h += '<p class="pa-not"><b>' + esc(P.ayAdi(ay)) + '</b> verisiyle hesaplandı. "Eski" sütunu kıyas içindir: <b>eskiye göre</b> fark, taslağın maliyetini gösterir.</p>'
     + '<table class="pa-tab"><thead><tr><th>Kişi</th><th>Verim.</th><th>Hedef</th>' + sc.map(x => '<th>' + esc(x.ad) + '</th>').join('') + '</tr></thead><tbody>'
@@ -955,6 +956,16 @@ function simulasyonHtml() {
     + '<tr style="font-weight:800"><td>TOPLAM</td><td></td><td></td>' + R.senaryolar.map((x, i) => '<td>' + TL(x.toplam) + (i > 0 && taban > 0 ? '<br><small>eskiye göre ' + (x.toplam >= taban ? '+' : '−') + PY(Math.abs(x.toplam - taban) / taban * 100) + '</small>' : '') + '</td>').join('') + '</tr></tbody></table>'
     + '<p class="pa-not">Ayarlardaki değişiklikler <b>Ayarları kaydet</b> denene kadar uygulanmaz. Tabloyu yenilemek için: <button type="button" class="pa-btn gri" style="padding:4px 10px" data-pa-sim="1">↻ Güncelle</button></p></div>';
   return h;
+}
+function kampanyaHtml(T) {
+  const C = T.kampanya || {};
+  return '<div class="pa-kart"><h4>Aylık kampanya (hedef bonusu)</h4><p class="pa-not">Ay yazılırsa kural <b>yalnız o ay</b> geçerli olur, diğer aylar eskisi gibi hesaplanır. Ay boşsa bu bölüm hiç dikkate alınmaz.</p>'
+    + '<div class="pa-sat" style="grid-template-columns:1fr 150px"><span>Geçerli ay</span>' + metin(['kampanya', 'ay'], C.ay, '', 'month') + '</div>'
+    + '<div class="pa-sat" style="grid-template-columns:1fr 90px"><span>Verimlilikte hedef payı (%) <small>nitelikli payı = 100 − bu</small></span>' + gir(['kampanya', 'hedefAg'], C.hedefAg) + '</div>'
+    + '<div class="pa-sat" style="grid-template-columns:1fr 90px"><span>Hedef aşım oranı: hedefin en az %</span>' + gir(['kampanya', 'esik'], C.esik) + '</div>'
+    + '<div class="pa-sat" style="grid-template-columns:1fr 90px"><span>Tutturana ekstra prim (%)</span>' + gir(['kampanya', 'bonus'], C.bonus) + '</div>'
+    + onoff(['kampanya', 'kesintisiz'], C.kesintisiz !== false, '<b>Tutturana verimlilik kesintisi uygulanmasın</b>')
+    + '<p class="pa-not">Örn. hedef payı 65, eşik 100, ekstra 25: kişi hedefinin %100\'ünü yapınca kesinti olmaz ve primi %25 artar. Kaydetmeden önce aşağıdaki simülasyonda maliyeti görün.</p></div>';
 }
 function baremHtml(T) {
   const V = T.verimlilik, bl = V.baremler || [];
@@ -1051,7 +1062,7 @@ function ayarHtml() {
     + '<div class="pa-sat" style="grid-template-columns:1fr 90px"><span>Verimlilikte hedef payı</span>' + gir(['verimlilik', 'hedef'], T.verimlilik.hedef) + '</div>'
     + '<div class="pa-sat" style="grid-template-columns:1fr 90px"><span>Verimlilikte nitelikli payı</span>' + gir(['verimlilik', 'nitelikli'], T.verimlilik.nitelikli) + '</div>'
     + '<p class="pa-not">Ay içi hedef dağılımı (%): 1–10. gün · 11–20. gün · 21–son gün</p><div class="pa-sat" style="grid-template-columns:1fr 1fr 1fr">' + [0, 1, 2].map(i => gir(['donem', i, 'pay'], T.donem[i] ? T.donem[i].pay : '')).join('') + '</div></div>';
-  h += baremHtml(T) + gorunumAyarHtml(T) + destekAyarHtml(T) + simulasyonHtml();
+  h += kampanyaHtml(T) + baremHtml(T) + gorunumAyarHtml(T) + destekAyarHtml(T) + simulasyonHtml();
   const katAdlari = Object.keys(T.kategoriler), secKat = (yol, v) => '<select class="pa-giris" style="width:auto" data-pa-yol="' + esc(JSON.stringify(yol)) + '" data-pa-metin="1"><option value="">— kategori seçin —</option>' + katAdlari.map(c => '<option value="' + esc(c) + '"' + (c === v ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>';
   h += '<div class="pa-kart"><h4>🎟️ İndirim sınırı ve yönetici kodu</h4><p class="pa-not">Personelin verdiği indirim (pazarlık, elle fiyat, alt indirim), <b>kampanya sonrası fiyata</b> göre aşağıdaki sınırı aşarsa satış, yönetici kodu girilmeden onaylanamaz. Sınır ürün/gam/kategori düzeyinde ayrı verilebilir (aşağıdaki tablolardaki <b>Maks. ind. %</b>); boş olanlar genel sınırı kullanır. Yöneticiler (admin) sınırsızdır.</p>'
     + onoff(['indirimLimit', 'aktif'], T.indirimLimit && T.indirimLimit.aktif, '<b>İndirim sınırı açık</b>')
@@ -1122,6 +1133,7 @@ function ayarTemizle(T) {
   o.kdv = sayi(T.kdv) || 20; o.golge = !!T.golge; o.personelEkran = T.personelEkran === true; o.sevkiyatsizSay = T.sevkiyatsizSay === true; o.selale = T.selale !== false; o.disSay = T.disSay !== false;
   o.indirim = { k: sayi(T.indirim.k), alt: Math.min(1, Math.max(0, sayi(T.indirim.alt))) };
   const V = T.verimlilik || {}, kisit = (x, a, b) => Math.min(b, Math.max(a, sayi(x)));
+  const KP = T.kampanya || {}; o.kampanya = { ay: /^\d{4}-\d{2}$/.test(String(KP.ay || '')) ? String(KP.ay) : '', hedefAg: kisit(KP.hedefAg, 0, 100), esik: kisit(KP.esik, 1, 200), bonus: kisit(KP.bonus, 0, 100), kesintisiz: KP.kesintisiz !== false };
   o.verimlilik = { hedef: sayi(V.hedef), nitelikli: sayi(V.nitelikli), mod: ['barem', 'surekli', 'v85'].includes(V.mod) ? V.mod : 'barem', hedefTaban: kisit(V.hedefTaban, 0, 100),
     baremler: (V.baremler || []).map(b => ({ esik: kisit(b.esik, 0, 100), oran: kisit(b.oran, 0, 100) })).filter(b => b.esik > 0).sort((a, b) => b.esik - a.esik) };
   if (!o.verimlilik.baremler.length) o.verimlilik.baremler = P.varsayilanAyar().verimlilik.baremler;
