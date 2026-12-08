@@ -44,8 +44,7 @@ export function varsayilanAyar() {
     ekstra: [],                                    // [{ id, kod, ad, tutar, bas:'YYYY-MM-DD', bit:'YYYY-MM-DD', aktif:true }]
     // V12.6: verimlilik YÜZDESİ (0,4×hedef + 0,6×nitelikli) hesaplanır; ÖDENEN ORAN kademeli baremle belirlenir. mod: 'barem' | 'surekli' (oran = verimlilik %) | 'v85' (verimlilik/85, en çok %100)
     // hedefTaban: hedefi tutturan (hedef ≥ %100) kişide ödenen oran en az bu kadar (0 = kapalı)
-    verimlilik: { hedef: 0.4, nitelikli: 0.6, mod: 'barem', baremler: [{ esik: 85, oran: 100 }, { esik: 75, oran: 85 }, { esik: 65, oran: 75 }, { esik: 50, oran: 70 }], hedefTaban: 90 },
-    kampanya: { ay: '', hedefAg: 65, esik: 100, bonus: 25, kesintisiz: true },   // V12.57: AYLIK kampanya. ay 'YYYY-AA' yazılırsa yalnız o ay geçerli (boşsa kapalı): hedef/nitelikli ağırlığı + hedefi tutturana kesintisiz ve +%bonus
+    verimlilik: { hedef: 0.4, nitelikli: 0.6, mod: 'barem', baremler: [{ esik: 85, oran: 100 }, { esik: 75, oran: 85 }, { esik: 65, oran: 75 }, { esik: 50, oran: 70 }], hedefTaban: 90, hedefEsik: 100, hedefBonus: 0, hedefKesintisiz: false, aylik: {} },   // V12.58: hedefi tutturana (hedefEsik %) kesintisiz + ekstra hedefBonus %; aylik['YYYY-AA'] = o aya özel üst yazma
     puanKatsayisi: 0.1,                            // V12.6: personel ekranında 1 ₺ hak ediş = 0,1 puan (₺ değil PUAN gösterilir)
     destek: { aktif: false, min: 85, max: 115, anketAgirlik: 40 },   // V12.11: destek ekibi puanı — satış ekibi ortalamasının %min–%max'ı; skoru anket (satış ekibi) + yönetici görünüm puanı belirler
     gorunum: { acik: true, tavan: 10, olumlu: false, bonusTavan: 5 },   // V12.6: görünüm / gizli müşteri çarpanı (admin girer; hak edişten düşer)
@@ -74,7 +73,10 @@ export function ayarBirlestir(k) {
   o.verimlilik = { ...v.verimlilik, ...(k.verimlilik || {}) };
   o.verimlilik.baremler = Array.isArray(o.verimlilik.baremler) && o.verimlilik.baremler.length ? o.verimlilik.baremler.map(b => ({ esik: Number(b.esik) || 0, oran: Number(b.oran) || 0 })).sort((a, b) => b.esik - a.esik) : v.verimlilik.baremler;
   o.gorunum = { ...v.gorunum, ...(k.gorunum || {}) };
-  o.kampanya = { ...v.kampanya, ...(k.kampanya || {}) };
+  { const A0 = {}; const ak = o.verimlilik.aylik && typeof o.verimlilik.aylik === 'object' ? o.verimlilik.aylik : {}; Object.keys(ak).forEach(m => { if (/^\d{4}-\d{2}$/.test(m) && ak[m] && typeof ak[m] === 'object') A0[m] = { ...ak[m] }; });
+    const lk = k.kampanya;   // V12.57 tek-aylık kampanyayı V12.58 aylık kurala çevir (kampanya.ay boşaltılınca geri dönmez)
+    if (lk && /^\d{4}-\d{2}$/.test(String(lk.ay || '')) && !A0[lk.ay]) A0[lk.ay] = { hedef: (Number(lk.hedefAg) || 0) / 100, nitelikli: (100 - (Number(lk.hedefAg) || 0)) / 100, hedefEsik: Number(lk.esik) || 100, hedefBonus: Number(lk.bonus) || 0, hedefKesintisiz: lk.kesintisiz !== false };
+    o.verimlilik.aylik = A0; }
   o.destek = { ...v.destek, ...(k.destek || {}) };
   o.puanKatsayisi = Number(k.puanKatsayisi) > 0 ? Number(k.puanKatsayisi) : v.puanKatsayisi;
   o.indirim = { ...v.indirim, ...(k.indirim || {}) };
@@ -325,11 +327,12 @@ export function indirimKatsayisi(ayar, kisiOran, ekipOran) {
   const k = Number(ayar.indirim.k) || 0, alt = Number(ayar.indirim.alt);
   return Math.min(1, Math.max(isFinite(alt) ? alt : 0.7, 1 - k * fark / 100));
 }
-// V12.57: ayın kampanyası (yalnız ay birebir eşleşirse); yoksa null
-export function kampanyaAy(ayar, ay) {
-  const c = ayar && ayar.kampanya; if (!c || !/^\d{4}-\d{2}$/.test(String(c.ay || '')) || c.ay !== ay) return null;
-  const kisit = (x, a, b, d) => { const n = Number(x); return isFinite(n) ? Math.min(b, Math.max(a, n)) : d; };
-  return { ay: c.ay, hedefAg: kisit(c.hedefAg, 0, 100, 40), esik: kisit(c.esik, 1, 200, 100), bonus: kisit(c.bonus, 0, 100, 0), kesintisiz: c.kesintisiz !== false };
+// V12.58: ayın etkin verimlilik ayarı = genel ayar + o aya özel üst yazma. odul: hedefi tutturana kesintisiz / ekstra % (yoksa null)
+export function etkinVerimlilik(ayar, ay) { const V = ayar.verimlilik || {}, A = V.aylik && V.aylik[ay]; return A ? { ...V, ...A } : V; }
+export function hedefOdulu(ev) {
+  const bonus = Math.min(100, Math.max(0, Number(ev.hedefBonus) || 0)), kesintisiz = ev.hedefKesintisiz === true || ev.hedefKesintisiz === 'true';
+  if (!kesintisiz && !(bonus > 0)) return null;
+  return { esik: Math.min(200, Math.max(1, Number(ev.hedefEsik) || 100)), bonus, kesintisiz };
 }
 export function verimlilikHesapla(ayar, hedefYuzde, nitelikliYuzde) {
   const a = Number(ayar.verimlilik.hedef), b = Number(ayar.verimlilik.nitelikli);
@@ -389,28 +392,28 @@ export function donemHedef(h, bas, bit) {
 export function aySonuc({ kayitlar, ayar: ayar0, hedefler, ay, bugun, urunBul, duzeltmeler, donem, gorunum, bekleyenler }) {
   const ayar = ayarBirlestir(ayar0), H = hedefler || {}, D = donemBilgi(ay, donem), n = D.gunSayisi, simdi = bugun || Date.now(), GR = gorunum || {};
   const bugunG = gunStr(simdi), gun = bugunG < D.bas ? 0 : bugunG > D.bit ? n : gunFark(D.bas, bugunG) + 1;
-  const kamp = kampanyaAy(ayar, D.ay), ayarV = kamp ? { ...ayar, verimlilik: { ...ayar.verimlilik, hedef: kamp.hedefAg / 100, nitelikli: (100 - kamp.hedefAg) / 100 } } : ayar;
+  const EV = etkinVerimlilik(ayar, D.ay), kamp = hedefOdulu(EV), ayarV = { ...ayar, verimlilik: EV };
   const kisiler = {}, OZK = {};
   const DZ = duzeltmeler || {};
   const kisi = (em, ad) => (kisiler[em] = kisiler[em] || { email: em, ad: ad || em.split('@')[0], kesin: 0, duzeltmeSayisi: 0, duzeltmeFark: 0, satisSayisi: 0, kdvsiz: 0, nitelikli: 0, verimsiz: 0, brut: 0, ekstra: 0, ekstraKesinti: 0, liste: 0, ind: 0, kalemler: [] });
   Object.keys(H).forEach(em => kisi(em.toLowerCase(), H[em].ad));
   for (const r of kayitlar || []) {
-    const s = r.sale || {}, em = String(s.user || '').toLowerCase().trim(); if (!em) continue;
+    const s = r.sale || {}, dz = DZ[s.id || s.satisNo || ''] || DZ[s.satisNo || ''], devir = dz && String(dz.kisi || '').trim() ? dz : null;   // V12.58: yönetici satışı başka personele devredebilir (dz.kisi)
+    const em = String(devir ? devir.kisi : s.user || '').toLowerCase().trim(); if (!em) continue;
     const t = Number(r.teslimT) || Date.parse(s.ts) || 0, tg = gunStr(t); if (tg < D.bas || tg > D.bit) continue;
-    let d = damgaGecerli(r.damga) || damga(s, ayar, urunBul); const K = kisi(em, s.userAd);
-    const dz = DZ[s.id || s.satisNo || ''] || DZ[s.satisNo || ''];
+    let d = damgaGecerli(r.damga) || damga(s, ayar, urunBul); const adK = devir ? devir.kisiAd : s.userAd, K = kisi(em, adK);
     if (dz && dz.prim != null && isFinite(Number(dz.prim))) {
       const yeni = r2(Math.max(0, Number(dz.prim))), kesin = dz.mod === 'kesin';
       d = { ...d, orijinalPrim: d.brutPrim, brutPrim: kesin ? 0 : yeni, kesinPrim: kesin ? yeni : 0, duzeltme: { prim: yeni, mod: kesin ? 'kesin' : 'brut', neden: String(dz.neden || ''), u: dz.u || '', t: dz.t || 0, once: d.brutPrim } };
       K.duzeltmeSayisi++; K.duzeltmeFark = r2(K.duzeltmeFark + yeni - d.orijinalPrim); K.kesin = r2(K.kesin + (kesin ? yeni : 0));
     }
-    if (s.userAd && !H[em]) K.ad = s.userAd;
+    if (adK && !H[em]) K.ad = adK;
     K.satisSayisi++; K.kdvsiz = r2(K.kdvsiz + d.toplamKdvsiz); K.nitelikli = r2(K.nitelikli + d.nitelikliKdvsiz); K.verimsiz = r2(K.verimsiz + d.verimsizKdvsiz);
     K.brut = r2(K.brut + d.brutPrim); K.liste = r2(K.liste + d.listeToplam); K.ind = r2(K.ind + d.personelInd);
     const oz = ozelHesap(ayar, d, gunStr(t)), dus = dz && dz.prim != null && isFinite(Number(dz.prim)) ? 0 : Math.min(oz.dus, d.brutPrim);   // yönetici düzeltmesi varsa normal prim düşülmez
     oz.kir.forEach(x => { const o = (OZK[x.anahtar] = OZK[x.anahtar] || { adet: 0, tutar: 0 }); o.adet += x.adet; o.tutar = r2(o.tutar + x.tutar); });
     K.ekstra = r2(K.ekstra + oz.ek); K.ekstraKesinti = r2((K.ekstraKesinti || 0) + (oz.ham - oz.ek)); K.brut = r2(K.brut - dus);
-    K.kalemler.push({ saleNo: s.id || s.satisNo || '', t, d, ekstra: oz.ek, ekDus: dus, musteri: String(s.custName || '').replace(/&amp;/g, '&') });
+    K.kalemler.push({ saleNo: s.id || s.satisNo || '', devir: devir ? { eski: String(s.userAd || s.user || ''), neden: String(devir.kisiNeden || '') } : null, t, d, ekstra: oz.ek, ekDus: dus, musteri: String(s.custName || '').replace(/&amp;/g, '&') });
   }
   // V12.6: teslim BEKLEYEN satışlar (yalnız personele "bekleyen puan" göstermek için; hak ediş/hedefe KATILMAZ)
   for (const r of bekleyenler || []) {
@@ -444,7 +447,7 @@ export function aySonuc({ kayitlar, ayar: ayar0, hedefler, ay, bugun, urunBul, d
     K.gorunumKesinti = G ? Math.min(tavan, Math.max(0, sayiya(G.kesintiYuzde))) : 0;
     K.gorunumBonus = G && ayar.gorunum.olumlu ? Math.min(bTavan, Math.max(0, sayiya(G.bonusYuzde))) : 0;
     K.gorunumCarpani = r2(100 - K.gorunumKesinti + K.gorunumBonus) / 100; K.gorunumNeden = G ? String(G.neden || '') : '';
-    K.hedefBonus = K.hedefTuttu ? r2((sonra + K.verimlilikEtkisi) * kamp.bonus / 100) : 0;   // V12.57: hedefi tutturana ekstra %
+    K.hedefBonus = K.hedefTuttu && brut > 0 ? r2((sonra + K.verimlilikEtkisi) * Math.min(1, Math.max(0, K.brut / brut)) * kamp.bonus / 100) : 0;   // V12.58: ekstra %, ÖZEL ürün primine (K.ekstra) uygulanmaz; yalnız normal prim payına
     K.onayKesinti = r2((sonra + K.verimlilikEtkisi + K.hedefBonus) * (K.gorunumBonus - K.gorunumKesinti) / 100);
     K.hakEdis = r2(sonra + K.verimlilikEtkisi + K.hedefBonus + K.onayKesinti + K.kesin);
     K.golgeHakEdis = r2(brut * K.katsayi * K.odemeOrani / 100 * (1 + K.hedefBonus / Math.max(1, sonra + K.verimlilikEtkisi)) * K.gorunumCarpani + K.kesin);   // gölge ay: indirim etkisi UYGULANSAYDI
@@ -673,7 +676,7 @@ export function kisiOzeti(sonuc, k, simdi, ayar0) {
     satisSayisi: k.satisSayisi, brutPrim: k.brutToplam, hedefYok: !!k.hedefYok, ekstraPrim: k.ekstra, ekstraKesinti: k.ekstraKesinti || 0, kesinPrim: k.kesin || 0, duzeltmeSayisi: k.duzeltmeSayisi || 0,
     duzeltmeler: (k.kalemler || []).filter(x => x.d && x.d.duzeltme).slice(0, 40).map(x => ({ saleNo: String(x.saleNo), once: x.d.duzeltme.once, yeni: x.d.duzeltme.prim, mod: x.d.duzeltme.mod, neden: String(x.d.duzeltme.neden || '').slice(0, 160) })),
     indirimOrani: k.indirimOrani, ekipIndirimOrani: k.ekipIndirimOrani, katsayi: k.katsayi,
-    indirimEtkisi: k.indirimEtkisi, verimlilikEtkisi: k.verimlilikEtkisi, agirlik: (kampanyaAy(ayar, E.ay) ? { hedef: kampanyaAy(ayar, E.ay).hedefAg / 100, nitelikli: (100 - kampanyaAy(ayar, E.ay).hedefAg) / 100 } : { hedef: ayar.verimlilik.hedef, nitelikli: ayar.verimlilik.nitelikli }), hedefBonus: k.hedefBonus || 0, hedefTuttu: !!k.hedefTuttu, kampanya: kampanyaAy(ayar, E.ay) ? { hedefAg: kampanyaAy(ayar, E.ay).hedefAg, esik: kampanyaAy(ayar, E.ay).esik, bonus: kampanyaAy(ayar, E.ay).bonus, kesintisiz: kampanyaAy(ayar, E.ay).kesintisiz } : null, onayKesinti: k.onayKesinti, hakEdis: k.hakEdis,
+    indirimEtkisi: k.indirimEtkisi, verimlilikEtkisi: k.verimlilikEtkisi, agirlik: { hedef: etkinVerimlilik(ayar, E.ay).hedef, nitelikli: etkinVerimlilik(ayar, E.ay).nitelikli }, hedefBonus: k.hedefBonus || 0, hedefTuttu: !!k.hedefTuttu, kampanya: hedefOdulu(etkinVerimlilik(ayar, E.ay)), onayKesinti: k.onayKesinti, hakEdis: k.hakEdis,
     beklenenKdvsiz: k.beklenenKdvsiz, konumFark: k.konumFark, gunlukGereken: k.gunlukGereken, kalanGun: E.kalanGun, gun: E.gun, gunSayisi: E.gunSayisi,
     sira: k.sira || 0, kisiSayisi: E.kisiSayisi, ekipOrtVerimlilik: E.ortVerimlilik, ekipOrtHedefYuzde: E.ortHedefYuzde, ekipOrtNitelikliYuzde: E.ortNitelikliYuzde,
     liderBas: lider ? String(lider.ad || '?').trim().charAt(0).toLocaleUpperCase('tr') + '.' : '', liderHedefYuzde: lider ? lider.hedefYuzde : 0,
@@ -698,7 +701,7 @@ export function kisiOzeti(sonuc, k, simdi, ayar0) {
 // V12.6: SİMÜLASYON — aynı ay verisiyle farklı verimlilik kurallarının toplam ödemeye etkisi (kaydetmeden).
 // senaryolar: [{ ad, verimlilik: { mod?, baremler?, hedefTaban? } }]; dönüş: { senaryolar:[{ad,toplam}], kisiler:[{ad,email,hakedis:[...] , verimlilik, hedefYuzde}] }
 export function simulasyon(girdi, senaryolar) {
-  const sonuclar = senaryolar.map(sc => { const a = ayarBirlestir(girdi.ayar); a.verimlilik = { ...a.verimlilik, ...(sc.verimlilik || {}) }; if (sc.kampanya) a.kampanya = { ...a.kampanya, ...sc.kampanya }; return aySonuc({ ...girdi, ayar: a }); });
+  const sonuclar = senaryolar.map(sc => { const a = ayarBirlestir(girdi.ayar); a.verimlilik = { ...a.verimlilik, ...(sc.verimlilik || {}) }; return aySonuc({ ...girdi, ayar: a }); });
   const ilk = sonuclar[0], kisiler = ilk.kisiler.map(k => ({ ad: k.ad, email: k.email, verimlilik: k.verimlilik, hedefYuzde: k.hedefYuzde, hakedis: sonuclar.map(r => { const x = r.kisiler.find(y => y.email === k.email); return x ? x.hakEdis : 0; }), oran: sonuclar.map(r => { const x = r.kisiler.find(y => y.email === k.email); return x ? x.odemeOrani : 0; }) }));
   return { senaryolar: senaryolar.map((sc, i) => ({ ad: sc.ad, toplam: r2(kisiler.reduce((a, k) => a + k.hakedis[i], 0)) })), kisiler };
 }
@@ -723,7 +726,7 @@ export function sepetKocluk(sepet, ayar0, ozet, urunBul) {
   if (vsz > 0 && yuzde < 100) {   // IT/Elektronik var → ekran koruyucu / sigorta / aksesuar önerisi
     const ekle = Math.max(300, r2(vsz * 0.1)), aks = ayar.kategoriler && ayar.kategoriler['AKSESUAR'] ? sayiya(ayar.kategoriler['AKSESUAR'].oran) : 11, ekleKz = kdvsizYap(ekle, ayar.kdv);
     const yeni = (nit + ekleKz) / (ciro + ekleKz) * 100;
-    const nAg = ozet && ozet.kampanya ? (100 - ozet.kampanya.hedefAg) / 100 : ayar.verimlilik.nitelikli;   // V12.57: kampanya ayında etkin nitelikli payı
+    const nAg = ozet && ozet.agirlik ? ozet.agirlik.nitelikli : ayar.verimlilik.nitelikli;   // V12.57: kampanya ayında etkin nitelikli payı
     let artis = r2(nAg * (yeni - yuzde)), kaynak = 'sepet';
     if (ozet && Number(ozet.kdvsiz) >= 0) {   // ay toplamına göre gerçek etki
       const eskiA = ozet.kdvsiz + ciro > 0 ? (ozet.nitelikliKdvsiz + nit) / (ozet.kdvsiz + ciro) * 100 : 0, yeniA = (ozet.nitelikliKdvsiz + nit + ekleKz) / (ozet.kdvsiz + ciro + ekleKz) * 100;
