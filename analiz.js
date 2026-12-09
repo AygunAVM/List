@@ -176,7 +176,7 @@ function ozetHtml(H) {
   h += kart('📈 Ciro seyri', grup.length > 1 ? '<div class="an-spark">' + grup.map(([t, v]) => '<i title="' + tarihGoster(t) + ' · ' + TL(v) + '" style="height:' + Math.max(3, Math.round(v / gmx * 100)) + '%"></i>').join('') + '</div>' : bos('Tek gün seçili'), adim > 1 ? 'Her çubuk ' + adim + ' günü gösterir.' : '');
   const om = Math.max(1, ...H.odeme.map(x => x.ciro));
   h += kart('💳 Ödeme biçimi', H.odeme.length ? H.odeme.map(x => bar(esc(x.ad), x.ciro, om, TL(x.ciro) + ' <small>· ' + x.adet + ' satış · %' + Math.round(x.ciro / (A.ciro || 1) * 100) + '</small>')).join('') : bos('Bu aralıkta satış yok'));
-  if (H.mag.length > 1 || (H.mag[0] && H.mag[0].ad !== 'Belirtilmemiş')) { const mm = Math.max(1, ...H.mag.map(x => x.ciro)); h += kart('🏬 Mağaza', H.mag.map(x => bar(esc(x.ad), x.ciro, mm, TL(x.ciro) + ' <small>· ' + x.adet + ' satış · ort. ' + TL(x.sepet) + '</small>', '#2563eb')).join('')); }
+  if (H.mag.length > 1 || (H.mag[0] && H.mag[0].ad !== 'Belirtilmemiş')) { const mm = Math.max(1, ...H.mag.map(x => x.ciro)); h += kart('🏬 Mağaza', H.mag.map(x => bar(esc(x.ad), x.ciro, mm, TL(x.ciro) + ' <small>· ' + x.adet + ' satış · ort. ' + TL(x.sepet) + '</small>', '#2563eb')).join('') + (() => { const bg = H.mag.find(x => x.ad === 'Belirtilmemiş'); if (!bg) return ''; const L = bg.liste.slice().sort((a, b) => String(b.ts).localeCompare(String(a.ts))).slice(0, 80); return '<details class="an-det" style="margin-top:10px"><summary><b>⚠️ Mağazası belirtilmemiş ' + bg.adet + ' satış</b> — listeyi aç</summary><div style="font-size:.78rem;opacity:.8;margin:6px 0">Düzeltme: Sevkiyat → satışı aç → <b>Müşteri bilgisini düzenle</b> → Yönetici bölümü → <b>Satış noktası</b>.</div>' + L.map(s => '<div class="an-r" style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid rgba(127,127,127,.15);font-size:.8rem"><span><b>' + esc(s.satisNo || s.id) + '</b> · ' + esc(tarihGoster(tsTarih(s.ts))) + ' · ' + esc(kisiAd(s)) + '</span><span>' + TL(satisTutar(s)) + '</span></div>').join('') + (bg.adet > L.length ? '<div style="font-size:.75rem;opacity:.7;margin-top:4px">… ilk ' + L.length + ' satış gösteriliyor (en yeniden eskiye).</div>' : '') + '</details>'; })()); }
   const iT = H.iptal.reduce((a, s) => a + satisTutar(s), 0);
   h += kart('↩️ İptal / İade', H.iptal.length ? '<div class="an-big">' + H.iptal.length + ' satış · ' + TL(iT) + '</div>' : bos('İptal veya iade yok'), H.iptal.length ? 'Bu tutarlar yukarıdaki ciroya dahil değildir.' : '');
   h += kart('👥 Müşteri ilgisi', H.oturumN ? '<div class="an-kpis two">' + kpi('Mağazada bakılan müşteri', N(H.oturumN), 'oturum kaydı') + kpi('Satışsız ayrılan', N(H.satissiz), 'sistem temizliği hariç') + '</div>' : bos('Bu aralıkta oturum kaydı yok'), 'Oturum kaydı yalnız “bakıp almayanı” ve ürün ilgisini ölçer; ciro ve satış adedi gerçek satıştan gelir.');
@@ -305,11 +305,35 @@ async function okumaYukle(gun) {
   } catch (e) { OK.hata = 'Okunamadı: ' + (e && e.message); OK.liste = null; }
   OK.yuk = false; cizim();
 }
+// V12.45: Okuma sayacı → Excel (gün × kişi × kaynak). Günlük özet, kişi×gün, kaynak×gün ve ham detay sayfaları; filtrelenip karar için kullanılır.
+async function okumaExcel(btn) {
+  const b = kopru(); if (!b) return; const eski = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = '⏳ Okunuyor…'; }
+  try {
+    const GUN = 14, gunler = Array.from({ length: GUN }, (_, i) => okuGun(i)).reverse();
+    const ku = await b.getDocs(b.collection(b.db, 'kullanicilar')), ids = ku.docs.map(d => String(d.id).toLowerCase());
+    const doc_ = [];
+    for (let i = 0; i < gunler.length; i++) {   // gün gün (aynı anda en çok ~15 istek)
+      const g = gunler[i];
+      await Promise.all(ids.map(async em => { try { const x = await b.getDoc(b.doc(b.db, 'meta', 'okuma-' + g + '-' + em.replace(/[^a-z0-9]/g, '_').slice(0, 60))); if (x.exists()) doc_.push({ g, ...x.data() }); } catch (_e) { /* yoksay */ } }));
+    }
+    const kisi = e => String(e || '').split('@')[0], sur = v => String(v || '').split('-')[0];
+    const ozet = [['Gün', 'Toplam okuma', 'Ücretsiz sınıra oran %', 'Cihaz/kişi sayısı']], kg = [['Gün', 'Kişi', 'Sürüm', 'Toplam okuma', 'Son yazım']], kay = {}, det = [['Gün', 'Kişi', 'Sürüm', 'Kaynak (koleksiyon ← fonksiyon)', 'Okuma']];
+    gunler.forEach(g => { const L = doc_.filter(x => x.g === g); const t = L.reduce((a, x) => a + (Number(x.top) || 0), 0); ozet.push([g, t, Math.round(t / 500) / 1, L.length]); });
+    doc_.sort((a, c) => (a.g < c.g ? -1 : a.g > c.g ? 1 : (c.top || 0) - (a.top || 0))).forEach(x => {
+      kg.push([x.g, kisi(x.e), sur(x.v), Number(x.top) || 0, x.ts ? new Date(Number(x.ts) + 3 * 36e5).toISOString().slice(0, 16).replace('T', ' ') : '']);
+      Object.keys(x.k || {}).forEach(k => { const n = Number(x.k[k]) || 0; det.push([x.g, kisi(x.e), sur(x.v), k, n]); const kk = x.g + '|' + k; kay[kk] = (kay[kk] || 0) + n; });
+    });
+    const ks = [['Gün', 'Kaynak', 'Okuma']]; Object.keys(kay).sort().forEach(k => { const [g, ad] = k.split('|'); ks.push([g, ad, kay[k]]); });
+    const X = window.PrimAdmin && window.PrimAdmin.xlsxIndir; if (!X) throw new Error('Excel üretici yüklenemedi (sayfayı yenileyin)');
+    X('okuma-' + gunler[0] + '_' + gunler[gunler.length - 1] + '.xlsx', [{ ad: 'Gunluk ozet', satirlar: ozet }, { ad: 'Kisi x gun', satirlar: kg }, { ad: 'Kaynak x gun', satirlar: ks }, { ad: 'Ham detay', satirlar: det }]);
+  } catch (e) { OK.hata = 'Excel hazırlanamadı: ' + (e && e.message); cizim(); }
+  finally { if (btn) { btn.disabled = false; btn.textContent = eski; } }
+}
 function okumaHtml() {
   if (!OK.gun && !OK.yuk) { setTimeout(() => okumaYukle(okuGun(0)), 0); }
   const gunler = [[okuGun(0), 'Bugün'], [okuGun(1), 'Dün'], [okuGun(2), 'Önceki gün']];
   let h = '<div class="an-card"><div class="an-ch">📈 Firebase okuma sayacı</div><div class="an-s" style="margin-bottom:8px">Gün, Firebase\'in sayma düzenine göre <b>11:00 – ertesi gün 11:00</b>. Ücretsiz sınır: günde 50.000 okuma. Her cihaz kendi okumasını en çok 10 dakikada bir yazar; en güncel rakam için kişiler uygulamayı arka plana attıktan sonra bakın. Bu sürümden önce açık kalmış cihazlar görünmez.</div><div class="an-row">'
-    + gunler.map(([g, e]) => '<button class="an-chip' + (OK.gun === g ? ' on' : '') + '" data-an-okgun="' + g + '">' + e + '</button>').join('') + '</div>';
+    + gunler.map(([g, e]) => '<button class="an-chip' + (OK.gun === g ? ' on' : '') + '" data-an-okgun="' + g + '">' + e + '</button>').join('') + '<button class="an-chip" data-an-okxl="14" style="margin-left:auto">📥 Excel · 14 gün</button></div>';
   if (OK.yuk) return h + '<div class="an-bos">⏳ Yükleniyor…</div></div>';
   if (OK.hata) return h + '<div class="an-bos" style="color:#dc2626">⚠️ ' + esc(OK.hata) + '</div></div>';
   const L = OK.liste || []; if (!L.length) return h + '<div class="an-bos">Bu gün için henüz kayıt yok (sayaç yeni sürümlerde çalışır).</div></div>';
@@ -347,8 +371,9 @@ async function yenile(force) {
 }
 
 function olay(e) {
-  const t = e.target.closest('[data-an-tip],[data-an-nk],[data-an-sk],[data-an-gun],[data-an-ac],[data-an-ozel],[data-an-yenile],[data-an-kopya],[data-an-yayin],[data-an-okgun]'); if (!t) return;
+  const t = e.target.closest('[data-an-tip],[data-an-nk],[data-an-sk],[data-an-gun],[data-an-ac],[data-an-ozel],[data-an-yenile],[data-an-kopya],[data-an-yayin],[data-an-okgun],[data-an-okxl]'); if (!t) return;
   const d = t.dataset;
+  if (d.anOkxl !== undefined) { okumaExcel(t); return; }
   if (d.anTip) { aralikAyarla(d.anTip); D.nokta = 'hepsi'; yenile(false); }
   else if (d.anNk) { D.nokta = d.anNk; cizim(); }
   else if (d.anSk) { D.sekme = d.anSk; cizim(); }

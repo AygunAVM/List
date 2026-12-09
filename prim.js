@@ -870,7 +870,9 @@ export function mahsupHesapla(kayitlar, urunBul, opts) {
     (f.kalemler || []).forEach(k => {
       const u = (s.urunler || []).find(x => String(x.kod) === String(k.kod)) || {}, cs = Array.isArray(u._campaigns) ? u._campaigns : [];
       const d0 = dm.find(x => String(x.kod) === String(k.kod)), p0 = UB(k.kod) || {};
-      const marka = (d0 && d0.marka) || p0['Marka'] || p0.marka || '';
+      let marka = String((d0 && d0.marka) || p0['Marka'] || p0.marka || '').trim();
+      if (!marka && typeof o.markaBul === 'function') { try { marka = String(o.markaBul(s.id || s.satisNo, k.kod, k.urun) || '').trim(); } catch (_e) { /* yoksay */ } }
+      if (!marka) marka = '(marka bilinmiyor)';
       const kb = c => c && (c.tip === 'kilitli' || c.tip === 'birlesen'), uy = [], cd = Number(u._campDisc) || 0;
       let secili = u._selectedCamps && typeof u._selectedCamps === 'object' ? Object.keys(u._selectedCamps).filter(i => u._selectedCamps[i]).map(i => cs[Number(i)]).filter(Boolean) : [];
       const hepsiKB = secili.length > 0 && secili.every(kb);

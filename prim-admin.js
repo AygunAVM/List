@@ -5,14 +5,14 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.60-20261209-1126';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.60-20261209-1126';
+import * as P from './prim.js?v=V12.61-20261209-1400';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.61-20261209-1400';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
 let destekListesi = [], destekVeri = null;
 let alt = 'hesap', ay = P.ayStr(Date.now()), kapGun = P.gunStr(Date.now());
-let taslak = null, hedefTaslak = {}, hedeflerYuklendi = false, kisiListesi = null;
+let taslak = null, hedefTaslak = {}, hedeflerYuklendi = false, kisiListesi = null, tumKisiler = [];
 const detAcik = new Set();
 let kisiAcik = '', duzeltmeler = {}, dzAcik = '', sorunFiltre = 'yeni', sorunAra = '', sorunKisi = '', sorunSira = 'onerilen', dzTaslak = null, dzHata = '';
 let gorunumler = {}, bekleyenKayitlar = [];   // V12.6: görünüm çarpanları { 'YYYY-MM': { eposta: {kesintiYuzde, bonusYuzde, neden, kanit, u, t, gecmis} } } · teslim bekleyen satışlar (yalnız bekleyen puan için)
@@ -30,8 +30,8 @@ async function hedefleriYukle() {
 }
 async function kisileriYukle() {
   if (kisiListesi) return;
-  const b = kopru(); kisiListesi = []; destekListesi = [];
-  try { const sn = await b.getDocs(b.collection(b.db, 'kullanicilar')); sn.docs.forEach(d => { const x = d.data(); if (x && x.Email && !x.Kilitli && String(x.Rol || '').toLowerCase() === 'destek') destekListesi.push({ email: String(x.Email).toLowerCase(), ad: String(x.Ad || String(x.Email).split('@')[0]) }); if (x && x.Email && !x.Kilitli && String(x.Rol || '').toLowerCase() === 'satis') kisiListesi.push({ email: String(x.Email).toLowerCase(), ad: String(x.Ad || String(x.Email).split('@')[0]) }); }); kisiListesi.sort((a, c) => a.ad.localeCompare(c.ad, 'tr')); destekListesi.sort((a, c) => a.ad.localeCompare(c.ad, 'tr')); }
+  const b = kopru(); kisiListesi = []; destekListesi = []; tumKisiler = [];
+  try { const sn = await b.getDocs(b.collection(b.db, 'kullanicilar')); sn.docs.forEach(d => { const x = d.data(); if (x && x.Email && !x.Kilitli) tumKisiler.push({ email: String(x.Email).toLowerCase(), ad: String(x.Ad || String(x.Email).split('@')[0]), rol: String(x.Rol || '').toLowerCase() }); if (x && x.Email && !x.Kilitli && String(x.Rol || '').toLowerCase() === 'destek') destekListesi.push({ email: String(x.Email).toLowerCase(), ad: String(x.Ad || String(x.Email).split('@')[0]) }); if (x && x.Email && !x.Kilitli && String(x.Rol || '').toLowerCase() === 'satis') kisiListesi.push({ email: String(x.Email).toLowerCase(), ad: String(x.Ad || String(x.Email).split('@')[0]) }); }); kisiListesi.sort((a, c) => a.ad.localeCompare(c.ad, 'tr')); destekListesi.sort((a, c) => a.ad.localeCompare(c.ad, 'tr')); }
   catch (e) { hata = 'Kullanıcı listesi okunamadı: ' + (e && e.message); }
 }
 async function ayarKaydetBelge(kismi) {   // meta/primAyarlar'a birleştirerek yazar
@@ -372,7 +372,7 @@ async function kisiDevret(id, geri) {
   const eski = duzeltmeler[id] ? { ...duzeltmeler[id] } : null;
   if (!geri) { if (!em) { hata = 'Satışı yapan personeli seçin.'; return yeniden(); } if (em === ilk) geri = true; else if (!neden) { hata = 'Lütfen devir nedenini yazın.'; return yeniden(); } }
   const kayit = { ...(duzeltmeler[id] || {}) };
-  if (geri) { delete kayit.kisi; delete kayit.kisiAd; delete kayit.kisiNeden; delete kayit.kisiU; delete kayit.kisiT; } else { const k0 = (kisiListesi || []).find(x => String(x.email).toLowerCase() === em); Object.assign(kayit, { kisi: em, kisiAd: k0 ? k0.ad : em.split('@')[0], kisiNeden: neden, kisiU: (kullanici() || {}).Email || '', kisiT: Date.now(), ay }); }
+  if (geri) { delete kayit.kisi; delete kayit.kisiAd; delete kayit.kisiNeden; delete kayit.kisiU; delete kayit.kisiT; } else { const k0 = (tumKisiler.length ? tumKisiler : (kisiListesi || [])).find(x => String(x.email).toLowerCase() === em); Object.assign(kayit, { kisi: em, kisiAd: k0 ? k0.ad : em.split('@')[0], kisiNeden: neden, kisiU: (kullanici() || {}).Email || '', kisiT: Date.now(), ay }); }
   if (kayit.prim == null && !kayit.kisi) delete duzeltmeler[id]; else duzeltmeler[id] = kayit;
   try { await duzeltmeYaz(); yenidenHesapla(); kisiAcik = ''; mesaj = geri ? '✓ ' + id + ' ilk satıcıya döndürüldü.' : '✓ ' + id + ' satışı ' + kayit.kisiAd + ' adına yazıldı. Personele yansıtmak için "Hesap → Personele yayınla".'; }
   catch (e) { if (eski) duzeltmeler[id] = eski; else delete duzeltmeler[id]; hata = 'Kaydedilemedi: ' + (e && e.message); }
@@ -569,9 +569,11 @@ function subKart() {
     + '<button class="pa-btn" id="pa-sub-excel"' + (n ? '' : ' disabled') + '>⬇ Excel indir</button>' + (n ? '' : ' <span class="pa-not">Önce Hesapla\'ya basın.</span>');
 }
 let subKom = '';
-function subExcel() {
+async function subExcel() {
   const el = document.getElementById('pa-sub-kom'); subKom = el ? el.value : subKom;
-  const r = P.mahsupHesapla(sonKayitlar, urunBul, { komVarsayilan: parseFloat(String(subKom).replace(',', '.')) || 0 });
+  try { await svkGetir(sonKayitlar.map(x => x.sale.id)); } catch (_e) { /* sevkiyat okunamazsa marka yalniz urun listesinden */ }
+  const markaBul = (id, kod, ad) => { const sv = svkOnbellek.get(id); if (!sv) return ''; const L = Array.isArray(sv.kalemler) ? sv.kalemler : (sv.kalemler && typeof sv.kalemler === 'object' ? Object.values(sv.kalemler) : []); const x = L.find(z => String(z.kod) === String(kod)) || L.find(z => z.urun && z.urun === ad); return x && x.marka ? x.marka : ''; };
+  const r = P.mahsupHesapla(sonKayitlar, urunBul, { komVarsayilan: parseFloat(String(subKom).replace(',', '.')) || 0, markaBul });
   const A = [['Marka', 'Kampanya', 'Tür', 'Kalem adedi', 'Tahmini destek (KDV dahil)', 'KDV hariç tahmini fatura']];
   r.ozet.forEach(o => A.push([o.marka, o.kampanya, o.tur, o.adet, o.destek, P.r2(o.destek / 1.2)]));
   A.push(['TOPLAM', '', '', '', r.toplam.destek, P.r2(r.toplam.destek / 1.2)]);
@@ -590,9 +592,9 @@ function aracKartlari() {
     + destekKart();
 }
 function devirPaneli(x, sale, k) {
-  const ilk = String(sale.user || '').toLowerCase(), simdi = String(k.email || '').toLowerCase(), L = (kisiListesi || []).slice();
+  const ilk = String(sale.user || '').toLowerCase(), simdi = String(k.email || '').toLowerCase(), L = (tumKisiler.length ? tumKisiler : (kisiListesi || [])).slice().sort((a, b) => String(a.ad).localeCompare(String(b.ad), 'tr'));
   if (!L.some(z => String(z.email).toLowerCase() === ilk) && ilk) L.push({ email: ilk, ad: sale.userAd || ilk.split('@')[0] });
-  return '<div class="pa2-devir"><div class="pa2-edit-b">Bu satış kimin adına yazılsın?</div><select class="pa-giris" id="pa-kisi-sec">' + L.map(z => '<option value="' + esc(String(z.email).toLowerCase()) + '"' + (String(z.email).toLowerCase() === simdi ? ' selected' : '') + '>' + esc(z.ad) + (String(z.email).toLowerCase() === ilk ? ' (ilk satıcı)' : '') + '</option>').join('') + '</select>'
+  return '<div class="pa2-devir"><div class="pa2-edit-b">Bu satış kimin adına yazılsın?</div><select class="pa-giris" id="pa-kisi-sec">' + L.map(z => '<option value="' + esc(String(z.email).toLowerCase()) + '"' + (String(z.email).toLowerCase() === simdi ? ' selected' : '') + '>' + esc(z.ad) + (z.rol && z.rol !== 'satis' ? ' (' + esc(z.rol) + ')' : '') + (String(z.email).toLowerCase() === ilk ? ' (ilk satıcı)' : '') + '</option>').join('') + '</select>'
     + '<input class="pa-giris" id="pa-kisi-neden" maxlength="120" value="' + esc(x.devir ? (duzeltmeler[x.saleNo] && duzeltmeler[x.saleNo].kisiNeden) || '' : '') + '" placeholder="Neden (zorunlu): örn. satışı arkadaşı girdi" style="margin-top:8px">'
     + (hata ? '<div class="pa2-dzhata">⚠️ ' + esc(hata) + '</div>' : '')
     + '<div class="pa2-islem"><button type="button" class="pa2-btn" data-pa-kisikaydet="' + esc(x.saleNo) + '">💾 Kaydet</button>' + (x.devir ? '<button type="button" class="pa2-btn tehlike" data-pa-kisigeri="' + esc(x.saleNo) + '">↩️ İlk satıcıya dön</button>' : '') + '<button type="button" class="pa2-btn ikincil" data-pa-kisikapat="1">Vazgeç</button></div>'
