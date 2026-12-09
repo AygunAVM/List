@@ -6,7 +6,7 @@
 //   · Satışa damga (window.Prim.damga) — app.js yalnız bunu çağırır
 //  CSS'ini kendi içine enjekte eder. Dil: personelin anlayacağı sade Türkçe.
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.61-20261209-1400';
+import * as P from './prim.js?v=V12.62-20261209-1430';
 export { P };
 
 const W = window;
@@ -158,6 +158,7 @@ export function cssEkle() {
 .pa2-hero-b{font-size:1.6rem;font-weight:800;margin:2px 0}.pa2-hero-a{font-size:.78rem;opacity:.75}
 .pa2-hero-ctl{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center}
 .pa2-ay{border:0;border-radius:12px;padding:10px 12px;font:700 .85rem inherit;font-family:inherit;background:rgba(255,255,255,.14);color:#fff;color-scheme:dark}
+.pa2-tarih{display:flex;flex-direction:column;gap:4px;font-size:.72rem;font-weight:700;opacity:.95}.pa2-tarih input.pa2-ay{background:#fff!important;color:#111!important;-webkit-text-fill-color:#111;color-scheme:light;min-width:150px;min-height:40px;opacity:1}
 .pa2-btn{border:0;background:var(--ink);color:var(--card);border-radius:12px;padding:10px 16px;font:700 .82rem inherit;font-family:inherit;cursor:pointer}
 .pa2-btn.acik{background:#fff;color:#111827}.pa2-btn.cam{background:rgba(255,255,255,.16);color:#fff}.pa2-btn.kirmizi{background:var(--acc);color:#fff}
 .pa2-btn.ikincil{background:var(--soft);color:var(--ink)}.pa2-btn.tehlike{background:#fee2e2;color:var(--bad)}.pa2-btn.kucuk{padding:8px 10px;font-size:.74rem;white-space:nowrap}
