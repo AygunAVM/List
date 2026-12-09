@@ -853,3 +853,51 @@ export function satirKarsilastir(excel, sistem, ay) {
   for (const x of sistem || []) { if (x.durum !== 'sayilan') continue; ((x.damga && x.damga.kalemler) || []).forEach((l, i) => { if (!kul.has(x.sale.id + '|' + i)) fazla.push({ saleId: x.sale.id, kisi: x.sale.userAd || String(x.sale.user || '').split('@')[0], musteri: x.sale.custName, kod: l.kod, gam: l.gam, kategori: l.kategori || '', oran: l.oran, kdvsiz: l.netKdvsiz, prim: l.prim }); }); }
   return { satirlar, fazla: fazla.sort((a, b) => b.prim - a.prim) };
 }
+
+// V12.59: MARKA SUBVANSIYONU (⎇ birlesen / 🔒 kilitli kampanya) + BANKA KOMISYONU tahmini - saf hesap, Excel ve ekran bunu kullanir
+const _kampAd = t => String(t || '').replace(/[⎇\u{1F512}︎️⌖❖✦]/gu, '').replace(/\s+/g, ' ').trim();
+const _kampTur = t => /\u{1F512}/u.test(String(t || '')) ? 'kilitli' : /⎇/.test(String(t || '')) ? 'birlesen' : '';
+export function mahsupHesapla(kayitlar, urunBul, opts) {
+  const o = opts || {}, fb = Number(o.komVarsayilan) || 0, UB = typeof urunBul === 'function' ? urunBul : () => null;
+  const satis = [], kalem = [], grup = {}, oranlar = {};
+  const list = (kayitlar || []).map(x => x.sale || x).filter(s => s && s.fiyat && (!s.tip || s.tip === 'satis') && !s.iptal);
+  // 1) kayitli vade farkindan kart+taksit bazli ortalama komisyon orani (kayitta oran olmayan satislar icin)
+  list.forEach(s => { const f = s.fiyat, od = f.odeme || {}; if (od.tip && od.tip !== 'nakit' && od.tip !== 'proje' && Number(f.vadeFarki) > 0 && Number(f.netNakit) > 0) { const k = String(od.kart || '') + '|' + (Number(od.taksit) || 1), r = f.vadeFarki / (f.netNakit + f.vadeFarki); (oranlar[k] = oranlar[k] || []).push(r); } });
+  const orMed = k => { const a = (oranlar[k] || []).slice().sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : null; };
+  list.forEach(s => {
+    const f = s.fiyat, od = f.odeme || {}, dm = s.prim && Array.isArray(s.prim.kalemler) ? s.prim.kalemler : [], K = f.kampanyaIndirim == null ? null : Math.max(0, Number(f.kampanyaIndirim) || 0);
+    const tarih = s.ts ? String(s.ts).slice(0, 10) : '', ts = s.ts ? new Date(s.ts).getTime() : 0, sr = [];
+    (f.kalemler || []).forEach(k => {
+      const u = (s.urunler || []).find(x => String(x.kod) === String(k.kod)) || {}, cs = Array.isArray(u._campaigns) ? u._campaigns : [];
+      const d0 = dm.find(x => String(x.kod) === String(k.kod)), p0 = UB(k.kod) || {};
+      const marka = (d0 && d0.marka) || p0['Marka'] || p0.marka || '';
+      const etk = String(k.kampanya || '').split(' · ').filter(Boolean), uy = [];
+      etk.forEach(e => { const t = _kampTur(e); if (!t) return; const ad = _kampAd(e), c = cs.find(z => _kampAd(z.metin) === ad || ad.indexOf(_kampAd(z.metin)) === 0 || _kampAd(z.metin).indexOf(ad) === 0); uy.push({ ad: c ? c.metin : ad, grup: c ? c.grup || '' : '', tip: t, tutar: c ? Number(c.tutar) || 0 : 0 }); });
+      let destek = uy.reduce((a, c) => a + c.tutar, 0);
+      if (uy.length && !destek && K) destek = K;
+      const cd = Number(u._campDisc) || 0; if (cd > 0 && destek > cd) destek = cd;
+      // secilmemis ama TEK BASINA uygulanabilir (esik<=1) marka kampanyasi var mi?
+      let kacan = 0, kacanAd = '';
+      if (!uy.length) cs.forEach(c => { if ((c.tip === 'kilitli' || c.tip === 'birlesen') && (Number(c.esik) || 1) <= 1 && (!c.rol || c.rol === 'ANY') && (!c.sonTarih || !ts || new Date(c.sonTarih).getTime() >= ts - 86400000) && (Number(c.tutar) || 0) > kacan) { kacan = Number(c.tutar) || 0; kacanAd = c.metin || ''; } });
+      sr.push({ saleNo: s.satisNo || s.id, tarih, musteri: s.custName || '', personel: s.userAd || s.user || '', marka, urun: k.urun, kod: k.kod, liste: Number(k.liste) || 0, net: Number(k.net) || 0, kampanya: uy.map(c => c.ad).join(' + '), grup: uy.map(c => c.grup).filter(Boolean).join('+'), tur: uy.map(c => c.tip === 'kilitli' ? '\u{1F512}' : '⎇').join(''), destek, kacan, kacanAd });
+    });
+    const top = sr.reduce((a, r) => a + r.destek, 0);
+    if (K != null && top > K && top > 0) sr.forEach(r => { r.destek = r2(r.destek * K / top); });   // kayitli kampanya indirimini asma
+    sr.forEach(r => { kalem.push(r); if (r.destek > 0) { const g = (r.marka || '-') + '|' + (r.kampanya || '-'); (grup[g] = grup[g] || { marka: r.marka || '-', kampanya: r.kampanya || '-', tur: r.tur, adet: 0, destek: 0 }); grup[g].adet++; grup[g].destek = r2(grup[g].destek + r.destek); } });
+    // banka komisyonu
+    const kartli = od.tip && od.tip !== 'nakit' && od.tip !== 'proje', th = (Array.isArray(od.tahsilatlar) ? od.tahsilatlar : []).reduce((a, r2_) => a + (Number(r2_.tutar) || 0), 0);
+    const kartTutar = kartli ? (Number(od.kartTutar) > 0 ? Number(od.kartTutar) : Math.max(0, (Number(od.toplam) || 0) - th)) : 0;
+    const key = String(od.kart || '') + '|' + (Number(od.taksit) || 1);
+    let oran = null, kaynak = '';
+    if (kartli && Number(f.vadeFarki) > 0 && Number(f.netNakit) > 0) { oran = f.vadeFarki / (f.netNakit + f.vadeFarki); kaynak = 'kayıtlı vade farkı'; }
+    else if (kartli && orMed(key) != null) { oran = orMed(key); kaynak = 'aynı kart/taksitteki satışlardan'; }
+    else if (kartli && fb > 0) { oran = fb / 100; kaynak = 'varsayılan %' + fb; }
+    const dis = Array.isArray(f.dis) ? f.dis : [], disKom = dis.reduce((a, d) => a + Math.max(0, (Number(d.tutar) || 0) - (Number(d.nakit) || Number(d.tutar) || 0)), 0);
+    const kom = oran != null ? r2(kartTutar * oran) : 0;
+    const ind = Math.max(0, Number(f.personelInisiyatifiIndirim) || 0);
+    satis.push({ saleNo: s.satisNo || s.id, tarih, musteri: s.custName || '', personel: s.userAd || s.user || '', destek: r2(sr.reduce((a, r) => a + r.destek, 0)), kampanyaKayit: K == null ? 0 : K, personelInd: ind, kacan: r2(sr.reduce((a, r) => a + r.kacan, 0)), odeme: !kartli ? 'Nakit/EFT' : (od.kart || 'Kart') + ((Number(od.taksit) || 1) > 1 ? ' ' + od.taksit + ' taksit' : ' tek çekim'), kartTutar: r2(kartTutar), vadeFarki: r2(Number(f.vadeFarki) || 0), komOran: oran == null ? '' : r2(oran * 10000) / 100, komTutar: kom, komKaynak: kaynak, disKom: r2(disKom), toplam: r2((Number(od.toplam) || 0) + (Number(f.disToplam) || 0)) });
+  });
+  const ozet = Object.values(grup).sort((a, b) => b.destek - a.destek);
+  const T = { destek: r2(satis.reduce((a, r) => a + r.destek, 0)), kacan: r2(satis.reduce((a, r) => a + r.kacan, 0)), personelInd: r2(satis.reduce((a, r) => a + r.personelInd, 0)), komTutar: r2(satis.reduce((a, r) => a + r.komTutar, 0)), satisSayisi: satis.length };
+  return { satis, kalem, ozet, toplam: T };
+}

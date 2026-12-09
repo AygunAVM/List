@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.58-20261208-1207';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.58-20261208-1207';
+import * as P from './prim.js?v=V12.59-20261209-0318';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.59-20261209-0318';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -562,8 +562,30 @@ function hesapHtml() {
   return h + aracKartlari();
 }
 function topla(f) { return sonuc ? P.r2(sonuc.kisiler.reduce((a, k) => a + f(k), 0)) : 0; }
+function subKart() {
+  const n = sonKayitlar.length;
+  return '<div class="pa-not" style="margin:6px 0">Seçili ayın ' + n + ' satışı için <b>⎇ / 🔒 marka kampanyası desteğini</b> (ay sonu mahsup/fatura tahmini), <b>seçilmeyip elle indirim verilen</b> satışları ve <b>banka komisyonunu</b> satış satış Excel\'e döker. Komisyon: kayıtlı vade farkından, yoksa aynı kart/taksitteki diğer satışlardan tahmin edilir; ikisi de yoksa aşağıdaki oran kullanılır (boşsa hesaplanmaz).</div>'
+    + '<label class="pa-not">Yedek komisyon oranı % <input id="pa-sub-kom" type="number" step="0.01" min="0" max="20" value="' + esc(subKom) + '" style="width:80px"></label> '
+    + '<button class="pa-btn" id="pa-sub-excel"' + (n ? '' : ' disabled') + '>⬇ Excel indir</button>' + (n ? '' : ' <span class="pa-not">Önce Hesapla\'ya basın.</span>');
+}
+let subKom = '';
+function subExcel() {
+  const el = document.getElementById('pa-sub-kom'); subKom = el ? el.value : subKom;
+  const r = P.mahsupHesapla(sonKayitlar, urunBul, { komVarsayilan: parseFloat(String(subKom).replace(',', '.')) || 0 });
+  const A = [['Marka', 'Kampanya', 'Tür', 'Kalem adedi', 'Tahmini destek (KDV dahil)', 'KDV hariç tahmini fatura']];
+  r.ozet.forEach(o => A.push([o.marka, o.kampanya, o.tur, o.adet, o.destek, P.r2(o.destek / 1.2)]));
+  A.push(['TOPLAM', '', '', '', r.toplam.destek, P.r2(r.toplam.destek / 1.2)]);
+  const B = [['Satış no', 'Tarih', 'Müşteri', 'Personel', 'Marka', 'Ürün', 'Kod', 'Liste', 'Net', 'Kampanya (⎇🔒)', 'Grup', 'Destek', 'Seçilebilecek kampanya', 'Kaçan destek']];
+  r.kalem.forEach(x => B.push([x.saleNo, x.tarih, x.musteri, x.personel, x.marka, x.urun, x.kod, x.liste, x.net, x.kampanya, x.grup, x.destek, x.kacanAd, x.kacan]));
+  const C = [['Satış no', 'Tarih', 'Müşteri', 'Personel', 'Marka desteği', 'Personel indirimi', 'Seçilmeyen destek', 'Ödeme', 'Kartla alınan', 'Müşteriden vade farkı', 'Komisyon %', 'Banka komisyonu (tahmini)', 'Komisyon kaynağı', '3P komisyon (müşteri)', 'Toplam tahsilat']];
+  r.satis.forEach(x => C.push([x.saleNo, x.tarih, x.musteri, x.personel, x.destek, x.personelInd, x.kacan, x.odeme, x.kartTutar, x.vadeFarki, x.komOran, x.komTutar, x.komKaynak, x.disKom, x.toplam]));
+  C.push(['TOPLAM', '', '', '', r.toplam.destek, r.toplam.personelInd, r.toplam.kacan, '', '', '', '', r.toplam.komTutar, '', '', '']);
+  xlsxIndir('marka-subvansiyon-komisyon-' + ay + '.xlsx', [{ ad: 'Satis bazli', satirlar: C }, { ad: 'Kalem bazli', satirlar: B }, { ad: 'Marka ozeti', satirlar: A }]);
+  mesaj = '✓ Excel indirildi: ' + r.toplam.satisSayisi + ' satış · tahmini marka desteği ' + r.toplam.destek + ' ₺ · seçilmeyen destek ' + r.toplam.kacan + ' ₺ · banka komisyonu ≈ ' + r.toplam.komTutar + ' ₺'; yeniden();
+}
 function aracKartlari() {
   return '<details class="pa2-det" data-pa-det="den"' + (detAcik.has('den') ? ' open' : '') + '><summary>🔍 Kayıp denetimi — prime girmeyen satışlar</summary>' + denetimKart() + '</details>'
+    + '<details class="pa2-det" data-pa-det="sub"' + (detAcik.has('sub') ? ' open' : '') + '><summary>💶 Marka sübvansiyonu ve banka komisyonu (Excel)</summary>' + subKart() + '</details>'
     + '<details class="pa2-det" data-pa-det="mhs"' + (detAcik.has('mhs') ? ' open' : '') + '><summary>📑 Muhasebe Excel ile karşılaştır</summary>' + mhsKart() + '</details>'
     + destekKart();
 }
@@ -1276,6 +1298,7 @@ function olayBagla() {
     if (t.id === 'pa-mhs-git') return mhsKarsilastir();
     if (t.id === 'pa-excel') return excelAktar();
     if (t.id === 'pa-mhs-excel') return mhsExcel();
+    if (t.id === 'pa-sub-excel') return subExcel();
     if (d.paDen !== undefined) { denetimAcik = denetimAcik === d.paDen ? '' : d.paDen; return yeniden(); }
     if (d.paKisi !== undefined) { acikKisi = acikKisi === d.paKisi ? '' : d.paKisi; return yeniden(); }
     if (t.id === 'pa-kap-mesaj') { const v = $('pa-kap-gun'); if (v && v.value) kapGun = v.value; kapRapor = null; return kapMesajiUret(); }

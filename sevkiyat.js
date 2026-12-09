@@ -60,13 +60,13 @@ import {
   eposta, yonetici, depoYetkili, gonderimYetkili, seriYetkili, kodAnahtar, kodEs, kalemListe, kalemTamam, durumHesapla, teslimTuru, gecikmeGun, kalemTur, gruplar, grupTeslim, markaServisleri, tumServisAdlari, kalemMarka, servisAdlari, MARKA_SERVIS, kalemKilitli, kismiTeslim, hepsiTeslim, grupPartileri, TUR_AD, TUR_KISA,
   state, kancalar, seriState, seriYukle, seriDogrula, seriSahibi, kalemSerisiz, bilinenOgren, durumEtiket, normSeri, cikisDurumu, tekYenile,
   yukle, gecmisYukle, aralikYukle, guncelle, olustur as olusturKayit, kayitUret, yeniIsSayisi, yetimSatislar, seriKilitleriniEsitle, maskeKimlik, maskeEposta, saticiAdi, csvAyristir, iceAktarPlan, iceAktarYaz, iceGrupDogrula, iceSunucuDenetim, iceCakisma, iceMevcutSatirlar, belgeNoDegistir, saticiNoktaDegistir, fiyatYaz, kisileriGetir, dosyaSatirlari, iceSayi, iceTarih, ICE_BASLIK, telNorm, dec
-} from './sevkiyat-veri.js?v=V12.58-20261208-1207';
-import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni } from './sevkiyat-belge.js?v=V12.58-20261208-1207';
-import { kameraTara } from './sevkiyat-kamera.js?v=V12.58-20261208-1207';
-import { stilEkle, ic } from './sevkiyat-stil.js?v=V12.58-20261208-1207';
-import * as Magaza from './sevkiyat-magaza.js?v=V12.58-20261208-1207';
-import * as Talep from './sevkiyat-talep.js?v=V12.58-20261208-1207';
-import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V12.58-20261208-1207';
+} from './sevkiyat-veri.js?v=V12.59-20261209-0318';
+import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni } from './sevkiyat-belge.js?v=V12.59-20261209-0318';
+import { kameraTara } from './sevkiyat-kamera.js?v=V12.59-20261209-0318';
+import { stilEkle, ic } from './sevkiyat-stil.js?v=V12.59-20261209-0318';
+import * as Magaza from './sevkiyat-magaza.js?v=V12.59-20261209-0318';
+import * as Talep from './sevkiyat-talep.js?v=V12.59-20261209-0318';
+import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V12.59-20261209-0318';
 
 const $ = id => document.getElementById(id);
 const SAYIM_MS = 4 * 60 * 1000;
@@ -799,7 +799,7 @@ function fiyatKartHtml(s) {
   const _beklenen = Math.round(((f.kalemler || []).reduce((a, k) => a + (Number(k.net) || 0), 0) - (Number(f.altIndirim) || 0) - (Number(f.pazarlik) || 0)) * 100) / 100, _fark = Math.round(((Number(f.netNakit) || 0) - _beklenen) * 100) / 100;
   const gizli = !disVar && (f.kalemler || []).length && Math.abs(_fark) >= 1 ? sat('🛠 Elle fiyat çekme <small>satır fiyatlarına yansımamış fark (eski kayıt)</small>', (_fark < 0 ? '−' : '+') + tl(Math.abs(_fark))) : '';
   return '<div class="svk-card"><div class="svk-ch">' + ic('wallet', 16) + ' Satış / fiyat<span class="sg">' + esc(tl((Number(o.toplam) || 0) + (disVar ? Number(f.disToplam) || 0 : 0))) + '</span></div><div class="svk-cb">' +
-    kal + ind + gizli + sat('Net nakit değeri', tl(f.netNakit), 'ara') + (mFat > 0 ? sat('Satış değeri <small>faturada dahil hizmet (' + tl(mFat) + ') hariç · prim tabanı</small>', tl((Number(f.netNakit) || 0) - mFat)) : '') + (f.urunIndirim > 0 ? '<div class="svk-not" style="margin:4px 0 0">Satır fiyatlarına yansıyan ürün indirimi: ' + tl(f.urunIndirim) + '</div>' : '') +
+    kal + ind + gizli + sat('Net nakit değeri', tl(f.netNakit), 'ara') + (yonetici() && (f.kampanyaİndirim > 0 || f.personelInisiyatifiİndirim > 0) ? '<div class="svk-not" style="margin:2px 0 6px">İndirim dağılımı: ' + (f.kampanyaİndirim > 0 ? 'marka/kampanya desteği <b>−' + tl(f.kampanyaİndirim) + '</b>' : '') + (f.kampanyaİndirim > 0 && f.personelInisiyatifiİndirim > 0 ? ' · ' : '') + (f.personelInisiyatifiİndirim > 0 ? 'personel indirimi <b>−' + tl(f.personelInisiyatifiİndirim) + '</b>' : '') + ' <small>(yalnızca yönetici görür)</small></div>' : '') + (mFat > 0 ? sat('Satış değeri <small>faturada dahil hizmet (' + tl(mFat) + ') hariç · prim tabanı</small>', tl((Number(f.netNakit) || 0) - mFat)) : '') + (f.urunIndirim > 0 ? '<div class="svk-not" style="margin:4px 0 0">Satır fiyatlarına yansıyan ürün indirimi: ' + tl(f.urunIndirim) + '</div>' : '') +
     (Array.isArray(f.masraflar) && f.masraflar.length ? '<div class="svk-fh">🧾 Hizmet / masraf</div>' + f.masraflar.map(m => sat(esc(m.tur) + (m.saglayici ? ' · ' + esc(m.saglayici) : '') + '<small>' + (m.mod === 'ayri' ? 'müşteriden ayrıca alındı · sağlayıcıya ödenecek' : 'faturada dahil · hizmeti biz ödüyoruz') + (m.not ? ' · ' + esc(m.not) : '') + ' · prime girmez</small>', tl(m.tutar))).join('') : '') +
     (disVar ? '<div class="svk-fh">3P Tahsilat (mahsup kaydı)</div>' + f.dis.map(d => sat(esc(d.ad) + (d.magazaCeker ? '<small>mağaza kartı çeker · firmaya aktarılacak</small>' : ''), tl(d.tutar))).join('') : '') +
     (disVar ? '<div class="svk-fh">Mağazaya ödenecek</div>' : '<div class="svk-fh">Ödeme</div>') + (disVar && !(Number(o.toplam) > 0) ? sat('Mağazaya ödenecek tutar yok', tl(0)) : odemeSatirlari(f).map(x => sat(esc(x[0]), x[1])).join('')) +
