@@ -871,11 +871,16 @@ export function mahsupHesapla(kayitlar, urunBul, opts) {
       const u = (s.urunler || []).find(x => String(x.kod) === String(k.kod)) || {}, cs = Array.isArray(u._campaigns) ? u._campaigns : [];
       const d0 = dm.find(x => String(x.kod) === String(k.kod)), p0 = UB(k.kod) || {};
       const marka = (d0 && d0.marka) || p0['Marka'] || p0.marka || '';
-      const etk = String(k.kampanya || '').split(' · ').filter(Boolean), uy = [];
-      etk.forEach(e => { const t = _kampTur(e); if (!t) return; const ad = _kampAd(e), c = cs.find(z => _kampAd(z.metin) === ad || ad.indexOf(_kampAd(z.metin)) === 0 || _kampAd(z.metin).indexOf(ad) === 0); uy.push({ ad: c ? c.metin : ad, grup: c ? c.grup || '' : '', tip: t, tutar: c ? Number(c.tutar) || 0 : 0 }); });
+      const kb = c => c && (c.tip === 'kilitli' || c.tip === 'birlesen'), uy = [], cd = Number(u._campDisc) || 0;
+      let secili = u._selectedCamps && typeof u._selectedCamps === 'object' ? Object.keys(u._selectedCamps).filter(i => u._selectedCamps[i]).map(i => cs[Number(i)]).filter(Boolean) : [];
+      const hepsiKB = secili.length > 0 && secili.every(kb);
+      secili.filter(kb).forEach(c => uy.push({ ad: c.metin, grup: c.grup || '', tip: c.tip, tutar: Number(c.tutar) || 0 }));
+      if (!uy.length) String(k.kampanya || '').split(' \u00b7 ').filter(Boolean).forEach(e => { const t = _kampTur(e); if (!t) return; const ad = _kampAd(e), c = cs.find(z => _kampAd(z.metin) === ad || ad.indexOf(_kampAd(z.metin)) === 0 || _kampAd(z.metin).indexOf(ad) === 0); uy.push({ ad: c ? c.metin : ad, grup: c ? c.grup || '' : '', tip: t, tutar: c ? Number(c.tutar) || 0 : 0 }); });
+      // elle duzeltilmis kayit: etiket/secim yok ama kayitli kampanya indirimi bir marka kampanyasinin tutarina esit
+      if (!uy.length && K > 0 && (f.kalemler || []).length === 1) { const c = cs.find(z => kb(z) && Number(z.tutar) === K); if (c) uy.push({ ad: c.metin, grup: c.grup || '', tip: c.tip, tutar: K }); }
       let destek = uy.reduce((a, c) => a + c.tutar, 0);
       if (uy.length && !destek && K) destek = K;
-      const cd = Number(u._campDisc) || 0; if (cd > 0 && destek > cd) destek = cd;
+      if (cd > 0 && uy.length && (hepsiKB || destek > cd)) destek = cd;   // gercekte uygulanan (grup paylasimi dahil)
       // secilmemis ama TEK BASINA uygulanabilir (esik<=1) marka kampanyasi var mi?
       let kacan = 0, kacanAd = '';
       if (!uy.length) cs.forEach(c => { if ((c.tip === 'kilitli' || c.tip === 'birlesen') && (Number(c.esik) || 1) <= 1 && (!c.rol || c.rol === 'ANY') && (!c.sonTarih || !ts || new Date(c.sonTarih).getTime() >= ts - 86400000) && (Number(c.tutar) || 0) > kacan) { kacan = Number(c.tutar) || 0; kacanAd = c.metin || ''; } });
