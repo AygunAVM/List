@@ -68,6 +68,7 @@ async function yukle(force, C = D) {
   ]);
   const svk = new Map(); if (sv) sv.docs.forEach(d => { const x = d.data(); svk.set(x.saleNo || d.id, x); });
   const hepsi = sn.docs.map(d => ({ ...d.data(), id: d.id })).filter(s => !s.tip || s.tip === 'satis');
+  hepsi.forEach(s => { if (!String(s.satisNoktasi || '').trim()) { const x = svk.get(s.id); if (x && String(x.satisNoktasi || '').trim()) s.satisNoktasi = String(x.satisNoktasi).trim(); } });   // V12.63: satış kaydında nokta boşsa sevkiyat kaydındaki nokta sayılır
   const gecerli = [], iptal = [];
   hepsi.forEach(s => { const x = svk.get(s.id); (x && (x.iptal || x.iade || x.silindi) ? iptal : gecerli).push(s); });
   let urunler = W._cachedUrunler || [];

@@ -1181,6 +1181,11 @@ export async function saticiNoktaDegistir(s, yeni) {
   if (yeni && yeni.nokta !== undefined && String(yeni.nokta) !== String(s.satisNoktasi || '')) {
     yaz.satisNoktasi = String(yeni.nokta); sy.satisNoktasi = String(yeni.nokta); not.push('Satış noktası: ' + (s.satisNoktasi || '—') + ' → ' + (yeni.nokta || '—'));
   }
+  let senkron = false;   // V12.63: sevkiyatta nokta zaten doğruysa ama satış kaydında boş/farklıysa yalnız satış kaydı eşitlenir
+  if (!not.length && yeni && yeni.nokta !== undefined && String(yeni.nokta)) {
+    try { const sr0 = b.doc(b.db, 'sales', s.saleNo), sn0 = await b.getDoc(sr0); if (sn0.exists() && String(sn0.data().satisNoktasi || '') !== String(yeni.nokta)) { await b.updateDoc(sr0, { satisNoktasi: String(yeni.nokta) }); senkron = true; } } catch (_e) { return { hata: 'Satış kaydı güncellenemedi (yetki).' }; }
+    if (senkron) return { ok: true, degisti: true, not: ['Satış noktası satış kaydına da yazıldı: ' + yeni.nokta], satis: 'guncellendi' };
+  }
   if (!not.length) return { degisti: false };
   const ok = await guncelle(s, () => ({ yaz }), 'satici_nokta_degisti', not.join(' · '), { hata: () => { /* aşağıda raporlanır */ } });
   if (!ok) return { hata: 'Sevkiyat kaydı güncellenemedi (internet / yetki).' };
