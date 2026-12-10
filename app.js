@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.63-20261209-1444';
+const APP_BUILD_VERSION = 'V12.64-20261210-0557';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -2388,9 +2388,9 @@ function resetSessionTimer() {
   clearTimeout(_idleTimer);
   _idleTimer = setTimeout(async () => {
     if (!basket.length) return; // Timer tetiklenirken sepet zaten boşalmış olabilir
-    console.log('⏰ 1 saat hareketsizlik — sepet otomatik boşaltılıyor (Sadece Bilgi Aldı)');
+    console.log('⏰ 1 saat hareketsizlik — sepet otomatik boşaltılıyor (Hareketsizlik)');
     try {
-      await logSessionResult('kacti', 'Sadece Bilgi Aldı');
+      await logSessionResult('kacti', 'Hareketsizlik (Arka Plan)');   // V12.64: otomatik kapanış artık 'Sadece Bilgi Aldı' diye yazılmaz (analizde kaçan/neden sayımından hariç)
     } catch(e) { console.warn('idle log hatası:', e); }
     _doClearBasket();
     // Kullanıcıya sessiz bildirim (toast)
@@ -10829,7 +10829,7 @@ function _showNedenPanel() {
   const nedenler = [
     { ikon: '💸', metin: 'Fiyat Pahalı' },
     { ikon: '💳', metin: 'Taksit Uygun Değil' },
-    { ikon: 'ℹ️', metin: 'Sadece Bilgi Aldı' },
+    { ikon: 'ℹ️', metin: 'Fiyat Sordu (Takip Yok)' },
     { ikon: '🤔', metin: 'Düşünmek İstiyor' },
     { ikon: '🏷️', metin: 'Rakip Daha Ucuz' },
     { ikon: '📦', metin: 'Ürün/Stok Yok' }
@@ -10915,6 +10915,11 @@ async function logSessionResult(sonuc, neden) {
     });
   }
   const sure = _sessionData.startTime ? Math.round((Date.now()-_sessionData.startTime)/1000) : 0;
+  // V12.64: fiyat/rakip nedeninde isteğe bağlı kısa not (hedef fiyat / rakip) — boş geçilebilir, kaydı engellemez
+  let nedenNotu = '';
+  if (sonuc === 'kacti' && (neden === 'Fiyat Pahalı' || neden === 'Rakip Daha Ucuz') && typeof window.ayPrompt === 'function') {
+    try { const n = await window.ayPrompt(neden === 'Rakip Daha Ucuz' ? 'Rakip adı / fiyatı (isteğe bağlı)' : 'Müşterinin hedef fiyatı (isteğe bağlı)', ''); nedenNotu = String(n || '').trim().slice(0, 120); } catch (_e) { nedenNotu = ''; }
+  }
 
   // ✅ DÜZELTİLMİŞ KISIM: Sepet kategorisi (Bundle puanlama)
   // Artık ürün çeşitliliğine (benzersiz ürün sayısı) göre puanlama yapılıyor
@@ -10978,6 +10983,7 @@ async function logSessionResult(sonuc, neden) {
       saat:            _saat,
       sonuc,
       neden:           neden || '',
+      nedenNotu,
       derinlik:        sepetDerini,           // Toplam ürün adedi (istatistik için)
       benzersizUrun:   benzersizUrunSayisi,   // ✅ YENİ: Benzersiz ürün sayısı
       sepetKategorisi,                         // 'Altin' | 'Gumus' | 'Standart' (artık çeşitliliğe göre)
@@ -11575,7 +11581,7 @@ async function _pushDailyFunnelSummary(tarih) {
           toplamBlur: 0, intentL3Plus: 0,
           bundleFirsat: 0, bundleYapilan: 0, sepetOturum: 0,
           kacisCiro: {}, saatSatis: {}, saatKacti: {},
-          saatDagilimi:  {},
+          saatDagilimi:  {}, saatTemas: {},
           kacisNedenleri: {},
           blurUrunSayac:  {},
         };
@@ -11605,7 +11611,7 @@ async function _pushDailyFunnelSummary(tarih) {
         p.kacisNedenleri[neden] = (p.kacisNedenleri[neden] || 0) + 1;
         p.kacisCiro[neden] = (p.kacisCiro[neden] || 0) + (l.toplamTutar || 0);
       }
-      if ((l.derinlik || 0) > 0 || (l.urunler || []).length > 0) p.sepetOturum++;
+      if ((l.derinlik || 0) > 0 || (l.urunler || []).length > 0) { p.sepetOturum++; if (saat >= 0 && saat <= 23) p.saatTemas[saat] = (p.saatTemas[saat] || 0) + 1; }   // V12.64: temas = sepeti olan oturum
       if (saat >= 0 && saat <= 23) { if (sonuc === 'satis') p.saatSatis[saat] = (p.saatSatis[saat] || 0) + 1; else if (sonuc === 'kacti' && neden !== HAREKETSIZ) p.saatKacti[saat] = (p.saatKacti[saat] || 0) + 1; }
       blurListesi.forEach(u => {
         if (u) p.blurUrunSayac[u] = (p.blurUrunSayac[u] || 0) + 1;
@@ -11624,10 +11630,11 @@ async function _pushDailyFunnelSummary(tarih) {
         .sort((a, b) => b[1] - a[1])
         .slice(0, 15)
         .map(([urun, sayi]) => ({ urun, sayi }));
+      const topSepetUrunler = Object.entries(p.blurUrunSayac).filter(([k]) => k.startsWith('__sepet__')).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([k, sayi]) => ({ urun: k.slice(9), sayi }));
       const { blurUrunSayac, ...rest } = p;
       return {
         ...rest,
-        topBlurUrunler,
+        topBlurUrunler, topSepetUrunler,
         ortaTutar: p.satis > 0 ? Math.round(p.toplamTutar / p.satis) : 0,
       };
     });
@@ -11839,6 +11846,7 @@ async function _fetchFunnelHybrid(baslangicTarih, bitisTarih) {
           _altin: o.altinSepet || 0, _gumus: o.gumusSepet || 0, _standart: o.standartSepet || 0,
           _kacisCiro: o.kacisCiro || null, _saatSatis: o.saatSatis || null, _saatKacti: o.saatKacti || null,
           _sepetOturum: o.sepetOturum != null ? o.sepetOturum : null,
+          _saatTemas: o.saatTemas || null, _topSepetUrunler: o.topSepetUrunler || [],
         });
       });
     });

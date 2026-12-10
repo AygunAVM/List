@@ -107,45 +107,66 @@ function hesapla(ham, C = D) {
   }));
   const gamOf = kod => (urunBilgi[kod] && urunBilgi[kod].gam) || '';
   const gam = {}; cur.forEach(s => kalemler(s).forEach(k => { const g = gamOf(k.kod) || 'Diğer'; gam[g] = gam[g] || { ad: g, adet: 0, ciro: 0 }; gam[g].adet += k.adet; gam[g].ciro += k.net; }));
+  const gunUygun = t => C.gun === 'hepsi' || (C.gun === 'haftaici' && haftaGunu(t) >= 1 && haftaGunu(t) <= 5) || (C.gun === 'haftasonu' && (haftaGunu(t) === 0 || haftaGunu(t) === 6));
   // oturum (yalnız saha/satış rolü)
   const hr = Y().haric ? Y().haric() : [], hariciMi = ad => Y().haricMi ? Y().haricMi(ad, hr) : false;
   const logs = (ham.oturum || []).filter(l => (l.funnelRol || 'saha') === 'saha');
-  let oturumN = 0, satissiz = 0; const nedenler = {}; let nedenYok = 0;
+  // V12.64: blur = "ham fiyat bakışı" (müşteri ilgisi SAYILMAZ). Gerçek temas = sepeti olan oturum.
+  let oturumN = 0, satissiz = 0, temasN = 0, temasSatis = 0, hamN = 0, otoN = 0, temasBilinmez = 0, sepetVeri = false; const nedenler = {}; let nedenYok = 0;
+  const pers = {}, saatTemas = Array(24).fill(0), notlar = [], persKey = l => String(l.personelId || '').toLowerCase() || String(l.personelAd || '').trim();
+  const pOf = l => { const k = persKey(l); return (pers[k] = pers[k] || { oturum: 0, temas: 0, satis: 0, ham: 0, oto: 0 }); };
+  const saatTemasEkle = (h, n) => { if (h >= 0 && h <= 23 && n > 0) saatTemas[h] += n; };
   logs.forEach(l => {
+    if (l.tarih && !gunUygun(l.tarih)) return;
+    const P = pOf(l);
     if (l._isAggregate) {
-      oturumN += l._oturumSayisi || 0; satissiz += l._kacti || 0;
+      const on = l._oturumSayisi || 0, oto = l._hareketsizlik || 0, tm = l._sepetOturum, sat = l._satis || 0;
+      oturumN += on; satissiz += l._kacti || 0; otoN += oto; P.oturum += on; P.oto += oto; P.satis += sat; temasSatis += sat;
+      if (tm != null) { temasN += tm; P.temas += tm; const ham = Math.max(0, on - tm - oto); hamN += ham; P.ham += ham; } else temasBilinmez += on;
+      Object.entries(l._saatTemas || {}).forEach(([h, c]) => saatTemasEkle(parseInt(h, 10), c));
       let say = 0; Object.entries(l._kacisNedenleri || {}).forEach(([n, c]) => { say += c; if (n !== 'Belirtilmedi' && n !== HAREKETSIZ) nedenler[n] = (nedenler[n] || 0) + c; else nedenYok += c; });
       nedenYok += Math.max(0, (l._kacti || 0) - say);
-      (l._topBlurUrunler || []).forEach(x => { if (x && x.urun) { const u = urun[x.urun] = urun[x.urun] || { ad: x.urun, kod: '', adet: 0, ciro: 0, liste: 0, blur: 0 }; u.blur += Number(x.sayi || x.blur || x.n || 1) || 1; } });
+      (l._topBlurUrunler || []).forEach(x => { if (x && x.urun) { const u = urun[x.urun] = urun[x.urun] || { ad: x.urun, kod: '', adet: 0, ciro: 0, liste: 0, blur: 0, sepet: 0 }; u.blur += Number(x.sayi || x.blur || x.n || 1) || 1; } });
+      (l._topSepetUrunler || []).forEach(x => { if (x && x.urun) { sepetVeri = true; const u = urun[x.urun] = urun[x.urun] || { ad: x.urun, kod: '', adet: 0, ciro: 0, liste: 0, blur: 0, sepet: 0 }; u.sepet = (u.sepet || 0) + (Number(x.sayi) || 1); } });
     } else {
-      oturumN++;
-      const hareketsiz = l.sonuc === 'kacti' && l.neden === HAREKETSIZ;
-      if (l.sonuc === 'kacti' && !hareketsiz) { satissiz++; if (l.neden && l.neden !== 'Belirtilmedi') nedenler[l.neden] = (nedenler[l.neden] || 0) + 1; else nedenYok++; }
-      (l.blurUrunListesi || l.bakilanFiyatlar || []).forEach(a => { if (!a) return; const u = urun[a] = urun[a] || { ad: a, kod: '', adet: 0, ciro: 0, liste: 0, blur: 0 }; u.blur++; });
+      oturumN++; P.oturum++;
+      const oto = l.sonuc === 'kacti' && (l.neden === HAREKETSIZ || (l.neden === 'Sadece Bilgi Aldı' && (Number(l.sure) || 0) >= 3500));   // 1 saat açık kalıp otomatik kapanan eski kayıtlar da otomatik sayılır
+      const temas = (Number(l.derinlik) || 0) > 0 || (l.urunler || []).length > 0;
+      if (oto) { otoN++; P.oto++; }
+      else if (temas) { temasN++; P.temas++; saatTemasEkle(l.saat == null ? -1 : l.saat, 1); } else { hamN++; P.ham++; }
+      if (l.sonuc === 'satis') { temasSatis++; P.satis++; }
+      if (l.sonuc === 'kacti' && !oto) { satissiz++; if (l.neden && l.neden !== 'Belirtilmedi') { nedenler[l.neden] = (nedenler[l.neden] || 0) + 1; if (l.nedenNotu && notlar.length < 12) notlar.push({ n: l.neden, t: String(l.nedenNotu) }); } else nedenYok++; }
+      (l.blurUrunListesi || l.bakilanFiyatlar || []).forEach(a => { if (!a) return; const u = urun[a] = urun[a] || { ad: a, kod: '', adet: 0, ciro: 0, liste: 0, blur: 0, sepet: 0 }; u.blur++; });
+      const sp = Array.isArray(l.sepeteEklenenUrunler) && l.sepeteEklenenUrunler.length ? l.sepeteEklenenUrunler : (l.urunler || []).map(x => x && (x.urun || x));
+      sp.forEach(a => { if (!a) return; sepetVeri = true; const u = urun[a] = urun[a] || { ad: a, kod: '', adet: 0, ciro: 0, liste: 0, blur: 0, sepet: 0 }; u.sepet = (u.sepet || 0) + 1; });
     }
   });
   // ürün karar grupları
   const liste = Object.values(urun).filter(u => !hariciMi(u.ad));
-  const blurler = liste.map(u => u.blur).filter(v => v > 0).sort((a, b) => a - b), satisl = liste.map(u => u.adet).filter(v => v > 0).sort((a, b) => a - b);
-  const blurMed = blurler.length ? blurler[Math.floor(blurler.length / 2)] : 1, satisMed = satisl.length ? satisl[Math.floor(satisl.length / 2)] : 1;
+  const adetler = liste.map(u => u.adet).filter(v => v > 0).sort((x, y) => x - y), cirolar = liste.filter(u => u.adet > 0).map(u => u.ciro).sort((x, y) => x - y);
+  const blurler = liste.map(u => u.blur).filter(v => v > 0).sort((x, y) => x - y);
+  const satisMed = adetler.length ? adetler[Math.floor(adetler.length / 2)] : 1, ciroMed = cirolar.length ? cirolar[Math.floor(cirolar.length / 2)] : 0, blurMed = blurler.length ? blurler[Math.floor(blurler.length / 2)] : 1;
   const bilgi = u => urunBilgi[u.kod] || Object.values(urunBilgi).find(x => x.ad === u.ad) || {};
-  const vitrin = liste.filter(u => u.blur >= Math.max(3, blurMed) && u.adet >= Math.max(1, satisMed)).sort((a, b) => b.adet - a.adet);
-  const donen = liste.filter(u => u.blur >= Math.max(3, blurMed) && u.adet < Math.max(1, satisMed)).sort((a, b) => b.blur - a.blur);
-  const sessiz = liste.filter(u => u.blur < Math.max(3, blurMed) && u.adet >= Math.max(2, satisMed)).sort((a, b) => b.adet - a.adet);
-  const aktifAd = new Set(liste.filter(u => u.adet > 0 || u.blur > 0).flatMap(u => [u.ad, u.kod]));
+  // V12.64: ürün gruplarında blur yerine SATIŞ ve SEPET kullanılır (sepet verisi yoksa ham blur yedek olarak, etiketli)
+  const vitrin = liste.filter(u => u.adet >= Math.max(2, satisMed)).sort((x, y) => y.ciro - x.ciro);
+  const sessiz = liste.filter(u => u.adet >= 1 && u.adet < Math.max(2, satisMed) && u.ciro >= ciroMed && ciroMed > 0).sort((x, y) => y.ciro - x.ciro);
+  const donenKaynak = sepetVeri ? 'sepet' : 'blur';
+  const donen = sepetVeri ? liste.filter(u => (u.sepet || 0) >= 2 && u.adet < (u.sepet || 0) * 0.5).sort((x, y) => ((y.sepet || 0) - y.adet) - ((x.sepet || 0) - x.adet))
+    : liste.filter(u => u.blur >= Math.max(3, blurMed) && u.adet < Math.max(1, satisMed)).sort((x, y) => y.blur - x.blur);
+  const aktifAd = new Set(liste.filter(u => u.adet > 0).flatMap(u => [u.ad, u.kod]));   // hareketsiz stok: yalnız SATIŞA bakar (blur'a bakmaz)
   const olu = Object.entries(urunBilgi).filter(([kod, p]) => p.stok > 0 && p.nakit >= C.stokEsik && !aktifAd.has(kod) && !aktifAd.has(urunAd[kod] || '\u0000') && !hariciMi(urunAd[kod] || ''))
-    .map(([kod, p]) => ({ kod, ad: urunAd[kod] || kod, stok: p.stok, nakit: p.nakit, deger: p.stok * p.nakit })).sort((a, b) => b.deger - a.deger);
+    .map(([kod, p]) => ({ kod, ad: urunAd[kod] || kod, stok: p.stok, nakit: p.nakit, deger: p.stok * p.nakit })).sort((x, y) => y.deger - x.deger);
   // fiyat disiplini
   const indirimli = Object.values(urun).filter(u => u.adet >= 3 && u.liste > 0).map(u => ({ ...u, oran: Math.max(0, (u.liste - u.ciro) / u.liste * 100) })).sort((a, b) => b.oran - a.oran).slice(0, 10);
   const birlikte = Y().birlikte ? Y().birlikte(cur, u => gamOf(u.kod), 8) : [];
   // saat / gün
-  const gunUygun = t => C.gun === 'hepsi' || (C.gun === 'haftaici' && haftaGunu(t) >= 1 && haftaGunu(t) <= 5) || (C.gun === 'haftasonu' && (haftaGunu(t) === 0 || haftaGunu(t) === 6));
   const saatSatis = Array(24).fill(0); cur.forEach(s => { if (gunUygun(tsTarih(s.ts))) saatSatis[tsSaat(s.ts)]++; });
-  const sd = Y().saatDagilim ? Y().saatDagilim(logs, { gun: C.gun, geceHaric: false }) : { oturum: Array(24).fill(0), kacti: Array(24).fill(0) };
+  const saatKaybi = saatTemas.map((v, h) => Math.max(0, v - (saatSatis[h] || 0)));   // temas olup satış görünmeyen (yaklaşık)
+  const sd = { oturum: saatTemas, kacti: saatKaybi };
   const gunCiro = Array(7).fill(0), gunAdet = Array(7).fill(0); cur.forEach(s => { const g = haftaGunu(tsTarih(s.ts)); gunCiro[g] += satisTutar(s); gunAdet[g]++; });
-  const vardiya = Y().vardiya ? Y().vardiya({ oturum: sd.oturum, kacti: sd.kacti }) : '';
+  const vardiya = temasN && Y().vardiya ? Y().vardiya({ oturum: sd.oturum, kacti: sd.kacti }) : '';
   return { A, B, cur, iptal, noktalar, odeme, mag, kisi, gunluk, urun, gam: Object.values(gam).sort((a, b) => b.ciro - a.ciro), topListe, topNet, vitrin, donen, sessiz, olu, indirimli, birlikte, bilgi,
-    oturumN, satissiz, nedenler: Object.entries(nedenler).sort((a, b) => b[1] - a[1]), nedenYok, saatSatis, saatKacti: sd.kacti, gunCiro, gunAdet, vardiya, logs };
+    oturumN, satissiz, nedenler: Object.entries(nedenler).sort((a, b) => b[1] - a[1]), nedenYok, saatSatis, saatKacti: sd.kacti, gunCiro, gunAdet, vardiya, logs, temasN, temasSatis, hamN, otoN, temasBilinmez, sepetVeri, donenKaynak, pers, saatTemas, notlar };
 }
 
 // ── arayüz parçaları ──
@@ -194,12 +215,12 @@ function urunHtml(H) {
   const ind = H.topListe ? Math.round((H.topListe - H.topNet) / H.topListe * 1000) / 10 : 0;
   h += kart('🏷 Fiyat disiplini', '<div class="an-big">Liste fiyatından ortalama %' + ind + ' indirimle satıldı</div>' + (H.indirimli.length ? '<div class="an-sub">En çok indirim verilen ürünler (en az 3 satış)</div>' + H.indirimli.map(u => bar(esc(u.ad), u.oran, H.indirimli[0].oran || 1, '%' + r1(u.oran) + ' <small>· ' + u.adet + ' adet</small>', '#dc2626')).join('') : ''), 'Sürekli yüksek indirim verilen ürünün liste fiyatı piyasaya göre yüksek olabilir: fiyat listesini gözden geçirme adayıdır. Kampanya (marka destekli) fiyatlar liste farkı olarak görünebilir.');
   const satir = (u, sag) => '<div class="an-ur"><span>' + esc(u.ad) + '</span><span>' + sag + '</span></div>';
-  h += urunKarar('🔥 Çok bakılıyor, az satılıyor', H.donen.length ? sirala('donen', H.donen, u => { const b = H.bilgi(u); return satir(u, '👁 ' + u.blur + ' · ✅ ' + u.adet + (b.nakit ? ' · ' + TL(b.nakit) : '')); }) : bos('Bu grupta ürün yok'), 'Müşteri ilgisi yüksek ama satışa dönmüyor → fiyat, taksit seçeneği veya kampanya gözden geçirilmeli.', H.donen.length);
-  h += urunKarar('🏆 Vitrin şampiyonları', H.vitrin.length ? sirala('vitrin', H.vitrin, u => satir(u, '👁 ' + u.blur + ' · ✅ ' + u.adet + ' · ' + TL(u.ciro))) : bos('Bu grupta ürün yok'), 'Hem ilgi hem satış yüksek → stoğu eksik bırakmayın, vitrinde tutun.', H.vitrin.length);
-  h += urunKarar('💎 Sessiz değerler', H.sessiz.length ? sirala('sessiz', H.sessiz, u => satir(u, '👁 ' + u.blur + ' · ✅ ' + u.adet + ' · ' + TL(u.ciro))) : bos('Bu grupta ürün yok'), 'Az bakılıyor ama bakan alıyor → görünürlüğünü artırın, öne çıkarın.', H.sessiz.length);
+  h += urunKarar(H.donenKaynak === 'sepet' ? '🛒 Sepete giriyor, az satılıyor' : '🔥 Çok bakılıyor, az satılıyor', H.donen.length ? sirala('donen', H.donen, u => { const b = H.bilgi(u); return satir(u, H.donenKaynak === 'sepet' ? '🛒 ' + (u.sepet || 0) + ' · ✅ ' + u.adet + (b.nakit ? ' · ' + TL(b.nakit) : '') : '👁 ' + u.blur + ' · ✅ ' + u.adet + (b.nakit ? ' · ' + TL(b.nakit) : '')); }) : bos(H.donenKaynak === 'sepet' ? 'Bu grupta ürün yok' : 'Sepet verisi henüz birikmedi; bu liste ham blur’a dayanır'), H.donenKaynak === 'sepet' ? 'Müşteri sepete eklemiş ama yarısından azı satılmış → fiyat, taksit veya kampanya gözden geçirilmeli. (Sepet verisi yeni kayıtlardan birikir.)' : 'Dikkat: blur yalnız fiyat görme demektir, müşteri ilgisi sayılmaz; gösterge olarak okuyun. Sepet verisi birikince bu kart sepete göre çalışır.', H.donen.length);
+  h += urunKarar('🏆 Vitrin şampiyonları', H.vitrin.length ? sirala('vitrin', H.vitrin, u => satir(u, '✅ ' + u.adet + ' adet · ' + TL(u.ciro))) : bos('Bu grupta ürün yok'), 'Seçili aralıkta en çok satanlar (blur değil, gerçek satış) → stoğu eksik bırakmayın, vitrinde tutun.', H.vitrin.length);
+  h += urunKarar('💎 Sessiz değerler', H.sessiz.length ? sirala('sessiz', H.sessiz, u => satir(u, '✅ ' + u.adet + ' adet · ' + TL(u.ciro))) : bos('Bu grupta ürün yok'), 'Az adetle satılıp ciroya iyi katkı yapan ürünler (yüksek değerli, düşük adetli) → öne çıkarmaya değer.', H.sessiz.length);
   const esikler = [0, 1000, 5000, 10000, 25000].map(v => '<option value="' + v + '"' + (D.stokEsik === v ? ' selected' : '') + '>' + (v ? '≥ ' + N(v) + ' ₺' : 'Tümü') + '</option>').join('');
   const oluTop = H.olu.reduce((a, u) => a + u.deger, 0), kisa = gunFark(D.bas, D.bit) + 1 < 60;
-  h += urunKarar('🧊 Hareketsiz stok', '<div class="an-row"><span class="an-lb">Fiyat eşiği</span><select id="an-esik">' + esikler + '</select></div>' + (H.olu.length ? '<div class="an-big">' + H.olu.length + ' ürün · ' + TL(oluTop) + ' stok değeri</div>' + sirala('olu', H.olu, u => satir(u, 'Stok ' + u.stok + ' · ' + TL(u.nakit)), 10) : bos((W._cachedUrunler || []).length === 0 ? 'Ürün listesi yüklenemedi' : 'Bu eşikte hareketsiz stok yok')), 'Seçili aralıkta hiç bakılmamış ve hiç satılmamış, stoğu olan ürünler (stok değeri sırasıyla).' + (kisa ? ' <b>Güvenilir sonuç için 90 gün veya “Tümü” seçin.</b>' : ''), H.olu.length);
+  h += urunKarar('🧊 Hareketsiz stok', '<div class="an-row"><span class="an-lb">Fiyat eşiği</span><select id="an-esik">' + esikler + '</select></div>' + (H.olu.length ? '<div class="an-big">' + H.olu.length + ' ürün · ' + TL(oluTop) + ' stok değeri</div>' + sirala('olu', H.olu, u => satir(u, 'Stok ' + u.stok + ' · ' + TL(u.nakit)), 10) : bos((W._cachedUrunler || []).length === 0 ? 'Ürün listesi yüklenemedi' : 'Bu eşikte hareketsiz stok yok')), 'Seçili aralıkta hiç satılmamış, stoğu olan ürünler (stok değeri sırasıyla; blur dikkate alınmaz).' + (kisa ? ' <b>Güvenilir sonuç için 90 gün veya “Tümü” seçin.</b>' : ''), H.olu.length);
   if (H.birlikte.length) h += kart('🧺 Birlikte satılanlar', H.birlikte.map(([k, n]) => '<div class="an-ur"><span>' + esc(k) + '</span><b>' + n + ' satış</b></div>').join(''), 'Aynı satışta görülen ürün gamı çiftleri.');
   return h;
 }
@@ -213,24 +234,25 @@ function personelHtml(H) {
     const ind = tl ? Math.max(0, (tl - tn) / tl * 100) : 0;
     const pay = Math.round(k.ciro / toplam * 100), az = k.adet < 5;
     const nk = {}; k.liste.forEach(s => { const n = nokta(s); nk[n] = (nk[n] || 0) + 1; }); const nkTop = Object.entries(nk).sort((a, b) => b[1] - a[1])[0];
-    const ots = H.logs.filter(l => String(l.personelId || '').toLowerCase() === k.eposta || String(l.personelAd || '').trim() === k.gorunen);
-    const on = ots.reduce((a, l) => a + (l._isAggregate ? l._oturumSayisi || 0 : 1), 0);
+    const pp = H.pers[k.eposta] || H.pers[String(k.gorunen || '').trim()] || null;
     h += '<div class="an-pc"><div class="an-ph"><span class="an-rk">' + (i + 1) + '</span><div><b>' + esc(k.gorunen) + '</b><small>' + (nkTop ? esc(nkTop[0]) : '') + (az ? ' · az veri' : '') + '</small></div><span class="an-pp">%' + pay + '</span></div>' +
       '<div class="an-pb"><i style="width:' + Math.max(3, Math.round(k.ciro / mx * 100)) + '%"></i></div>' +
-      '<div class="an-pg"><div><small>Ciro</small><b>' + TL(k.ciro) + '</b></div><div><small>Satış</small><b>' + k.adet + '</b></div><div><small>Ort. sepet</small><b>' + TL(k.sepet) + '</b></div><div><small>Ürün / satış</small><b>' + r1(k.kalemOrt) + '</b></div><div><small>İndirim</small><b>%' + r1(ind) + '</b></div>' + (on ? '<div><small>Müşteri oturumu</small><b>' + on + '</b></div>' : '') + '</div></div>';
+      '<div class="an-pg"><div><small>Ciro</small><b>' + TL(k.ciro) + '</b></div><div><small>Satış</small><b>' + k.adet + '</b></div><div><small>Ort. sepet</small><b>' + TL(k.sepet) + '</b></div><div><small>Ürün / satış</small><b>' + r1(k.kalemOrt) + '</b></div><div><small>İndirim</small><b>%' + r1(ind) + '</b></div>' + (pp && pp.temas ? '<div><small>Temas</small><b>' + pp.temas + '</b></div><div><small>Satışa dönen</small><b>' + Math.min(pp.satis, pp.temas) + '</b></div><div><small>Dönüşüm</small><b>%' + Math.round(Math.min(pp.satis, pp.temas) / pp.temas * 100) + '</b></div>' : '') + (pp && pp.ham ? '<div><small>Ham bakış</small><b>' + pp.ham + '</b></div>' : '') + '</div></div>';
   });
-  return h + '</div><div class="an-pn">Sıralama ciroya göredir. “İndirim”, liste fiyatına göre verilen ortalama indirimdir; marka kampanyası farkı da içerebilir. 5’ten az satışı olanlar “az veri” olarak işaretlenir.</div>';
+  return h + '</div><div class="an-pn">Sıralama ciroya göredir. “İndirim”, liste fiyatına göre verilen ortalama indirimdir; marka kampanyası farkı da içerebilir. 5’ten az satışı olanlar “az veri” olarak işaretlenir. <b>Temas</b> = sepeti açılan müşteri oturumu; <b>Dönüşüm</b> = temasın satışa dönme oranı; <b>Ham bakış</b> = yalnız fiyat açıp sepet oluşturmayan blur (müşteri sayılmaz).</div>';
 }
 
 function zamanHtml(H) {
   const gunSec = '<div class="an-row">' + [['hepsi', 'Tüm günler'], ['haftaici', 'Hafta içi'], ['haftasonu', 'Hafta sonu']].map(([k, e]) => '<button class="an-chip' + (D.gun === k ? ' on' : '') + '" data-an-gun="' + k + '">' + e + '</button>').join('') + '</div>';
-  const mx = Math.max(1, ...H.saatSatis, ...H.saatKacti);
-  let sat = ''; for (let s = 8; s <= 22; s++) sat += '<div class="an-hr"><span>' + String(s).padStart(2, '0') + '</span><div class="an-ht"><i class="g" style="width:' + Math.round(H.saatSatis[s] / mx * 100) + '%"></i><i class="r" style="width:' + Math.round((H.saatKacti[s] || 0) / mx * 100) + '%"></i></div><b>' + H.saatSatis[s] + ' <em>/ ' + (H.saatKacti[s] || 0) + '</em></b></div>';
-  let h = kart('⏰ Saatlere göre satış ve kaçan', gunSec + '<div class="an-lg"><i class="g"></i> Satış (gerçek) <i class="r"></i> Satışsız ayrılan (oturum)</div>' + sat + (H.vardiya ? '<div class="an-tip">💡 ' + esc(H.vardiya) + '</div>' : ''), 'Sağdaki sayılar: satış / satışsız ayrılan. Satışsız sayısı oturum kaydından gelir.');
+  const tm = H.A && H.temasN != null ? H.temasN : 0, don = H.temasN ? Math.round(Math.min(H.temasSatis, H.temasN) / H.temasN * 100) : 0;
+  let h = kart('🤝 Müşteri teması ve dönüşüm', '<div class="an-grid"><div class="an-kpi"><div class="an-kl">TEMAS</div><div class="an-kv">' + H.temasN + '</div><div class="an-ks"><span>sepeti açılan müşteri</span></div></div><div class="an-kpi"><div class="an-kl">SATIŞA DÖNEN</div><div class="an-kv">' + Math.min(H.temasSatis, H.temasN) + '</div><div class="an-ks"><span>%' + don + ' dönüşüm</span></div></div><div class="an-kpi"><div class="an-kl">HAM BAKIŞ</div><div class="an-kv">' + H.hamN + '</div><div class="an-ks"><span>yalnız fiyat açıldı</span></div></div><div class="an-kpi"><div class="an-kl">OTOMATİK KAPANAN</div><div class="an-kv">' + H.otoN + '</div><div class="an-ks"><span>1 saat hareketsiz</span></div></div></div>', 'Temas = sepet oluşturulan oturum. Ham bakış (yalnız blur) müşteri sayılmaz. Otomatik kapananlar kaçan/neden sayımına girmez.' + (H.temasBilinmez ? ' ' + H.temasBilinmez + ' eski oturumda temas bilgisi kayıtlı değil, bu yüzden dahil edilmedi.' : ''));
+  const mx = Math.max(1, ...H.saatSatis.slice(10, 23), ...H.saatTemas.slice(10, 23));
+  let sat = ''; for (let s = 10; s <= 22; s++) sat += '<div class="an-hr"><span>' + String(s).padStart(2, '0') + '</span><div class="an-ht"><i class="g" style="width:' + Math.round(H.saatSatis[s] / mx * 100) + '%"></i><i class="r" style="width:' + Math.round((H.saatTemas[s] || 0) / mx * 100) + '%;background:#2563eb"></i></div><b>' + H.saatSatis[s] + ' <em>/ ' + (H.saatTemas[s] || 0) + '</em></b></div>';
+  h += kart('⏰ Saatlere göre satış ve temas', gunSec + '<div class="an-lg"><i class="g"></i> Satış (gerçek) <i class="r" style="background:#2563eb"></i> Temas (sepet açılan müşteri)</div>' + sat + (H.vardiya ? '<div class="an-tip">💡 ' + esc(H.vardiya) + '</div>' : ''), 'Sağdaki sayılar: satış / temas. Yalnız mesai saatleri (10–22) gösterilir; blur açılışları sayılmaz. Temas saati 10 Aralık sonrası kayıtlardan görünür, eski günlerde yalnız satış gösterilir.');
   const gm = Math.max(1, ...H.gunCiro);
   h += kart('📅 Haftanın günleri', [1, 2, 3, 4, 5, 6, 0].map(g => bar(GUN[g], H.gunCiro[g], gm, TL(H.gunCiro[g]) + ' <small>· ' + H.gunAdet[g] + ' satış</small>', '#7c3aed')).join(''));
   const nm = Math.max(1, ...H.nedenler.map(x => x[1]));
-  h += kart('🚪 Satışsız ayrılma nedeni', H.nedenler.length ? H.nedenler.map(([n, c]) => bar(esc(n), c, nm, c + ' kişi', '#dc2626')).join('') : bos('Neden girilen kayıt yok'), H.nedenYok ? H.nedenYok + ' kayıtta neden belirtilmemiş; bu yüzden nedenler yön gösterir, kesin sonuç değildir. Kaçan ciro tahmini yapılmaz.' : '');
+  h += kart('🚪 Satışsız ayrılma nedeni', H.nedenler.length ? H.nedenler.map(([n, c]) => bar(esc(n), c, nm, c + ' kişi', '#dc2626')).join('') : bos('Neden girilen kayıt yok'), (H.nedenler.some(x => x[0] === 'Sadece Bilgi Aldı') ? 'ℹ️ “Sadece Bilgi Aldı” eski kayıtlarda hem elle seçilenleri hem otomatik kapanışları içerir; yeni kayıtlarda otomatik kapanış ayrıldı, buton da “Fiyat Sordu (Takip Yok)” oldu. ' : '') + (H.nedenYok ? H.nedenYok + ' kayıtta neden belirtilmemiş; bu yüzden nedenler yön gösterir, kesin sonuç değildir. Kaçan ciro tahmini yapılmaz.' : '')) + (H.notlar.length ? '<div class="an-sub" style="margin-top:8px">Personel notları (hedef fiyat / rakip)</div>' + H.notlar.map(x => '<div class="an-ur"><span>' + esc(x.n) + '</span><span>' + esc(x.t) + '</span></div>').join('') : '');
   return h;
 }
 
