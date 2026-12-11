@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.73-20261211-2344';
+const APP_BUILD_VERSION = 'V12.74-20261212-0031';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -2327,27 +2327,23 @@ async function loadData() {
 }
 
 
-// ═══ V12.66 — DESTEKLER (Excel DESTEKLER sayfası → data/destekler.json) ═══
+// ═══ V12.66/V12.74 — DESTEKLER (Admin → Prim → Özel ürün primi → Toplu yönetim; prim ayarı meta/primAyarlar.destekler) ═══
 // firma (⌗, karlılık feragatı) ve marka (⎇, sübvansiyon) destekleri ürün Açıklama'sına kampanya söz dizimiyle eklenir;
 // prim destekleri prim ayarına (AYAR.ekstra, kaynak:'excel') eklenir. Adet limiti MAĞAZA GENELİ: Firestore destekSayac/{ID}.
-let _destekListe = [], _destekSayac = {}, _destekHazir = false;
+let _destekListe = [], _destekSayac = {};
 async function destekYukle() {
-  try {
-    const r = await fetch(dataUrl('destekler.json'), { cache: 'no-cache' });
-    if (r.ok) { const j = safeJSON(await r.text()); window._destekHam = j; _destekHazir = true; }
-  } catch (e) { console.warn('destekler.json:', e && e.message); }
   try {
     if (_db && currentUser) { const sn = await getDocs(collection(_db, 'destekSayac')); const o = {}; sn.forEach(d => { o[d.id] = d.data(); }); _destekSayac = o; }
   } catch (e) { console.warn('destekSayac:', e && e.message); }
   destekUygula(0);
 }
+window.destekYenile = () => { destekYukle(); };   // prim ayarı (destekler) yüklenince/kaydedilince çağrılır
 function destekUygula(deneme) {
   const D = window.Prim;
-  if (!D || !D.destekHazirla) { if ((deneme || 0) < 40) setTimeout(() => destekUygula((deneme || 0) + 1), 250); return; }
+  if (!D || !D.destekListe) { if ((deneme || 0) < 40) setTimeout(() => destekUygula((deneme || 0) + 1), 250); return; }
   try {
-    _destekListe = D.destekHazirla(window._destekHam || []);
+    _destekListe = D.destekListe();
     window._destekListeGlobal = _destekListe; window._destekSayacGlobal = _destekSayac;
-    D.destekPrimUygula([]);   // V12.72: prim destekleri artık panelden (Özel ürün primi) yönetilir; Excel'deki prim satırları okunmaz
     const gun = D.bugun(); let degisti = false;
     (allProducts || []).forEach(it => {
       const kk = Object.keys(it).find(k => norm(k) === 'kod') || 'kod', dk = Object.keys(it).find(k => norm(k) === 'aciklama') || 'Aciklama';   // ürün alanları Kod/Aciklama (büyük harfli) olabilir

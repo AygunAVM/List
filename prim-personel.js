@@ -6,7 +6,7 @@
 //   · Satışa damga (window.Prim.damga) — app.js yalnız bunu çağırır
 //  CSS'ini kendi içine enjekte eder. Dil: personelin anlayacağı sade Türkçe.
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.73-20261211-2344';
+import * as P from './prim.js?v=V12.74-20261212-0031';
 export { P };
 
 const W = window;
@@ -29,10 +29,7 @@ let AYAR = (() => { const o = lsOku(LS_AYAR); return P.ayarBirlestir(o && o.ayar
 let ayarZaman = (lsOku(LS_AYAR) || {}).ts || 0, ayarYukleniyor = null;
 export const ayar = () => AYAR;
 const noktaDagit = () => { try { if (AYAR.noktaKaynak === 'prim') { window._primNoktalarBekleyen = AYAR.noktalar; if (window.PrimNoktaUygula) window.PrimNoktaUygula(AYAR.noktalar); } } catch (_e) { /* yoksay */ } };   // V12.3: satış noktaları + mağaza harfleri tek kaynak = prim ayarı
-let DESTEK_EK = [];   // V12.66: Excel DESTEKLER prim satırları (kaynak:'excel') — Firestore'a yazılmaz
-const destekKat = a => { const kayitli = (a.ekstra || []).filter(e => e.kaynak !== 'excel'), idler = new Set(kayitli.map(e => e.id).filter(Boolean)); a.ekstra = kayitli.concat(DESTEK_EK.filter(e => !idler.has(e.id))); return a; };
-export function destekPrimUygula(liste) { DESTEK_EK = P.destekPrimEkstra(liste); destekKat(AYAR); }
-export function ayarUygula(a) { AYAR = destekKat(P.ayarBirlestir(a)); ayarZaman = Date.now(); lsYaz(LS_AYAR, { ts: ayarZaman, ayar: a }); noktaDagit(); }
+export function ayarUygula(a) { AYAR = P.ayarBirlestir(a); ayarZaman = Date.now(); lsYaz(LS_AYAR, { ts: ayarZaman, ayar: a }); noktaDagit(); try { if (W.destekYenile) W.destekYenile(); } catch (_e) { /* destek yenilemesi ayarı engellemez */ } }
 noktaDagit();
 export async function ayarYukle(zorla) {
   if (!zorla && Date.now() - ayarZaman < TTL) return AYAR;
@@ -616,6 +613,6 @@ export function baslat() {
   if (!kuruldu) { kuruldu = true; setTimeout(dugme, 1500); setTimeout(dugme, 6000); }
 }
 
-W.Prim = { urunPrim, damga: damgala, indirimLimit: kal => P.indirimLimitHesapla(AYAR, kal), ayar, ayarYukle, baslat, sepetKocluk, rozet, ac, kapat, sozluk: SOZLUK, puan: puanYaz, satisKutla, konfeti, haftaPopup, sorunTara: sl => P.satisSorunlari(sl), destekHazirla: P.destekHazirla, destekAciklamaEkle: P.destekAciklamaEkle, destekKullanimi: P.destekKullanimi, destekKalan: P.destekKalan, destekLimit: P.destekLimit, destekDurum: P.destekDurum, destekPrimUygula, bugun: () => P.gunStr(Date.now()), versiyon: 'V12.11' };
+W.Prim = { urunPrim, damga: damgala, indirimLimit: kal => P.indirimLimitHesapla(AYAR, kal), ayar, ayarYukle, baslat, sepetKocluk, rozet, ac, kapat, sozluk: SOZLUK, puan: puanYaz, satisKutla, konfeti, haftaPopup, sorunTara: sl => P.satisSorunlari(sl), destekHazirla: P.destekHazirla, destekAciklamaEkle: P.destekAciklamaEkle, destekKullanimi: P.destekKullanimi, destekKalan: P.destekKalan, destekLimit: P.destekLimit, destekDurum: P.destekDurum, destekListe: () => P.destekHazirla(AYAR.destekler), bugun: () => P.gunStr(Date.now()), versiyon: 'V12.11' };
 // Modül yüklendiğinde oturum zaten açıksa (sayfa yenileme) otomatik başlat
 setTimeout(() => { try { baslat(); } catch (_e) { /* yoksay */ } }, 2500);
