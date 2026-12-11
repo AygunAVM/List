@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.70-20261211-1520';
+const APP_BUILD_VERSION = 'V12.71-20261211-1541';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -4270,7 +4270,7 @@ function destekRozetHtml(u) {
       if (d.tur === 'prim' || String(d.kod) !== kod || D.destekDurum(L, d, S, gun) !== 'aktif') return;
       const lim = D.destekLimit(L, d.id), kal = D.destekKalan(L, d.id, S);
       const v = encodeURIComponent(JSON.stringify({ id: d.id, ad: d.ad, tur: d.tur, tutar: fmt(d.tutar), kalan: kal, lim: lim, bit: d.bit }));
-      out.push('<button type="button" class="dz dz-' + d.tur + '" data-dz="' + v + '" aria-label="Destek detayı"><span class="dz-ik">' + (d.tur === 'marka' ? '◆' : '✦') + '</span><span class="dz-ad">' + (d.tur === 'marka' ? 'Marka Desteği' : 'Özel Fiyat') + '</span>' + (lim > 0 ? '<span class="dz-kal">' + kal + '/' + lim + '</span>' : '') + '</button>');
+      out.push('<button type="button" class="dz dz-' + d.tur + '" data-dz="' + v + '" aria-label="Destek detayı"><span class="dz-ik">' + (d.tur === 'marka' ? '◆' : '✦') + '</span><span class="dz-ad">' + _esc(d.ad || (d.tur === 'marka' ? 'Marka Desteği' : 'Özel Fiyat')) + '</span>' + (lim > 0 ? '<span class="dz-kal">' + kal + '/' + lim + '</span>' : '') + '</button>');
     });
     return out.join('');
   } catch (_e) { return ''; }
@@ -4282,8 +4282,8 @@ document.addEventListener('click', function (e) {
   try {
     if (b.classList.contains('dz')) {
       const d = JSON.parse(decodeURIComponent(b.dataset.dz)), bt = d.bit ? d.bit.slice(8, 10) + '.' + d.bit.slice(5, 7) + '.' + d.bit.slice(0, 4) : '';
-      h = '<div class="cz-ust"><b>' + (d.tur === 'marka' ? '◆ Marka desteği' : '✦ Özel fiyat') + '</b><button type="button" class="cz-x-btn" aria-label="Kapat">✕</button></div>'
-        + '<div class="dz-pop dz-pop-' + d.tur + '"><div class="dz-pop-t">−' + _esc(d.tutar) + ' ₺</div><div class="dz-pop-a">' + _esc(d.ad || d.id) + '</div>'
+      h = '<div class="cz-ust"><b>' + (d.tur === 'marka' ? '◆ ' : '✦ ') + _esc(d.ad || (d.tur === 'marka' ? 'Marka desteği' : 'Özel fiyat')) + '</b><button type="button" class="cz-x-btn" aria-label="Kapat">✕</button></div>'
+        + '<div class="dz-pop dz-pop-' + d.tur + '"><div class="dz-pop-t">−' + _esc(d.tutar) + ' ₺</div><div class="dz-pop-a">' + (d.tur === 'marka' ? 'Marka desteği' : 'Özel fiyat') + '</div>'
         + '<div class="dz-pop-s">' + (d.lim > 0 ? '<span>Kalan <b>' + d.kalan + ' / ' + d.lim + '</b> adet</span>' : '<span>Adet sınırı yok</span>') + (bt ? '<span>' + bt + '\'e kadar</span>' : '') + '</div>'
         + '<div class="dz-pop-n">Sepette <b>kampanyalar</b> bölümünden seçilir; seçince fiyattan düşer.</div></div>';
     } else {

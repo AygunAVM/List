@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.70-20261211-1520';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.70-20261211-1520';
+import * as P from './prim.js?v=V12.71-20261211-1541';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.71-20261211-1541';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -1108,9 +1108,11 @@ function urunSecAc(idx) {
 const ozArsivMi = e => !!(e && (e.arsiv === true || (e.bit && e.bit < P.gunStr(Date.now()))));
 function ozArsivHtml() {
   const T = taslak, liste = (T.ekstra || []).map((e, i) => [e, i]).filter(([e]) => ozArsivMi(e));
-  if (!liste.length) return '';
+  const xlBitti = xlPrim().filter(ozArsivMi), kayitliId = new Set((T.ekstra || []).map(e => e.id).filter(Boolean));
+  const xlHtml = xlBitti.length ? '<details class="pa2-oz-arsiv" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">📗 Excel\'den gelen biten primler (' + xlBitti.length + ')</summary><p class="pa-not">Excel satırı silinirse bu primler geçmiş hesaptan da kaybolur. Önce <b>Arşive aktar</b> ile panele kopyalayın, sonra <b>Kaydet</b>; ardından Excel\'den silebilirsiniz.</p>' + xlBitti.map(xlKart).join('') + '<button type="button" class="pa-btn" id="pa-xl-arsiv">📥 Arşive aktar (' + xlBitti.filter(e => !kayitliId.has(e.id)).length + ')</button></details>' : '';
+  if (!liste.length) return xlHtml;
   const kir = (sonuc && sonuc.ozelKirilim) || {};
-  return '<details class="pa2-oz-arsiv" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">📁 Geçmiş özel primler (' + liste.length + ')</summary>'
+  return xlHtml + '<details class="pa2-oz-arsiv" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">📁 Geçmiş özel primler (' + liste.length + ')</summary>'
     + '<p class="pa-not">Vitrinde ve sepette görünmez; geçmiş teslimlerin hesabında aynen durur. "Seçili dönem etkisi" Hesap ekranında seçili ayın/dönemin rakamıdır.</p>'
     + liste.map(([e, i]) => { const k = kir[P.ozelAnahtar(e)]; return '<div class="pa2-oz-k" style="opacity:.92"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>⭐ ' + esc(e.kod || '?') + ' · ' + esc(urunAdi(e.kod) || e.ad || '') + '</b><span style="font-size:.78rem;color:#888">' + esc(e.bas || '?') + ' → ' + esc(e.bit || '?') + '</span></div>'
       + '<div style="font-size:.82rem;margin:6px 0">' + (e.mod === 'tekil' ? '🎯 Tekil' : '➕ Ek') + ' · ' + esc(e.tutar || 0) + ' ₺ / adet' + (e.ad ? ' · ' + esc(e.ad) : '') + ' · <b>Seçili dönem etkisi:</b> ' + (k ? k.adet + ' adet · ' + TL2(k.tutar) : (sonuc ? 'yok' : 'Hesap ekranını bir kez çalıştırın')) + '</div>'
@@ -1141,17 +1143,25 @@ async function indirimKodIslem(uret) {
 }
 function urunEk(kod) { const u = urunListesi().find(x => uKod(x) === String(kod).trim()); if (!u) return ''; return [uAlan(u, 'marka'), uGam(u)].filter(Boolean).join(' · '); }
 function destekListeHtml() {
-  const L = window._destekListeGlobal || [], S = window._destekSayacGlobal || {}, gun = P.gunStr(Date.now());
-  if (!L.length) return '<div class="pa-kart"><h4>🎯 Destekler (Excel → destekler.json)</h4><p class="pa-not">Henüz destek yok. Excel\'de <b>DESTEKLER</b> sayfasını doldurup VBA ile gönderin (yalnız okunur liste; düzenleme Excel\'den yapılır).</p></div>';
+  const L = (window._destekListeGlobal || []).filter(d => d.tur !== 'prim'), S = window._destekSayacGlobal || {}, gun = P.gunStr(Date.now());
+  if (!L.length) return '<div class="pa-kart"><h4>🎯 Firma ve marka destekleri (Excel)</h4><p class="pa-not">Henüz firma/marka desteği yok. Excel\'de <b>DESTEKLER</b> sayfasını doldurup VBA ile gönderin. Prim destekleri aşağıdaki <b>Özel ürün primi</b> bölümünde görünür.</p></div>';
   const tur = { firma: '🏷 Firma (karlılık feragatı)', marka: '🏭 Marka sübvansiyonu', prim: '⭐ Prim' }, dur = { aktif: '🟢 Aktif', bitti: '⚪ Bitti', bekliyor: '🟡 Başlamadı', tukendi: '🔴 Limit doldu' };
   const sat = L.map(d => { const st = P.destekDurum(L, d, S, gun), lim = P.destekLimit(L, d.id), ku = Number((S[d.id] && S[d.id].kullanilan) || 0), ns = Object.keys((S[d.id] && S[d.id].satislar) || {}).length;
     return '<tr><td><b>' + esc(d.id) + '</b><br><small>' + esc(d.ad) + '</small></td><td>' + tur[d.tur] + '</td><td>' + esc(d.kod) + '<br><small>' + esc(urunAdi(d.kod) || '') + '</small>' + (urunEk(d.kod) ? '<br><small style="opacity:.7">' + esc(urunEk(d.kod)) + '</small>' : '') + '</td><td>' + (d.tur === 'prim' ? esc(d.puan) + ' puan<br><small>' + (d.mod === 'tekil' ? 'Tekil' : 'Üstüne') + '</small>' : TL(d.tutar)) + '</td><td>' + (lim > 0 ? ku + ' / ' + lim + '<br><small>' + ns + ' satış</small>' : '—') + '</td><td><small>' + esc(d.bas || '…') + '<br>' + esc(d.bit || '…') + '</small></td><td>' + dur[st] + '</td></tr>'; }).join('');
-  return '<div class="pa-kart pa-kaydir"><h4>🎯 Destekler (Excel → destekler.json)</h4><p class="pa-not">Yalnız okunur. Düzenleme / ekleme Excel\'in DESTEKLER sayfasından yapılır. Adet limiti mağaza geneli ortaktır (aynı ID tek havuz); limit dolunca destek satış ekranından kalkar. Süresi geçenler Excel\'de <b>prim ayı kapanana kadar</b> silinmemelidir.</p><table class="pa-tab" style="width:100%;font-size:.78rem"><thead><tr><th>ID</th><th>Tür</th><th>Ürün</th><th>Tutar</th><th>Kullanılan</th><th>Tarih</th><th>Durum</th></tr></thead><tbody>' + sat + '</tbody></table></div>';
+  return '<div class="pa-kart pa-kaydir"><h4>🎯 Firma ve marka destekleri (Excel)</h4><p class="pa-not">Yalnız okunur. Düzenleme / ekleme Excel\'in DESTEKLER sayfasından yapılır. Adet limiti mağaza geneli ortaktır (aynı ID tek havuz); limit dolunca destek satış ekranından kalkar.</p><table class="pa-tab" style="width:100%;font-size:.78rem"><thead><tr><th>ID</th><th>Tür</th><th>Ürün</th><th>Tutar</th><th>Kullanılan</th><th>Tarih</th><th>Durum</th></tr></thead><tbody>' + sat + '</tbody></table></div>';
 }
 function ozelHtml() { return destekListeHtml() + ozelHtml0(); }
+const xlPrim = () => (ayar().ekstra || []).filter(e => e.kaynak === 'excel');
+function xlKart(e) {
+  return '<div class="pa2-oz-k pa2-oz-xl" style="border-left:4px solid #16a34a"><div class="pa2-oz-ust"><span class="pa2-oz-yildiz">⭐</span><b>' + esc(e.ad || '') + '</b><span style="margin-left:auto;font-size:.68rem;font-weight:800;padding:2px 8px;border-radius:999px;background:#dcfce7;color:#166534">📗 Excel · salt okunur</span></div>'
+    + '<div class="pa2-urunsec" style="pointer-events:none"><span class="pa2-us-kod">' + esc(e.kod) + '</span><span class="pa2-us-ad">' + esc(urunAdi(e.kod) || 'Ürün listede yok') + '</span><span class="pa2-us-prim">' + normalPrimYazi(e.kod) + '</span></div>'
+    + '<div style="font-size:.8rem;margin:6px 0;opacity:.85">' + esc(e.bas || '…') + ' → ' + esc(e.bit || '…') + '</div>'
+    + '<div class="pa2-oz-ip">' + (e.mod === 'tekil' ? '<b>Tekil:</b> normal prim yerine <b>' + esc(e.tutar) + ' puan / adet</b>.' : '<b>Ek:</b> normal prim + <b>' + esc(e.tutar) + ' puan / adet</b>.') + '</div></div>';
+}
 function ozelHtml0() {
   const T = taslak;
   const ozelH = '<div class="pa-kart pa-kaydir pa2-ozel"><h4>Özel ürün primi (tarihli, vitrinde ⭐ rozet)</h4><p class="pa-not">Seçilen tarih aralığında <b>teslim edilen</b> satışlara uygulanır; vitrinde ⭐ rozetiyle görünür. Tutar <b>adet başına</b>dır. Satış indirimli yapılmışsa özel prim de aynı oranda düşer.</p>'
+    + xlPrim().filter(e => !ozArsivMi(e)).map(xlKart).join('') + (xlPrim().length ? '<p class="pa-not" style="margin:2px 0 8px">📗 Yeşil kartlar Excel DESTEKLER sayfasından gelir (düzenleme Excel\'den). Aşağıdakiler panelden elle girilenlerdir.</p>' : '')
     + T.ekstra.map((e, i) => ozArsivMi(e) ? '' : '<div class="pa2-oz-k"><div class="pa2-oz-ust"><span class="pa2-oz-yildiz">⭐</span>' + onoff(['ekstra', i, 'aktif'], e.aktif !== false, 'Aktif') + '<button type="button" class="pa-btn gri" style="padding:6px 10px;font-size:.78rem;white-space:nowrap" data-pa-ekstra-arsiv="' + i + '" title="Bitir ve arşive al (geçmiş hesaplar korunur)">📁 Arşive al</button></div>'
       + '<button type="button" class="pa2-urunsec" data-pa-urunsec="' + i + '">' + (e.kod ? '<span class="pa2-us-kod">' + esc(e.kod) + '</span><span class="pa2-us-ad">' + esc(urunAdi(e.kod) || 'Ürün listede yok') + '</span><span class="pa2-us-prim">' + (normalPrimYazi(e.kod)) + '</span>' : '<span class="pa2-us-bos">🔎 Ürün seç (kod, ad veya gam ile ara)</span>') + '<span class="pa2-us-ok">›</span></button>'
       + '<div class="pa2-oz-g" style="grid-template-columns:1fr"><label><small>Açıklama (opsiyonel)</small>' + metin(['ekstra', i, 'ad'], e.ad, 'Kampanya adı') + '</label></div>'
@@ -1389,6 +1399,11 @@ function olayBagla() {
     if (d.paSigDaha) { sigAcik = !sigAcik; return yeniden(); }
     if (d.paSigGit) { acikKisi = d.paSigGit; alt = 'hesap'; yeniden(); const e2 = document.querySelector('.pa2-kisi.acik'); if (e2 && e2.scrollIntoView) e2.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (d.paUrunsec !== undefined) return urunSecAc(Number(d.paUrunsec));
+    if (t.id === 'pa-xl-arsiv') {
+      const idler = new Set((taslak.ekstra || []).map(e => e.id).filter(Boolean)); let n = 0;
+      xlPrim().filter(ozArsivMi).forEach(e => { if (idler.has(e.id)) return; const k = JSON.parse(JSON.stringify(e)); delete k.kaynak; k.arsiv = true; k.aktif = true; taslak.ekstra.push(k); n++; });
+      mesaj = n ? '📥 ' + n + ' Excel primi arşive aktarıldı. Kalıcı olması için en alttan Kaydet\'e basın.' : 'Aktarılacak yeni satır yok.'; return yeniden();
+    }
     if (t.id === 'pa-ekstra-ekle') { taslak.ekstra.push({ kod: '', ad: '', tutar: '', bas: P.gunStr(Date.now()), bit: '', aktif: true, mod: 'ek' }); return yeniden(); }
     if (t.id === 'pa-ik-uret' || t.id === 'pa-ik-liste') return indirimKodIslem(t.id === 'pa-ik-uret');
     if (d.paEkstraArsiv !== undefined) { const e = taslak.ekstra[Number(d.paEkstraArsiv)]; if (e) { const bg = P.gunStr(Date.now()); e.arsiv = true; if (!e.bit || e.bit > bg) e.bit = bg; } mesaj = 'Arşive alındı (bugün bitti). Kalıcı olması için en alttan "Ayarları kaydet".'; return yeniden(); }
