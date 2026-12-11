@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.68-20261211-1407';
+const APP_BUILD_VERSION = 'V12.70-20261211-1520';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -2803,7 +2803,7 @@ function renderTable(searchVal) {
     const tr = document.createElement('tr');
     tr.innerHTML = 
       '<td class="td-add-cell">' + btnHtml + '</td>' +
-      '<td>' + sigortaRozetHtml(u, isSahaPersonel() || isDestek()) + '<span class="product-name">' + (u[urunKey]||'') + '</span>' + (window.Prim ? window.Prim.rozet(u.Kod) : '') + (u._campAraRol ? _rolRozetHTML(u._campAraRol) : '') + (u[descKey]?_campRozetHtml(u[descKey]):'') + '</td>' +
+      '<td>' + sigortaRozetHtml(u, isSahaPersonel() || isDestek()) + '<span class="product-name">' + (u[urunKey]||'') + '</span>' + (window.Prim ? window.Prim.rozet(u.Kod) : '') + destekRozetHtml(u) + (u._campAraRol ? _rolRozetHTML(u._campAraRol) : '') + (((u._acikOrj !== undefined ? u._acikOrj : u[descKey]) && (u._acikOrj !== undefined ? u._acikOrj : u[descKey]) !== '-') ? _campRozetHtml(u._acikOrj !== undefined ? u._acikOrj : u[descKey]) : '') + '</td>' +
       '<td class="' + sc + '">' + stok + '</td>' +
       (isSahaPersonel() || isDestek()
         ? ('<td class="td-price price-blur td-nakit-wrap" data-urun="' + (u[urunKey]||'').replace(/"/g,'&quot;') + '" data-fiyat="' + (u.Nakit||0) + '" onclick="_fyGos(this)">Göster</td>' +
@@ -4254,12 +4254,51 @@ function sigortaSecimHtml(item, idx) {
 // V11.90: ana ürün listesinde sigortası olan (geçerli Bitiş + paket) cihaz için küçük 🛡 rozeti
 function sigortaRozetHtml(p, gizli) {
   const ops = sigortaSecenekleriP(p); if (!ops.length) return '';
-  const ip = ops.map(o => 'SC+ ' + o.yil + 'Y (' + (o.yil === 1 ? 'Ekran' : 'Kırılma') + ') ' + fmt(o.paket)).join(' · ');
-  // V12.66: paket fiyatı logonun yanında; fiyat gizli modunda nakit fiyat açılınca birlikte görünür
-  const fy = ops.map(o => fmt(o.paket)).join(' / ');
-  return '<span class="sig-rozet" title="Sigorta paketi var: ' + ip.replace(/"/g, '') + '">🛡 SC+ <b class="sig-fy' + (gizli ? ' sig-gizli' : '') + '" data-fy="' + fy + '">' + (gizli ? '•••' : fy) + '</b></span>';
+  // V12.69: fiyat satırda görünmez; rozete dokununca paket fiyatları açılır
+  const veri = encodeURIComponent(JSON.stringify(ops.map(o => ({ y: o.yil, t: o.yil === 1 ? 'Ekran koruma' : 'Kırılma güvencesi', f: fmt(o.paket) }))));
+  return '<button type="button" class="sig-rozet sig-tikla" data-sc="' + veri + '" aria-label="SC+ paket fiyatları">🛡 SC+ <i>›</i></button>';
 }
 // ═══ /V11.89 ═══
+// V12.69: destek rozeti (firma = ÖZEL FİYAT, marka = MARKA DESTEĞİ). Tutar rozette görünmez; dokununca açılır.
+function destekRozetHtml(u) {
+  try {
+    const D = window.Prim, L = window._destekListeGlobal || [], S = window._destekSayacGlobal || {};
+    if (!D || !D.destekDurum || !L.length || u == null) return '';
+    const kk = Object.keys(u).find(k => norm(k) === 'kod'); const kod = kk ? String(u[kk]) : ''; if (!kod) return '';
+    const gun = D.bugun(), out = [];
+    L.forEach(d => {
+      if (d.tur === 'prim' || String(d.kod) !== kod || D.destekDurum(L, d, S, gun) !== 'aktif') return;
+      const lim = D.destekLimit(L, d.id), kal = D.destekKalan(L, d.id, S);
+      const v = encodeURIComponent(JSON.stringify({ id: d.id, ad: d.ad, tur: d.tur, tutar: fmt(d.tutar), kalan: kal, lim: lim, bit: d.bit }));
+      out.push('<button type="button" class="dz dz-' + d.tur + '" data-dz="' + v + '" aria-label="Destek detayı"><span class="dz-ik">' + (d.tur === 'marka' ? '◆' : '✦') + '</span><span class="dz-ad">' + (d.tur === 'marka' ? 'Marka Desteği' : 'Özel Fiyat') + '</span>' + (lim > 0 ? '<span class="dz-kal">' + kal + '/' + lim + '</span>' : '') + '</button>');
+    });
+    return out.join('');
+  } catch (_e) { return ''; }
+}
+document.addEventListener('click', function (e) {
+  const b = e.target.closest && e.target.closest('.dz, .sig-tikla'); if (!b) return;
+  e.stopPropagation(); e.preventDefault(); const acikti = document.getElementById('cz-pop') && document.getElementById('cz-pop')._kaynak === b; _czKapat(); if (acikti) return;
+  let h = '';
+  try {
+    if (b.classList.contains('dz')) {
+      const d = JSON.parse(decodeURIComponent(b.dataset.dz)), bt = d.bit ? d.bit.slice(8, 10) + '.' + d.bit.slice(5, 7) + '.' + d.bit.slice(0, 4) : '';
+      h = '<div class="cz-ust"><b>' + (d.tur === 'marka' ? '◆ Marka desteği' : '✦ Özel fiyat') + '</b><button type="button" class="cz-x-btn" aria-label="Kapat">✕</button></div>'
+        + '<div class="dz-pop dz-pop-' + d.tur + '"><div class="dz-pop-t">−' + _esc(d.tutar) + ' ₺</div><div class="dz-pop-a">' + _esc(d.ad || d.id) + '</div>'
+        + '<div class="dz-pop-s">' + (d.lim > 0 ? '<span>Kalan <b>' + d.kalan + ' / ' + d.lim + '</b> adet</span>' : '<span>Adet sınırı yok</span>') + (bt ? '<span>' + bt + '\'e kadar</span>' : '') + '</div>'
+        + '<div class="dz-pop-n">Sepette <b>kampanyalar</b> bölümünden seçilir; seçince fiyattan düşer.</div></div>';
+    } else {
+      const o = JSON.parse(decodeURIComponent(b.dataset.sc));
+      h = '<div class="cz-ust"><b>🛡 SC+ paket fiyatları</b><button type="button" class="cz-x-btn" aria-label="Kapat">✕</button></div>'
+        + '<div class="dz-pop">' + o.map(x => '<div class="sc-sat"><div><b>' + x.y + ' yıl</b><small>' + _esc(x.t) + '</small></div><span>' + _esc(x.f) + ' ₺</span></div>').join('') + '<div class="dz-pop-n">Paket fiyatı cihaz + sigorta toplamıdır; sepette seçilir.</div></div>';
+    }
+  } catch (_e) { return; }
+  const p = document.createElement('div'); p.id = 'cz-pop'; p._kaynak = b; p.innerHTML = h;
+  p.addEventListener('click', ev => { if (ev.target.closest('.cz-x-btn')) _czKapat(); });
+  document.body.appendChild(p);
+  const r = b.getBoundingClientRect(), ph = p.offsetHeight;
+  p.style.top = (r.bottom + 6 + ph > innerHeight ? Math.max(8, r.top - ph - 6) : r.bottom + 6) + 'px';
+}, true);
+
 
 // ─── GLOBAL GRUP HESAPLAMA MOTORU ──────────────────────────────
 // Kurallar:

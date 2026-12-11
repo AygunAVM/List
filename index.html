@@ -60,8 +60,27 @@
 .sig-btn.sig-sec.sig-yok{background:#475569;border-color:#475569;box-shadow:none;color:#fff}
 .sig-rozet{display:inline-block;margin:0 0 2px;padding:1px 7px;border-radius:999px;font-size:.54rem;font-weight:800;letter-spacing:.04em;color:#fff;background:linear-gradient(135deg,#0ea5e9,#1d4ed8);box-shadow:0 1px 4px rgba(29,78,216,.35);vertical-align:middle;white-space:nowrap}
 .product-name + .sig-rozet{margin-left:5px}
-.sig-rozet .sig-fy{font-weight:900;margin-left:3px;letter-spacing:.02em}
-.sig-rozet .sig-fy.sig-gizli{opacity:.7;letter-spacing:.12em}
+.sig-rozet.sig-tikla{border:0;cursor:pointer;font-family:inherit;position:relative;overflow:hidden}
+.sig-rozet.sig-tikla i{font-style:normal;opacity:.8;margin-left:1px}
+.dz{display:inline-flex;align-items:center;gap:4px;margin:0 0 2px 5px;padding:2px 8px 2px 6px;border:0;border-radius:999px;font-family:inherit;font-size:.56rem;font-weight:900;letter-spacing:.07em;text-transform:uppercase;cursor:pointer;vertical-align:middle;white-space:nowrap;position:relative;overflow:hidden;-webkit-tap-highlight-color:transparent}
+.dz::after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-20deg);animation:dzParla 3.6s ease-in-out infinite}
+@keyframes dzParla{0%,55%{left:-60%}100%{left:130%}}
+.dz-firma{color:#3b2300;background:linear-gradient(135deg,#fde68a,#f59e0b 55%,#d97706);box-shadow:0 1px 6px rgba(217,119,6,.45),inset 0 0 0 1px rgba(255,255,255,.45)}
+.dz-marka{color:#fff;background:linear-gradient(135deg,#6d28d9,#4338ca 60%,#1e3a8a);box-shadow:0 1px 6px rgba(67,56,202,.5),inset 0 0 0 1px rgba(255,255,255,.25)}
+.dz .dz-ik{font-size:.62rem;line-height:1}
+.dz .dz-kal{padding:0 5px;border-radius:999px;background:rgba(0,0,0,.18);font-size:.54rem;letter-spacing:.02em}
+.dz-firma .dz-kal{background:rgba(120,53,15,.18)}
+.dz-pop{padding:10px 12px 12px}
+.dz-pop-t{font-size:1.5rem;font-weight:900;letter-spacing:-.02em;line-height:1.1}
+.dz-pop-firma .dz-pop-t{color:#b45309}.dz-pop-marka .dz-pop-t{color:#5b21b6}
+.dz-pop-a{font-size:.74rem;font-weight:700;margin:2px 0 8px;opacity:.85}
+.dz-pop-s{display:flex;gap:8px;flex-wrap:wrap}
+.dz-pop-s span{font-size:.68rem;padding:3px 9px;border-radius:999px;background:rgba(127,127,127,.14)}
+.dz-pop-n{font-size:.64rem;opacity:.7;margin-top:9px;line-height:1.35}
+.sc-sat{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid rgba(127,127,127,.18)}
+.sc-sat small{display:block;font-size:.62rem;opacity:.65;font-weight:500}
+.sc-sat span{font-size:1.05rem;font-weight:900;color:#1d4ed8}
+
 td > .sig-rozet{display:table;margin-bottom:3px}
 </style>
 <style id="v1163-css">
@@ -1264,13 +1283,13 @@ td > .sig-rozet{display:table;margin-bottom:3px}
   </div>
 </div>
 
-<script type="module" src="app.js?v=V12.68-20261211-1407"></script>
-<script type="module" src="sevkiyat.js?v=V12.68-20261211-1407"></script>
-<script type="module" src="gonderim.js?v=V12.68-20261211-1407"></script>
-<script type="module" src="prim-personel.js?v=V12.68-20261211-1407"></script>
-<script type="module" src="prim-admin.js?v=V12.68-20261211-1407"></script>
-<script type="module" src="analiz.js?v=V12.68-20261211-1407"></script>
-<script type="module" src="performans.js?v=V12.68-20261211-1407"></script>
+<script type="module" src="app.js?v=V12.70-20261211-1520"></script>
+<script type="module" src="sevkiyat.js?v=V12.70-20261211-1520"></script>
+<script type="module" src="gonderim.js?v=V12.70-20261211-1520"></script>
+<script type="module" src="prim-personel.js?v=V12.70-20261211-1520"></script>
+<script type="module" src="prim-admin.js?v=V12.70-20261211-1520"></script>
+<script type="module" src="analiz.js?v=V12.70-20261211-1520"></script>
+<script type="module" src="performans.js?v=V12.70-20261211-1520"></script>
 
 <!-- ═══════ MYSTATS MODAL ═══════ -->
 <div id="mystats-modal" class="modal-overlay" style="display:none">
