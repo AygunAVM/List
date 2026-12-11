@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.67-20261211-0030';
+const APP_BUILD_VERSION = 'V12.68-20261211-1407';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -2350,9 +2350,10 @@ function destekUygula(deneme) {
     D.destekPrimUygula(_destekListe);
     const gun = D.bugun(); let degisti = false;
     (allProducts || []).forEach(it => {
-      if (it._acikOrj === undefined) it._acikOrj = it.aciklama || '';
-      const yeni = D.destekAciklamaEkle(it._acikOrj, it.kod, _destekListe, _destekSayac, gun);
-      if (yeni !== it.aciklama) { it.aciklama = yeni; it._campaigns = null; degisti = true; }
+      const kk = Object.keys(it).find(k => norm(k) === 'kod') || 'kod', dk = Object.keys(it).find(k => norm(k) === 'aciklama') || 'Aciklama';   // ürün alanları Kod/Aciklama (büyük harfli) olabilir
+      if (it._acikOrj === undefined) it._acikOrj = it[dk] || '';
+      const yeni = D.destekAciklamaEkle(it._acikOrj, it[kk], _destekListe, _destekSayac, gun);
+      if (yeni !== (it[dk] || '')) { it[dk] = yeni; it._campaigns = null; degisti = true; }
     });
     try { if (degisti && typeof renderTable === 'function') renderTable(); } catch (_e) { /* yoksay */ }
   } catch (e) { console.warn('destek uygula:', e && e.message); }

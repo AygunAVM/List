@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.67-20261211-0030';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.67-20261211-0030';
+import * as P from './prim.js?v=V12.68-20261211-1407';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.68-20261211-1407';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -1139,12 +1139,13 @@ async function indirimKodIslem(uret) {
     }
   } catch (e) { el.innerHTML = '<span style="color:#c0392b">' + esc(e && e.message ? e.message : e) + '</span>'; }
 }
+function urunEk(kod) { const u = urunListesi().find(x => uKod(x) === String(kod).trim()); if (!u) return ''; return [uAlan(u, 'marka'), uGam(u)].filter(Boolean).join(' · '); }
 function destekListeHtml() {
   const L = window._destekListeGlobal || [], S = window._destekSayacGlobal || {}, gun = P.gunStr(Date.now());
   if (!L.length) return '<div class="pa-kart"><h4>🎯 Destekler (Excel → destekler.json)</h4><p class="pa-not">Henüz destek yok. Excel\'de <b>DESTEKLER</b> sayfasını doldurup VBA ile gönderin (yalnız okunur liste; düzenleme Excel\'den yapılır).</p></div>';
   const tur = { firma: '🏷 Firma (karlılık feragatı)', marka: '🏭 Marka sübvansiyonu', prim: '⭐ Prim' }, dur = { aktif: '🟢 Aktif', bitti: '⚪ Bitti', bekliyor: '🟡 Başlamadı', tukendi: '🔴 Limit doldu' };
   const sat = L.map(d => { const st = P.destekDurum(L, d, S, gun), lim = P.destekLimit(L, d.id), ku = Number((S[d.id] && S[d.id].kullanilan) || 0), ns = Object.keys((S[d.id] && S[d.id].satislar) || {}).length;
-    return '<tr><td><b>' + esc(d.id) + '</b><br><small>' + esc(d.ad) + '</small></td><td>' + tur[d.tur] + '</td><td>' + esc(d.kod) + '<br><small>' + esc(urunAdi(d.kod) || '') + '</small></td><td>' + (d.tur === 'prim' ? esc(d.puan) + ' puan<br><small>' + (d.mod === 'tekil' ? 'Tekil' : 'Üstüne') + '</small>' : TL(d.tutar)) + '</td><td>' + (lim > 0 ? ku + ' / ' + lim + '<br><small>' + ns + ' satış</small>' : '—') + '</td><td><small>' + esc(d.bas || '…') + '<br>' + esc(d.bit || '…') + '</small></td><td>' + dur[st] + '</td></tr>'; }).join('');
+    return '<tr><td><b>' + esc(d.id) + '</b><br><small>' + esc(d.ad) + '</small></td><td>' + tur[d.tur] + '</td><td>' + esc(d.kod) + '<br><small>' + esc(urunAdi(d.kod) || '') + '</small>' + (urunEk(d.kod) ? '<br><small style="opacity:.7">' + esc(urunEk(d.kod)) + '</small>' : '') + '</td><td>' + (d.tur === 'prim' ? esc(d.puan) + ' puan<br><small>' + (d.mod === 'tekil' ? 'Tekil' : 'Üstüne') + '</small>' : TL(d.tutar)) + '</td><td>' + (lim > 0 ? ku + ' / ' + lim + '<br><small>' + ns + ' satış</small>' : '—') + '</td><td><small>' + esc(d.bas || '…') + '<br>' + esc(d.bit || '…') + '</small></td><td>' + dur[st] + '</td></tr>'; }).join('');
   return '<div class="pa-kart pa-kaydir"><h4>🎯 Destekler (Excel → destekler.json)</h4><p class="pa-not">Yalnız okunur. Düzenleme / ekleme Excel\'in DESTEKLER sayfasından yapılır. Adet limiti mağaza geneli ortaktır (aynı ID tek havuz); limit dolunca destek satış ekranından kalkar. Süresi geçenler Excel\'de <b>prim ayı kapanana kadar</b> silinmemelidir.</p><table class="pa-tab" style="width:100%;font-size:.78rem"><thead><tr><th>ID</th><th>Tür</th><th>Ürün</th><th>Tutar</th><th>Kullanılan</th><th>Tarih</th><th>Durum</th></tr></thead><tbody>' + sat + '</tbody></table></div>';
 }
 function ozelHtml() { return destekListeHtml() + ozelHtml0(); }
