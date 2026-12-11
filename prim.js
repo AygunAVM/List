@@ -908,3 +908,106 @@ export function mahsupHesapla(kayitlar, urunBul, opts) {
   const T = { destek: r2(satis.reduce((a, r) => a + r.destek, 0)), kacan: r2(satis.reduce((a, r) => a + r.kacan, 0)), personelInd: r2(satis.reduce((a, r) => a + r.personelInd, 0)), komTutar: r2(satis.reduce((a, r) => a + r.komTutar, 0)), satisSayisi: satis.length };
   return { satis, kalem, ozet, toplam: T };
 }
+
+// V12.65: ANLIK SORUN TESPITI — satis kaydedilirken calisir; bedelsiz urun, sepette elle dusulen tutar, anlasilan tutarda indirim,
+// ve secilebilir marka kampanyasi varken secilmemis olmasi. Kucuk indirimler (orn. %1,6) de dahildir.
+export function satisSorunlari(sale) {
+  const f = sale && sale.fiyat; if (!f) return null;
+  const kal = Array.isArray(f.kalemler) ? f.kalemler : [], urunler = Array.isArray(sale.urunler) ? sale.urunler : [];
+  const lt = Number(f.listeToplam) || kal.reduce((a, k) => a + (Number(k.liste) || 0) * (Number(k.adet) || 1), 0), list = [];
+  kal.forEach(k => { if ((Number(k.liste) || 0) > 0 && (Number(k.net) || 0) <= 0) list.push({ tip: 'bedelsiz', metin: 'Bedelsiz ürün: ' + String(k.urun || k.kod || ''), tutar: r2((Number(k.liste) || 0) * (Number(k.adet) || 1)) }); });
+  let elle = Math.max(0, Number(f.elleFiyatFarki) || 0);
+  if (!elle) elle = kal.reduce((a, k) => a + ((Number(k.elleFiyat) || 0) > 0 ? Math.max(0, ((Number(k.liste) || 0) - (Number(k.elleFiyat) || 0)) * (Number(k.adet) || 1)) : 0), 0);
+  const paz = Math.max(0, Number(f.pazarlik) || 0), alt = Math.max(0, Number(f.altIndirim) || 0), pi = Math.max(0, Number(f.personelInisiyatifiIndirim) || 0);
+  if (elle > 0) list.push({ tip: 'elle', metin: 'Sepette elle fiyat düşüldü', tutar: r2(elle) });
+  if (paz > 0) list.push({ tip: 'anlasilan', metin: 'Anlaşılan tutarda indirim', tutar: r2(paz) });
+  if (alt > 0) list.push({ tip: 'alt', metin: 'Alt indirim', tutar: r2(alt) });
+  const ind = pi > 0 ? pi : elle + paz + alt;
+  if (ind > 0 && !elle && !paz && !alt) list.push({ tip: 'indirim', metin: 'Personel indirimi', tutar: r2(ind) });
+  if (ind > 0) {   // secilebilir tek basina uygulanabilir marka kampanyasi (⎇ birlesen / 🔒 kilitli) varken secilmemis mi?
+    const ts = sale.ts ? new Date(sale.ts).getTime() : Date.now(), kb = c => c && (c.tip === 'kilitli' || c.tip === 'birlesen');
+    kal.forEach(k => {
+      const u = urunler.find(x => String(x.kod) === String(k.kod)) || {}, cs = Array.isArray(u._campaigns) ? u._campaigns : [];
+      const secili = (u._selectedCamps && Object.keys(u._selectedCamps).some(i => u._selectedCamps[i])) || /[⎇\u{1F512}]/u.test(String(k.kampanya || '')) || (Number(u._campDisc) || 0) > 0;
+      if (secili) return;
+      let en = null; cs.forEach(c => { if (kb(c) && (Number(c.esik) || 1) <= 1 && (!c.rol || c.rol === 'ANY') && (!c.sonTarih || new Date(c.sonTarih).getTime() >= ts - 86400000) && (Number(c.tutar) || 0) > ((en && en.tutar) || 0) && (Number(f.kampanyaIndirim) || 0) < Number(c.tutar)) en = c; });
+      if (en) list.push({ tip: 'kampanya', metin: 'Seçilebilir kampanya seçilmemiş: ' + String(en.metin || '').replace(/\s*\[[^\]]*\]\s*$/, ''), tutar: r2(Number(en.tutar)) });
+    });
+  }
+  if (!list.length) return null;
+  return { k: list, ind: r2(ind), yuzde: lt > 0 && ind > 0 ? r2(ind / lt * 100) : 0, t: Date.now() };
+}
+export function sorunUyariMetni(sale, s) {
+  const tl = v => Math.round(v).toLocaleString('tr-TR') + '₺', y = s && s.yuzde ? ' (%' + String(s.yuzde).replace('.', ',') + ')' : '';
+  return '⚠️ *Satış Uyarısı* — ' + String(sale && (sale.satisNo || sale.id) || '') + '\n' + (sale && sale.custName ? 'Müşteri: ' + sale.custName + '\n' : '') + (s ? s.k : []).map(x => '▪ ' + x.metin + ' −' + tl(x.tutar)).join('\n') + (s && s.ind > 0 ? '\n\nToplam indirim: *' + tl(s.ind) + '*' + y : '') + '\n\n_Lütfen indirim/kampanya durumunu yöneticiyle netleştirin._';
+}
+
+// ═══ V12.66 — DESTEKLER (Excel DESTEKLER sayfası → destekler.json) ═══
+// tür: 'firma' (karlılıktan feragat, ⌗) · 'marka' (marka sübvansiyonu, ⎇) · 'prim' (ek/tekil özel prim)
+const dsTarih = v => {
+  const s = String(v == null ? '' : v).trim(); if (!s) return '';
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  m = s.match(/^(\d{1,2})[./](\d{1,2})[./](\d{2,4})/); if (m) { const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]); return y + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[1]).padStart(2, '0'); }
+  return '';
+};
+const dsSayi = v => { const n = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.')); return isFinite(n) ? n : 0; };
+export function destekTur(t) {
+  const s = String(t || '').trim().toLocaleLowerCase('tr').replace(/ü/g, 'u').replace(/ı/g, 'i');
+  if (s === 'aygun' || s === 'firma') return 'firma';
+  if (s === 'marka') return 'marka';
+  if (s === 'prim') return 'prim';
+  return '';
+}
+export function destekHazirla(json) {
+  const ham = Array.isArray(json) ? json : (json && Array.isArray(json.data) ? json.data : []), liste = [];
+  for (const r of ham) {
+    const id = String(r.id || r.ID || '').trim().toUpperCase().replace(/[^A-Z0-9ÇĞİÖŞÜ_-]/g, ''), tur = destekTur(r.tur || r.Tur || r['Tür']), kod = String(r.kod || r.Kod || r['Ürün kodu'] || '').trim();
+    if (!id || !tur || !kod) continue;
+    const tutar = dsSayi(r.tutar != null ? r.tutar : r['Tutar (TL)']), puan = dsSayi(r.puan != null ? r.puan : r.Puan);
+    const pt = String(r.puanTuru || r['Puan Türü'] || '').trim().toLocaleLowerCase('tr').replace(/ü/g, 'u').replace(/ı/g, 'i');
+    if (tur !== 'prim' && !(tutar > 0)) continue; if (tur === 'prim' && !(puan > 0)) continue;
+    liste.push({ id, ad: String(r.ad || r.Ad || '').trim(), tur, kod, tutar, puan, mod: pt === 'tekil' ? 'tekil' : 'ek', limit: Math.max(0, Math.floor(dsSayi(r.limit != null ? r.limit : r['Adet limiti']))), bas: dsTarih(r.bas || r['Başlangıç']), bit: dsTarih(r.bit || r['Bitiş']) });
+  }
+  return liste;
+}
+export const destekLimit = (liste, id) => (liste || []).reduce((m, d) => d.id === id ? Math.max(m, d.limit || 0) : m, 0);
+export const destekKalan = (liste, id, sayac) => { const l = destekLimit(liste, id); return l > 0 ? Math.max(0, l - Number((sayac && sayac[id] && sayac[id].kullanilan) || 0)) : null; };
+export function destekDurum(liste, d, sayac, gun) {
+  if (d.bas && gun < d.bas) return 'bekliyor';
+  if (d.bit && gun > d.bit) return 'bitti';
+  const k = destekKalan(liste, d.id, sayac); if (k === 0) return 'tukendi';
+  return 'aktif';
+}
+const dsK = t => { const k = Math.round(t) / 1000; return String(k).replace('.', ',') + 'k'; };
+const dsGGAAYY = b => b ? b.slice(8, 10) + '.' + b.slice(5, 7) + '.' + b.slice(2, 4) : '';
+// Ürünün Açıklama metnine, bugün geçerli firma/marka desteklerini kampanya söz dizimiyle ekler
+export function destekAciklamaEkle(aciklama, kod, liste, sayac, gun) {
+  const ek = [], gor = new Set();
+  for (const d of liste || []) {
+    if (d.tur === 'prim' || String(d.kod) !== String(kod) || gor.has(d.id + d.kod)) continue;
+    if (destekDurum(liste, d, sayac, gun) !== 'aktif') continue;
+    gor.add(d.id + d.kod);
+    const kal = destekKalan(liste, d.id, sayac), lim = destekLimit(liste, d.id);
+    ek.push(d.id + ' ' + (d.tur === 'marka' ? '-' : '') + dsK(d.tutar) + (lim > 0 ? ' kalan ' + kal + '/' + lim : '') + (d.bit ? ' [' + dsGGAAYY(d.bit) + ']' : '') + (d.tur === 'marka' ? '⎇' : '⌗'));
+  }
+  if (!ek.length) return aciklama;
+  const a = String(aciklama || '').trim();
+  return (!a || a === '-') ? ek.join(' ') : a + ' ' + ek.join(' ');
+}
+// Prim satırları → AYAR.ekstra biçimi (kaynak:'excel'); tutar = puan
+export function destekPrimEkstra(liste) {
+  return (liste || []).filter(d => d.tur === 'prim').map(d => ({ id: 'x_' + d.id + '_' + d.kod, kod: d.kod, ad: d.ad || d.id, tutar: d.puan, bas: d.bas, bit: d.bit, aktif: true, mod: d.mod, kaynak: 'excel' }));
+}
+// Satıştaki sepet satırlarından kullanılan destekler: [{id,tur,kod,adet,tutar}]
+export function destekKullanimi(urunler, liste) {
+  const o = [];
+  for (const u of urunler || []) {
+    const camps = u._campaigns || [], sel = u._selectedCamps || {}, adet = Number(u.adet) > 0 ? Number(u.adet) : 1;
+    for (const ci of Object.keys(sel)) {
+      if (!sel[ci]) continue; const c = camps[Number(ci)]; if (!c || !c.metin) continue;
+      const id = String(c.metin).trim().split(/\s+/)[0].toUpperCase(), d = (liste || []).find(x => x.id === id && String(x.kod) === String(u.kod) && x.tur !== 'prim');
+      if (d) o.push({ id, tur: d.tur, kod: String(u.kod), adet, tutar: Number(c.tutar) || d.tutar });
+    }
+  }
+  return o;
+}

@@ -60,13 +60,13 @@ import {
   eposta, yonetici, depoYetkili, gonderimYetkili, seriYetkili, kodAnahtar, kodEs, kalemListe, kalemTamam, durumHesapla, teslimTuru, gecikmeGun, kalemTur, gruplar, grupTeslim, markaServisleri, tumServisAdlari, kalemMarka, servisAdlari, MARKA_SERVIS, kalemKilitli, kismiTeslim, hepsiTeslim, grupPartileri, TUR_AD, TUR_KISA,
   state, kancalar, seriState, seriYukle, seriDogrula, seriSahibi, kalemSerisiz, bilinenOgren, durumEtiket, normSeri, cikisDurumu, tekYenile,
   yukle, gecmisYukle, aralikYukle, guncelle, olustur as olusturKayit, kayitUret, yeniIsSayisi, yetimSatislar, seriKilitleriniEsitle, maskeKimlik, maskeEposta, saticiAdi, csvAyristir, iceAktarPlan, iceAktarYaz, iceGrupDogrula, iceSunucuDenetim, iceCakisma, iceMevcutSatirlar, belgeNoDegistir, saticiNoktaDegistir, fiyatYaz, kisileriGetir, dosyaSatirlari, iceSayi, iceTarih, ICE_BASLIK, telNorm, dec
-} from './sevkiyat-veri.js?v=V12.64-20261210-0557';
-import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni } from './sevkiyat-belge.js?v=V12.64-20261210-0557';
-import { kameraTara } from './sevkiyat-kamera.js?v=V12.64-20261210-0557';
-import { stilEkle, ic } from './sevkiyat-stil.js?v=V12.64-20261210-0557';
-import * as Magaza from './sevkiyat-magaza.js?v=V12.64-20261210-0557';
-import * as Talep from './sevkiyat-talep.js?v=V12.64-20261210-0557';
-import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V12.64-20261210-0557';
+} from './sevkiyat-veri.js?v=V12.67-20261211-0030';
+import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni } from './sevkiyat-belge.js?v=V12.67-20261211-0030';
+import { kameraTara } from './sevkiyat-kamera.js?v=V12.67-20261211-0030';
+import { stilEkle, ic } from './sevkiyat-stil.js?v=V12.67-20261211-0030';
+import * as Magaza from './sevkiyat-magaza.js?v=V12.67-20261211-0030';
+import * as Talep from './sevkiyat-talep.js?v=V12.67-20261211-0030';
+import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V12.67-20261211-0030';
 
 const $ = id => document.getElementById(id);
 const SAYIM_MS = 4 * 60 * 1000;
@@ -1692,6 +1692,7 @@ async function iptalEt(s) {
     const seriler = kalemListe(sunucu).filter(k => k.seriNo && String(k.seriNo).trim()).map(k => normSeri(k.seriNo));
     return { yaz: { iptal: true, iptalBilgi: bilgi }, seriSil: seriler };
   }, 'iptal', bilgi.neden + (bilgi.not ? ' — ' + bilgi.not : ''));
+  try { if (window._destekIade) window._destekIade(s.saleNo || s.id, true); } catch (_e) { /* V12.66: destek sayacı iptali engellemez */ }
   yenidenCiz();
 }
 async function iptalGeriAl(s) {
@@ -1703,6 +1704,7 @@ async function iptalGeriAl(s) {
     const ekle = kalemListe(sunucu).filter(k => k.seriNo && String(k.seriNo).trim()).map(k => ({ seri: normSeri(k.seriNo), n: k.n, kod: k.kod }));
     return { yaz: { iptal: false, iptalBilgi: null }, seriEkle: ekle };
   }, 'iptal_geri_alindi');
+  try { if (window._destekIade) window._destekIade(s.saleNo || s.id, false); } catch (_e) { /* V12.66 */ }
   yenidenCiz();
 }
 // V12.8: yanlışlıkla / gereksiz yapılan iade yönetici tarafından geri alınır → kayıt eski “Tamamlanan” durumuna döner, seri kilitleri yeniden bağlanır
