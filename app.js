@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.71-20261211-1541';
+const APP_BUILD_VERSION = 'V12.73-20261211-2344';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -2347,7 +2347,7 @@ function destekUygula(deneme) {
   try {
     _destekListe = D.destekHazirla(window._destekHam || []);
     window._destekListeGlobal = _destekListe; window._destekSayacGlobal = _destekSayac;
-    D.destekPrimUygula(_destekListe);
+    D.destekPrimUygula([]);   // V12.72: prim destekleri artık panelden (Özel ürün primi) yönetilir; Excel'deki prim satırları okunmaz
     const gun = D.bugun(); let degisti = false;
     (allProducts || []).forEach(it => {
       const kk = Object.keys(it).find(k => norm(k) === 'kod') || 'kod', dk = Object.keys(it).find(k => norm(k) === 'aciklama') || 'Aciklama';   // ürün alanları Kod/Aciklama (büyük harfli) olabilir

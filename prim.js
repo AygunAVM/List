@@ -1011,3 +1011,46 @@ export function destekKullanimi(urunler, liste) {
   }
   return o;
 }
+
+// ═══ V12.72 — Özel prim TOPLU YÜKLEME (Excel .xlsx → panel) ═══
+export const OZEL_SABLON = [['Ürün kodu', 'Açıklama', 'Başlangıç', 'Bitiş', 'Puan (adet başı)', 'Uygulama'], ['20242939', 'Yıl sonu ekstra', '01.12.2026', '31.12.2026', 100, 'Tekil'], ['SCREENSAVER150ML', 'Yıl sonu ekstra', '01.12.2026', '31.12.2026', 100, 'Üstüne']];
+const ozNorm = v => String(v == null ? '' : v).toLocaleLowerCase('tr').replace(/[ıİ]/g, 'i').replace(/ç/g, 'c').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/[^a-z0-9]/g, '');
+const ozTarih = v => { if (typeof v === 'number' && v > 20000 && v < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 864e5).toISOString().slice(0, 10); return dsTarih(v); };
+export const ozelAnahtarYukle = e => ozNorm(e.ad) ? ozNorm(e.kod) + '|' + ozNorm(e.ad) : ozNorm(e.kod) + '||' + (e.bas || '');
+// rows: [[başlık...],[satır...]] · mevcut: taslak.ekstra · → {liste:[{durum,satir,e,mesaj,idx}], ozet}
+export function ozelYuklemeHazirla(rows, mevcut, bugun) {
+  const out = { liste: [], ozet: { yeni: 0, guncelle: 0, ayni: 0, hata: 0 }, hata: '' };
+  if (!rows || !rows.length) { out.hata = 'Dosya boş.'; return out; }
+  const baslik = rows[0].map(ozNorm), bul = (...adlar) => baslik.findIndex(b => adlar.some(a => b === a || b.startsWith(a)));
+  const ix = { kod: bul('urunkodu', 'kod'), ad: bul('aciklama', 'ad', 'kampanya'), bas: bul('baslangic', 'bas'), bit: bul('bitis', 'bit'), puan: bul('puan', 'tutar'), mod: bul('uygulama', 'puanturu', 'mod') };
+  if (ix.kod < 0 || ix.puan < 0 || ix.bit < 0) { out.hata = 'Başlık satırı anlaşılamadı. Şablondaki sütunlar gerekir: Ürün kodu · Açıklama · Başlangıç · Bitiş · Puan (adet başı) · Uygulama.'; return out; }
+  const mv = mevcut || [], harita = new Map(); mv.forEach((e, i) => { const k = ozelAnahtarYukle(e); if (!harita.has(k)) harita.set(k, i); });
+  const gor = new Set();
+  for (let r = 1; r < rows.length; r++) {
+    const h = rows[r] || [], hv = c => (c < 0 ? '' : h[c]);
+    if (!h.some(x => String(x == null ? '' : x).trim() !== '')) continue;
+    const kod = String(hv(ix.kod) == null ? '' : hv(ix.kod)).trim().replace(/\.0$/, ''), ad = String(hv(ix.ad) == null ? '' : hv(ix.ad)).trim(), bas = ix.bas < 0 ? bugun : (ozTarih(hv(ix.bas)) || bugun), bit = ozTarih(hv(ix.bit));
+    const tutar = dsSayi(hv(ix.puan)), mt = ozNorm(hv(ix.mod)), mod = mt === 'tekil' ? 'tekil' : 'ek';
+    let mesaj = '';
+    if (!kod) mesaj = 'Ürün kodu boş'; else if (!(tutar > 0)) mesaj = 'Puan boş veya 0'; else if (!bit) mesaj = 'Bitiş tarihi boş/okunamadı'; else if (bit < bas) mesaj = 'Bitiş, başlangıçtan önce';
+    else if (ix.mod >= 0 && mt && mt !== 'tekil' && mt !== 'ustune' && mt !== 'ek') mesaj = 'Uygulama "Tekil" ya da "Üstüne" olmalı';
+    const e = { kod, ad, tutar, bas, bit, aktif: true, mod }, k = ozelAnahtarYukle(e);
+    if (!mesaj && gor.has(k)) mesaj = 'Aynı ürün + açıklama dosyada iki kez';
+    if (mesaj) { out.liste.push({ durum: 'hata', satir: r + 1, e, mesaj }); out.ozet.hata++; continue; }
+    gor.add(k);
+    const idx = harita.has(k) ? harita.get(k) : -1;
+    if (idx < 0) { out.liste.push({ durum: 'yeni', satir: r + 1, e, idx: -1 }); out.ozet.yeni++; continue; }
+    const o = mv[idx], ayni = String(o.tutar) === String(tutar) && o.bas === bas && o.bit === bit && (o.mod === 'tekil' ? 'tekil' : 'ek') === mod && !o.arsiv;
+    out.liste.push({ durum: ayni ? 'ayni' : 'guncelle', satir: r + 1, e, idx, onceki: { tutar: o.tutar, bas: o.bas, bit: o.bit, mod: o.mod, arsiv: !!o.arsiv } }); out.ozet[ayni ? 'ayni' : 'guncelle']++;
+  }
+  return out;
+}
+// Önizlemeyi mevcut listeye uygular (yeni → ekle, güncelle → alanları değiştir; bitişi bugünden küçükse arşiv durumu korunur)
+export function ozelYuklemeUygula(hazir, mevcut, bugun) {
+  let y = 0, g = 0;
+  for (const x of hazir.liste) {
+    if (x.durum === 'yeni') { mevcut.push({ ...x.e }); y++; }
+    else if (x.durum === 'guncelle') { const o = mevcut[x.idx]; o.tutar = x.e.tutar; o.bas = x.e.bas; o.bit = x.e.bit; o.mod = x.e.mod; o.aktif = true; if (x.e.bit >= bugun) delete o.arsiv; g++; }
+  }
+  return { yeni: y, guncelle: g };
+}
