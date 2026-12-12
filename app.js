@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.81-20261212-2015';
+const APP_BUILD_VERSION = 'V12.82-20261212-2314';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -1281,6 +1281,39 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
+// V12.82: aynı müşteriye ikinci teklif → eskisi yenisiyle DEĞİŞİR (listede tek güncel teklif kalır)
+async function teklifTekrarKontrol(phone) {
+  window._teklifDegisecek = null;
+  const tn = _telNorm(phone); if (!tn) return true;
+  const me = currentUser?.Email || '';
+  const bek = proposals.filter(p => p.durum === 'bekliyor' && !isExpired(p) && (p.telNorm || _telNorm(p.phone)) === tn);
+  if (!bek.length) return true;
+  const benim = bek.filter(p => p.user === me), baskasi = bek.filter(p => p.user !== me);
+  if (benim.length) {
+    const e = benim[0], gun = new Date(e.ts).toLocaleDateString('tr-TR');
+    const ok = await ayConfirm('Bu telefon için bekleyen teklifiniz var (' + gun + ', ' + (e.urunler || []).length + ' ürün).\n\nEskisi iptal edilip yeni teklif onun yerine kaydedilsin mi?');
+    if (!ok) return false;
+    window._teklifDegisecek = benim.map(p => p.id);
+  } else if (baskasi.length) {
+    const ok = await ayConfirm('Bu müşteriye ' + String(baskasi[0].user || '').split('@')[0] + ' tarafından da bekleyen bir teklif verilmiş.\n\nYine de yeni teklif kaydedilsin mi?');
+    if (!ok) return false;
+  }
+  return true;
+}
+// V12.82: teklifi bugün / yarın dolan personele uyarı (günde bir kez toast; listede rozet)
+function teklifSureGun(p) { if (!p || p.durum !== 'bekliyor' || !p.sureBitis) return 99; const b = new Date(p.sureBitis), t = new Date(); b.setHours(0, 0, 0, 0); t.setHours(0, 0, 0, 0); return Math.round((b - t) / 86400000); }
+function teklifSureUyari() {
+  try {
+    const me = currentUser?.Email || ''; if (!me) return;
+    const ben = proposals.filter(p => p.user === me && p.durum === 'bekliyor' && !isExpired(p));
+    const bugun = ben.filter(p => teklifSureGun(p) <= 0).length, yarin = ben.filter(p => teklifSureGun(p) === 1).length;
+    if (!bugun && !yarin) return;
+    const k = 'teklifUyari_' + new Date().toISOString().slice(0, 10) + '_' + bugun + '_' + yarin; let g = false;
+    try { g = !!sessionStorage.getItem(k); sessionStorage.setItem(k, '1'); } catch (_e) { /* yoksay */ }
+    if (g) return;
+    showToast('⏰ ' + (bugun ? bugun + ' teklifinizin süresi BUGÜN doluyor' : '') + (bugun && yarin ? ', ' : '') + (yarin ? yarin + ' teklifiniz yarın doluyor' : '') + '. Müşteriyi arayın!', 'warning');
+  } catch (_e) { /* uyarı kritik değil */ }
+}
 function updateProposalBadge() {
   const myProps = isAdmin() ? proposals : proposals.filter(p => p.user === (currentUser?.Email || ''));
   const waiting = myProps.filter(p => p.durum === 'bekliyor').length;
@@ -1289,6 +1322,7 @@ function updateProposalBadge() {
     badge.style.display = waiting > 0 ? 'flex' : 'none';
     badge.textContent = waiting;
   }
+  clearTimeout(updateProposalBadge._z); updateProposalBadge._z = setTimeout(teklifSureUyari, 1500);
 }
 // ═══ ÖDEME ÖZETİ — TEK KAYNAK (Rev 11.3) ════════════════════════
 // abakusSelection / teklif.abakus şekilleri: null (nakit) · {type:'proje', projeLabel, nakit} · kart/taksit {kart|label, zincir, taksit, tahsilat, aylik}
@@ -8236,6 +8270,7 @@ async function _finalizeAksiyonIc() {
     const sureBitisElWa = document.getElementById('teklif-sure-bitis');
     const sureBitisWa = sureBitisElWa?.value ? new Date(sureBitisElWa.value).toISOString() : null;
     const gizlilikElWa = document.querySelector('input[name="teklif-gizlilik"]:checked');
+    if (!(await teklifTekrarKontrol(phone))) return;   // V12.82
     _kaydetTeklif(custName, phone, odText, tahsilat, extraNote, sureBitisWa, gizlilikElWa?.value || 'acik', _ekIndirimF, _pazarlikNotuF);
     await clearBasket(true, 'teklif', 'WhatsApp');
     closeWaModal();
@@ -8257,6 +8292,7 @@ async function _finalizeAksiyonIc() {
     const gizlilikEl = document.querySelector('input[name="teklif-gizlilik"]:checked');
     const gizlilik = gizlilikEl?.value || 'acik';
 
+    if (!(await teklifTekrarKontrol(phone))) return;   // V12.82
     _kaydetTeklif(custName, phone, odText, tahsilat, extraNote, sureBitis, gizlilik, _ekIndirimF, _pazarlikNotuF);
     await clearBasket(true, 'teklif', 'Form/PDF');
     closeWaModal();
@@ -8435,7 +8471,13 @@ async function _finalizeAksiyonIc() {
       const _tp = _st && Date.now() - _st.ts < 4 * 60 * 60 * 1000 ? proposals.find(x => x.id === _st.id) : null;
       if (_tp && _tp.durum === 'bekliyor') {
         const _sepetAd = new Set(basket.map(i => (i.urun || '').toLowerCase().trim()));
-        if ((_tp.urunler || []).some(u => _sepetAd.has((u.urun || '').toLowerCase().trim()))) await updatePropStatus(_tp.id, 'satisDondu', { satisNo: saleNo });
+        if ((_tp.urunler || []).some(u => _sepetAd.has((u.urun || '').toLowerCase().trim()))) {
+          const _gun = Math.max(0, Math.round((Date.now() - new Date(_tp.ts).getTime()) / 86400000)), _bos = !_tp.phone || !_telNorm(_tp.phone) || !_tp.custName || _tp.custName === '-';
+          const _ek = { satisNo: saleNo, satisUser: currentUser?.Email || '', takipGun: _gun, takipSatisi: _gun >= 1 };
+          if (_bos) { _ek.custName = custName; _ek.phone = phone; _ek.telNorm = _telNorm(phone); _ek.bilgiSatistaGuncellendi = true; }   // V12.82: bilgisiz teklif, satışta alınan bilgiyle güncellenir
+          await updatePropStatus(_tp.id, 'satisDondu', _ek);
+          if (_gun >= 1 && _tp.user === (currentUser?.Email || '')) showToast('🏅 Takip satışı! Teklifi ' + _gun + ' gün sonra satışa çevirdiniz.', 'success');
+        }
       }
     } catch (_e) { console.warn('teklif bağlama:', _e.message); }
     await clearBasket(true, 'satis', 'Satış Belgesi');
@@ -8474,8 +8516,11 @@ function _kaydetTeklif(custName, phone, odText, tahsilat, extraNote, sureBitis, 
     sureBitis: sureBitis || new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(), // Varsayılan: 3 gün
     gizlilik: gizlilik || 'acik'
   };
+  const _eskiler = window._teklifDegisecek || []; window._teklifDegisecek = null;   // V12.82: aynı müşterinin eski bekleyen teklifi yenisiyle değişir
+  if (_eskiler.length) prop.oncekiId = _eskiler[0];
   proposals.unshift(prop);
   localStorage.setItem('aygun_proposals', JSON.stringify(proposals));
+  _eskiler.forEach(id => { updatePropStatus(id, 'iptal', { iptalNedeni: 'Yeni teklifle değiştirildi', iptalTs: new Date().toISOString(), yerineId: prop.id }).catch(() => {}); });
   updateProposalBadge();
   logAnalytics('proposal', custName);
   // Firebase'e kaydet (realtime listener array'i güncelleyecek)
@@ -8907,7 +8952,12 @@ function _renderSingleProp(p) {
 
     const userTag = `<span class="proposal-tag prop-user-tag" style="${p.user===me?'background:#dcfce7;color:#15803d':''}">👤 ${p.user.split('@')[0]}</span>`;
     const gizliTag = p.gizlilik==='kapali' ? `<span class="proposal-tag" style="background:#f3e8ff;color:#7c3aed">🔒</span>` : '';
-    const sureTag = p.sureBitis ? `<span class="proposal-tag" style="background:#fff7ed;color:#c2410c">⏰ ${new Date(p.sureBitis).toLocaleDateString('tr-TR')}</span>` : '';
+    const _sg = teklifSureGun(p);
+    const sureTag = (p.sureBitis ? `<span class="proposal-tag" style="background:#fff7ed;color:#c2410c">⏰ ${new Date(p.sureBitis).toLocaleDateString('tr-TR')}</span>` : '')
+      + (_sg <= 0 ? '<span class="proposal-tag" style="background:#fee2e2;color:#b91c1c;font-weight:800">🔔 Bugün doluyor</span>' : _sg === 1 ? '<span class="proposal-tag" style="background:#fef3c7;color:#92400e">🔔 Yarın doluyor</span>' : '')
+      + (p.takipSatisi ? `<span class="proposal-tag" style="background:#dcfce7;color:#15803d;font-weight:800">🏅 Takip satışı · ${p.takipGun} gün</span>` : '')
+      + (p.bilgiSatistaGuncellendi ? '<span class="proposal-tag" style="background:#e0f2fe;color:#0369a1">📇 Bilgi satışta tamamlandı</span>' : '')
+      + (p.oncekiId ? '<span class="proposal-tag" style="background:#ede9fe;color:#6d28d9">🔁 Güncel teklif</span>' : '');
     const adminNotes = (p.adminNot||[]).length
       ? `<div class="prop-note-timeline">${(p.adminNot||[]).map(n=>`
           <div class="prop-tl-item">
