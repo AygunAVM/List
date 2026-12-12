@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.76-20261212-0534';
+const APP_BUILD_VERSION = 'V12.78-20261212-1511';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -1347,14 +1347,20 @@ function fiyatBlokOlustur(sepet, sel, ctx) {
   } catch (_e) { /* dağıtım düzeltmesi başarısız olursa kayıt eski haliyle yazılır */ }
   const o = odemeOzeti(sel, ctx.netNakit, ctx.ek);
   const toplam = sayi(o.toplam);
+  // V12.78: ödeme koşullu kampanya (kart+taksit indirimi): firmadan tahsil edilir → kampanya indirimi sayılır (personel inisiyatifi DEĞİL), net nakit bu kadar düşer
+  const odI = Math.max(0, sayi((sel && Number(sel.odemeInd)) || 0)), odK = odI > 0 && Array.isArray(sel.odemeKalem) ? sel.odemeKalem : [];
+  if (odI > 0) {
+    odK.forEach(x => { const k = kalemler.find(z => z.kod === String(x.kod) && z.net >= Number(x.tutar)) || kalemler.find(z => z.kod === String(x.kod)); if (k) { k.indirim = sayi(k.indirim + x.tutar); k.net = Math.max(0, sayi(k.net - x.tutar)); k.kampanya = (k.kampanya ? k.kampanya + ' · ' : '') + 'Ödeme: ' + (x.ad || x.grup || 'kart indirimi'); } });
+    ctx = { ...ctx, netNakit: Math.max(0, sayi(ctx.netNakit - odI)) };
+  }
   const dh = ctx.dis && ctx.dis.liste && ctx.dis.liste.length ? ctx.dis : null;   // V11.69: dış ödeme (firmaya) — kayıtta ayrı tutulur
   // V11.97: kampanya indirimi (⌗/⎇/❖ — sistem) ≠ personelin elle verdiği (satır indirimi, alt indirim, pazarlık)
   const _kampInd = sayi((sepet || []).reduce((a, u) => a + (u._projeNakit !== undefined ? Math.max(0, (Number(u.nakit || u.fiyat) || 0) - (Number(u._projeNakit) || 0)) : Math.max(0, Number(u._campDisc) || 0)), 0));
   const _elleKalem = sayi((sepet || []).reduce((a, u) => a + (u._projeNakit !== undefined ? 0 : Math.max(0, (Number(u.itemDisc) || 0) - (Number(u._campDisc) || 0))), 0));
   const _efTop = sayi(kalemler.reduce((s, k) => s + (k.elleFiyat || 0), 0)), _efPoz = sayi(kalemler.reduce((s, k) => s + Math.max(0, k.elleFiyat || 0), 0));   // V12.4: elle fiyat çekme (negatif = fiyat artırma)
-  const _altInd = Math.max(0, sayi((ctx.toplamIndirim || 0) - (kalemler.reduce((s, k) => s + k.indirim, 0) - _efPoz)));
+  const _altInd = Math.max(0, sayi((ctx.toplamIndirim || 0) - (kalemler.reduce((s, k) => s + k.indirim, 0) - odI - _efPoz)));
   return {
-    kampanyaIndirim: _kampInd, personelInisiyatifiIndirim: sayi(_elleKalem + _efPoz + _altInd + Math.max(0, sayi(ctx.ekIndirim))), ...(_efTop !== 0 ? { elleFiyatFarki: _efTop } : {}),
+    kampanyaIndirim: sayi(_kampInd + odI), ...(odI > 0 ? { odemeKampanya: { kart: String((sel && (sel.kart || sel.label)) || ''), taksit: Number(sel && sel.taksit) || 0, toplam: odI, kalem: odK.map(x => ({ kod: String(x.kod), urun: String(x.urun || ''), adet: Number(x.adet) || 1, tutar: sayi(x.tutar), ad: String(x.ad || ''), grup: String(x.grup || '') })) } } : {}), personelInisiyatifiIndirim: sayi(_elleKalem + _efPoz + _altInd + Math.max(0, sayi(ctx.ekIndirim))), ...(_efTop !== 0 ? { elleFiyatFarki: _efTop } : {}),
     ...(dh ? { dis: dh.liste.map(d => ({ tur: d.tur, ad: d.ad, urun: d.urun || '', tutar: sayi(d.tutar), ...(Number(d.komOran) > 0 ? { nakit: sayi(d.nakit != null ? d.nakit : d.tutar), komOran: Number(d.komOran), kart: String(d.kart || ''), ...(Number(d.taksit) > 0 ? { taksit: Number(d.taksit) } : {}) } : {}), magazaCeker: !!d.magazaCeker, mahsup: 'bekliyor' })), disToplam: sayi(dh.disToplam), magazaTutar: sayi(dh.magaza) } : {}),
     kalemler, listeToplam: sayi(kalemler.reduce((s, k) => s + k.liste, 0)),
     urunIndirim: sayi(kalemler.reduce((s, k) => s + k.indirim, 0)), altIndirim: _altInd,
@@ -2342,17 +2348,66 @@ function destekUygula(deneme) {
   const D = window.Prim;
   if (!D || !D.destekListe) { if ((deneme || 0) < 40) setTimeout(() => destekUygula((deneme || 0) + 1), 250); return; }
   try {
-    _destekListe = D.destekListe();
+    _destekListe = D.destekListe(); window._odemeListeGlobal = D.odemeListe ? D.odemeListe() : [];
     window._destekListeGlobal = _destekListe; window._destekSayacGlobal = _destekSayac;
     const gun = D.bugun(); let degisti = false;
     (allProducts || []).forEach(it => {
       const kk = Object.keys(it).find(k => norm(k) === 'kod') || 'kod', dk = Object.keys(it).find(k => norm(k) === 'aciklama') || 'Aciklama';   // ürün alanları Kod/Aciklama (büyük harfli) olabilir
       if (it._acikOrj === undefined) it._acikOrj = it[dk] || '';
-      const yeni = D.destekAciklamaEkle(it._acikOrj, it[kk], _destekListe, _destekSayac, gun);
+      let yeni = D.destekAciklamaEkle(it._acikOrj, it[kk], _destekListe, _destekSayac, gun);
+      const kr = odemeKrediMetni(it, it[kk], gun);   // V12.78: ödeme kampanyası (kredi) → ❖ kredi destek metni
+      if (kr) yeni = (!yeni || yeni === '-' ? '' : yeni + ' ') + kr;
       if (yeni !== (it[dk] || '')) { it[dk] = yeni; it._campaigns = null; degisti = true; }
     });
     try { if (degisti && typeof renderTable === 'function') renderTable(); } catch (_e) { /* yoksay */ }
   } catch (e) { console.warn('destek uygula:', e && e.message); }
+}
+// ═══ V12.78 — ÖDEME KOŞULLU KAMPANYALAR ═══
+// indirim: seçilen kart + taksit eşleşirse fiyattan düşer (sonra taksit hesaplanır) · kredi: ❖ kredi destek metni olarak ürüne eklenir
+function odemeKrediMetni(it, kod, gun) {
+  try {
+    const D = window.Prim, L = window._odemeListeGlobal || []; if (!D || !L.length || !allRates || !allRates.length) return '';
+    const nk = Object.keys(it).find(k => norm(k) === 'nakit'), nakit = nk ? parseFloat(String(it[nk]).replace(/\./g, '').replace(',', '.')) || Number(it[nk]) || 0 : 0; if (!(nakit > 0)) return '';
+    const out = [];
+    L.forEach(e => {
+      if (e.tur !== 'kredi' || String(e.kod) !== String(kod) || !D.odemeAktif(e, gun)) return;
+      e.kos.forEach(c => {
+        const satir = allRates.find(r => String(r.Tip || '').toLowerCase() === 'kredi' && String(r.Kart).toLowerCase() === String(c.kart).toLowerCase()); if (!satir) return;
+        let ana = NaN; const plan = (c.erteleme ? c.erteleme + 'E' : '') + c.taksit + 'T';
+        if (c.erteleme) { for (const k0 of Object.keys(satir)) { const pl = _krediPlanSutunu(k0); if (pl && pl.plan === plan) { ana = parseFloat(String(satir[k0]).replace(',', '.')); break; } } } else ana = parseFloat(String(satir[c.taksit + 'Taksit']).replace(',', '.'));
+        const destek = Number(e.oran) || c.pct || 0; let tutar = Number(e.tutar) || 0;
+        if (!(tutar > 0)) { if (isNaN(ana) || !(ana > 0)) return; tutar = Math.round(nakit * (1 + Math.max(0, ana - destek) / 100) / 50) * 50; }
+        const t = String(Math.round(tutar)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'), b = e.bit ? ' [' + e.bit.slice(8, 10) + '.' + e.bit.slice(5, 7) + '.' + e.bit.slice(2, 4) + ']' : '';
+        out.push(c.kart + (c.erteleme ? c.erteleme + 'E' : '') + c.taksit + 'T%' + String(destek).replace('.', ',') + ' ' + t + b + '❖');
+      });
+    });
+    return out.join(' ');
+  } catch (_e) { return ''; }
+}
+// Sepet için, seçilen kart + taksitte uygulanacak ödeme indirimi: { toplam, kalem:[{kod,urun,adet,tutar,ad,grup}] }
+function odemeIndirimHesapla(kart, taksit, sepet) {
+  const bos = { toplam: 0, kalem: [] };
+  try {
+    const D = window.Prim, L = window._odemeListeGlobal || []; if (!D || !D.odemeBul || !L.length || !kart || !(taksit > 0)) return bos;
+    const gun = D.bugun(), kalem = [];
+    (sepet || basket || []).forEach(u => {
+      if (!u || u._projeNakit !== undefined || u._sigorta || u._hizmet) return;
+      const adet = Number(u.adet) > 0 ? Number(u.adet) : 1, bul = D.odemeBul(L, String(u.kod || ''), kart, taksit, gun, 'indirim'); if (!bul.length) return;
+      const e = bul.reduce((m, x) => (Number(x.tutar) > Number(m.tutar) ? x : m), bul[0]), net = Math.max(0, (u._nakitOverride !== undefined ? Number(u._nakitOverride) : Number(u.nakit || u.fiyat || 0)) - Number(u.itemDisc || 0));
+      const tutar = Math.min(Number(e.tutar) || 0, net) * adet; if (tutar > 0) kalem.push({ kod: String(u.kod || ''), urun: String(u.urun || ''), adet, tutar: Math.round(tutar * 100) / 100, ad: e.ad || '', grup: e.grup });
+    });
+    return { toplam: Math.round(kalem.reduce((a, x) => a + x.tutar, 0) * 100) / 100, kalem };
+  } catch (_e) { return bos; }
+}
+function odemeRozetHtml(u) {
+  try {
+    const D = window.Prim, L = window._odemeListeGlobal || []; if (!D || !L.length || u == null) return '';
+    const kk = Object.keys(u).find(k => norm(k) === 'kod'); const kod = kk ? String(u[kk]) : ''; if (!kod) return '';
+    const gun = D.bugun(), bul = L.filter(e => e.tur === 'indirim' && String(e.kod) === kod && D.odemeAktif(e, gun)); if (!bul.length) return '';
+    const v = encodeURIComponent(JSON.stringify(bul.map(e => ({ ad: e.ad, tutar: Number(e.tutar) || 0, bit: e.bit, kos: e.kos.map(c => c.kart + ' ' + c.taksit + 'T') }))));
+    const en = Math.max(...bul.map(e => Number(e.tutar) || 0));
+    return '<button type="button" class="dz dz-odeme" data-od="' + v + '" aria-label="Ödeme indirimi"><span class="dz-ik">💳</span><span class="dz-ad">Ödemede −' + _esc(fmt(en)) + '</span></button>';
+  } catch (_e) { return ''; }
 }
 function destekKullanimHesapla(urunler) {
   try { const D = window.Prim; return D && D.destekKullanimi ? D.destekKullanimi(urunler, _destekListe) : []; } catch (_e) { return []; }
@@ -2799,7 +2854,7 @@ function renderTable(searchVal) {
     const tr = document.createElement('tr');
     tr.innerHTML = 
       '<td class="td-add-cell">' + btnHtml + '</td>' +
-      '<td>' + sigortaRozetHtml(u, isSahaPersonel() || isDestek()) + '<span class="product-name">' + (u[urunKey]||'') + '</span>' + (window.Prim ? window.Prim.rozet(u.Kod) : '') + destekRozetHtml(u) + (u._campAraRol ? _rolRozetHTML(u._campAraRol) : '') + (((u._acikOrj !== undefined ? u._acikOrj : u[descKey]) && (u._acikOrj !== undefined ? u._acikOrj : u[descKey]) !== '-') ? _campRozetHtml(u._acikOrj !== undefined ? u._acikOrj : u[descKey]) : '') + '</td>' +
+      '<td>' + sigortaRozetHtml(u, isSahaPersonel() || isDestek()) + '<span class="product-name">' + (u[urunKey]||'') + '</span>' + (window.Prim ? window.Prim.rozet(u.Kod) : '') + destekRozetHtml(u) + odemeRozetHtml(u) + (u._campAraRol ? _rolRozetHTML(u._campAraRol) : '') + (((u._acikOrj !== undefined ? u._acikOrj : u[descKey]) && (u._acikOrj !== undefined ? u._acikOrj : u[descKey]) !== '-') ? _campRozetHtml(u._acikOrj !== undefined ? u._acikOrj : u[descKey]) : '') + '</td>' +
       '<td class="' + sc + '">' + stok + '</td>' +
       (isSahaPersonel() || isDestek()
         ? ('<td class="td-price price-blur td-nakit-wrap" data-urun="' + (u[urunKey]||'').replace(/"/g,'&quot;') + '" data-fiyat="' + (u.Nakit||0) + '" onclick="_fyGos(this)">Göster</td>' +
@@ -4272,11 +4327,14 @@ function destekRozetHtml(u) {
   } catch (_e) { return ''; }
 }
 document.addEventListener('click', function (e) {
-  const b = e.target.closest && e.target.closest('.dz, .sig-tikla'); if (!b) return;
+  const b = e.target.closest && e.target.closest('.dz, .sig-tikla'); if (!b) return;   // (.dz-odeme de .dz)
   e.stopPropagation(); e.preventDefault(); const acikti = document.getElementById('cz-pop') && document.getElementById('cz-pop')._kaynak === b; _czKapat(); if (acikti) return;
   let h = '';
   try {
-    if (b.classList.contains('dz')) {
+    if (b.dataset.od) {
+      const o = JSON.parse(decodeURIComponent(b.dataset.od));
+      h = '<div class="cz-ust"><b>💳 Ödeme indirimi</b><button type="button" class="cz-x-btn" aria-label="Kapat">✕</button></div><div class="dz-pop">' + o.map(x => '<div class="sc-sat"><div><b>' + _esc(x.kos.join(' · ')) + '</b><small>' + _esc(x.ad || '') + (x.bit ? ' · ' + x.bit.slice(8, 10) + '.' + x.bit.slice(5, 7) + '.' + x.bit.slice(0, 4) + '\'e kadar' : '') + '</small></div><span>−' + _esc(fmt(x.tutar)) + ' ₺</span></div>').join('') + '<div class="dz-pop-n">Abaküs\'te <b>bu kart ve taksit seçilince</b> fiyattan otomatik düşer, sonra taksit hesaplanır. Başka seçimde uygulanmaz.</div></div>';
+    } else if (b.classList.contains('dz')) {
       const d = JSON.parse(decodeURIComponent(b.dataset.dz)), bt = d.bit ? d.bit.slice(8, 10) + '.' + d.bit.slice(5, 7) + '.' + d.bit.slice(0, 4) : '';
       h = '<div class="cz-ust"><b>' + (d.tur === 'marka' ? '◆ ' : '✦ ') + _esc(d.ad || (d.tur === 'marka' ? 'Marka desteği' : 'Özel fiyat')) + '</b><button type="button" class="cz-x-btn" aria-label="Kapat">✕</button></div>'
         + '<div class="dz-pop dz-pop-' + d.tur + '"><div class="dz-pop-t">−' + _esc(d.tutar) + ' ₺</div><div class="dz-pop-a">' + (d.tur === 'marka' ? 'Marka desteği' : 'Özel fiyat') + '</div>'
@@ -6835,8 +6893,9 @@ function calcAbakus() {
         if (td.n > maxT) return;
         const oran = parseFloat(satir[td.key]);
         if (isNaN(oran) || oran <= 0) return;
-        const h = _abKartHesap(nakit, oran, td.n, ek);
-        const _yuv = _abYuvarlamaPayi(_X0, nakit, oran, td.n, h.std, h.ek);
+        const _od = typeof odemeIndirimHesapla === 'function' ? odemeIndirimHesapla(secKart, td.n) : { toplam: 0, kalem: [] }, nkT = Math.max(0, nakit - _od.toplam);   // V12.78: önce ödeme indirimi düşer, SONRA taksit hesaplanır
+        const h = _abKartHesap(nkT, oran, td.n, ek);
+        const _yuv = _abYuvarlamaPayi(_X0, nkT, oran, td.n, h.std, h.ek);
         if (!enKarliMap[td.n] || oran < enKarliMap[td.n].oran) {
           enKarliMap[td.n] = {
             label: td.label,
@@ -6853,6 +6912,7 @@ function calcAbakus() {
             stdToplam: h.std,             // anlaşma indirimi öncesi standart kart tutarı
             ekIndirim: sayiYuv(h.ek - _yuv),   // anlaşma (pazarlık) indirimi — teklif/PDF için (V12.19: yuvarlama payı düşülmüş)
             ekYuvarlama: _yuv,
+            ...(_od.toplam > 0 ? { odemeInd: _od.toplam, odemeKalem: _od.kalem } : {}),
             aylik: h.aylik,
             sonTaksit: h.son,             // taksit tutarı bölünmüyorsa son taksit (0 = hepsi eşit)
             karli: oran < KOMISYON_ESIGI,
@@ -6914,7 +6974,7 @@ function calcAbakus() {
         <td><strong>${s.label}</strong>${vurgu}</td>
         <td class="ab-zincir-cell">${s.zincir}</td>
         <td class="ab-mono">${fmtK(s.aylik)}${s.sonTaksit > 0 ? '<span style="font-size:.58em;color:#7c3aed;display:block">son taksit ' + fmtK(s.sonTaksit) + '</span>' : ''}</td>
-        <td class="ab-mono ab-tahsilat-cell">${fmtK(pesin > 0 ? s.kartTutar : s.tahsilat)}${s.ekIndirim !== 0 ? '<span style="font-size:.58em;color:' + (s.ekIndirim < 0 ? '#b45309' : '#16a34a') + ';display:block">' + _abEkEt(s.ekIndirim) + (s.ekIndirim < 0 ? ' artış' : ' pazarlık') + '</span>' : ''}</td>
+        <td class="ab-mono ab-tahsilat-cell">${fmtK(pesin > 0 ? s.kartTutar : s.tahsilat)}${s.ekIndirim !== 0 ? '<span style="font-size:.58em;color:' + (s.ekIndirim < 0 ? '#b45309' : '#16a34a') + ';display:block">' + _abEkEt(s.ekIndirim) + (s.ekIndirim < 0 ? ' artış' : ' pazarlık') + '</span>' : ''}${s.odemeInd > 0 ? '<span style="font-size:.58em;color:#0f766e;display:block;font-weight:800">💳 ödeme indirimi −' + fmtK(s.odemeInd) + '</span>' : ''}</td>
         <td class="ab-badge-cell">${badge}</td>
       </tr>`;
   });
@@ -8327,7 +8387,7 @@ async function _finalizeAksiyonIc() {
       if (_dk.length) {
         saleRecord.destekKullanim = _dk;
         const _ds = {}; _dk.forEach(x => { _ds[x.id] = (_ds[x.id] || 0) + x.adet; });
-        const _dm = Object.keys(_ds).filter(id => { const k = window.Prim.destekKalan(_destekListe, id, _destekSayac); return k != null && k < _ds[id]; }).map(id => ({ tip: 'destek', metin: 'Destek limiti aşıldı: ' + id, tutar: 0 }));
+        const _dm = Object.keys(_ds).filter(id => { const k = window.Prim.destekKalan(_destekListe, id, _destekSayac); return k != null && k < _ds[id]; }).map(id => ({ tip: 'destek', metin: 'Destek limiti aşıldı: ' + String(id).replace('~', ' · '), tutar: 0 }));
         if (_dm.length) saleRecord.sorun = { ...(saleRecord.sorun || { ind: 0, yuzde: 0 }), k: ((saleRecord.sorun && saleRecord.sorun.k) || []).concat(_dm), t: Date.now() };
       }
     } catch (_e) { /* V12.66: destek hesabı satışı ASLA engellemez */ }
