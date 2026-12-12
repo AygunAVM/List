@@ -60,13 +60,13 @@ import {
   eposta, yonetici, depoYetkili, gonderimYetkili, seriYetkili, kodAnahtar, kodEs, kalemListe, kalemTamam, durumHesapla, teslimTuru, gecikmeGun, kalemTur, gruplar, grupTeslim, markaServisleri, tumServisAdlari, kalemMarka, servisAdlari, MARKA_SERVIS, kalemKilitli, kismiTeslim, hepsiTeslim, grupPartileri, TUR_AD, TUR_KISA,
   state, kancalar, seriState, seriYukle, seriDogrula, seriSahibi, kalemSerisiz, bilinenOgren, durumEtiket, normSeri, cikisDurumu, tekYenile,
   yukle, gecmisYukle, aralikYukle, guncelle, olustur as olusturKayit, kayitUret, yeniIsSayisi, yetimSatislar, seriKilitleriniEsitle, maskeKimlik, maskeEposta, saticiAdi, csvAyristir, iceAktarPlan, iceAktarYaz, iceGrupDogrula, iceSunucuDenetim, iceCakisma, iceMevcutSatirlar, belgeNoDegistir, saticiNoktaDegistir, fiyatYaz, kisileriGetir, dosyaSatirlari, iceSayi, iceTarih, ICE_BASLIK, telNorm, dec
-} from './sevkiyat-veri.js?v=V12.80-20261212-1737';
-import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni } from './sevkiyat-belge.js?v=V12.80-20261212-1737';
-import { kameraTara } from './sevkiyat-kamera.js?v=V12.80-20261212-1737';
-import { stilEkle, ic } from './sevkiyat-stil.js?v=V12.80-20261212-1737';
-import * as Magaza from './sevkiyat-magaza.js?v=V12.80-20261212-1737';
-import * as Talep from './sevkiyat-talep.js?v=V12.80-20261212-1737';
-import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V12.80-20261212-1737';
+} from './sevkiyat-veri.js?v=V12.81-20261212-2015';
+import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni } from './sevkiyat-belge.js?v=V12.81-20261212-2015';
+import { kameraTara } from './sevkiyat-kamera.js?v=V12.81-20261212-2015';
+import { stilEkle, ic } from './sevkiyat-stil.js?v=V12.81-20261212-2015';
+import * as Magaza from './sevkiyat-magaza.js?v=V12.81-20261212-2015';
+import * as Talep from './sevkiyat-talep.js?v=V12.81-20261212-2015';
+import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V12.81-20261212-2015';
 
 const $ = id => document.getElementById(id);
 const SAYIM_MS = 4 * 60 * 1000;
@@ -784,6 +784,31 @@ function _gerekceHtml(s) {
   const d = s && s.indirimDenetim; if (!d || !d.gerekce) return '';
   return '<br>📝 Gerekçe: ' + esc(d.gerekce) + (d.kod ? ' <small>(kod ' + esc(d.kod) + (d.onaylayan ? ' · ' + esc(d.onaylayan) : '') + ')</small>' : '');
 }
+// V12.81: İNDİRİM GEREKÇESİ — Aygun (firma) ve marka destekleri. Yönetici: tür · ID · tutar; diğer kullanıcılar: yalnız gerekçe adı (tutar/mahsup bilgisi yok)
+const _dstAd = d => (d.tur === 'marka' ? '🏭 Marka desteği' : '🏷 Aygun desteği');
+function destekSatirlari(dizi) {
+  const adm = yonetici();
+  return dizi.map(d => '<div class="svk-fr"><span>' + _dstAd(d) + (d.ad ? ' · ' + esc(d.ad) : '') + '<small>' + esc(d.urun || d.kod || '') + (adm && d.grup ? ' · ' + esc(d.grup) : '') + (d.adet > 1 ? ' × ' + d.adet : '') + '</small></span>' + (adm ? '<b>−' + tl(d.tutar * (d.adet > 1 ? d.adet : 1)) + '</b>' : '') + '</div>').join('');
+}
+function destekBlokHtml(s) {
+  const f = s.fiyat || {}, dz = Array.isArray(f.destek) ? f.destek : [], od = f.odemeKampanya;
+  let h = dz.length ? destekSatirlari(dz) : '';
+  if (od && Array.isArray(od.kalem) && od.kalem.length) h += od.kalem.map(k => '<div class="svk-fr"><span>💳 Ödeme kampanyası' + (k.ad ? ' · ' + esc(k.ad) : '') + '<small>' + esc(k.urun || k.kod) + (yonetici() ? ' · ' + esc(od.kart || '') + ' ' + (od.taksit || '') + ' taksit' : '') + '</small></span>' + (yonetici() ? '<b>−' + tl(k.tutar) + '</b>' : '') + '</div>').join('');
+  if (!h && !dz.length && s.saleNo) h = '<div class="svk-dst" data-sale="' + esc(s.saleNo) + '"></div>';   // eski kayıt: satış belgesinden yüklenir
+  return h ? '<div class="svk-fr" style="border:0;padding-bottom:0"><span><b>📝 İndirim gerekçesi</b></span></div>' + h : '';
+}
+async function destekEskiYukle() {
+  const kutular = [...document.querySelectorAll('.svk-dst[data-sale]')]; if (!kutular.length) return;
+  for (const el of kutular) {
+    try {
+      const sn = await B().getDoc(B().doc(B().db, 'sales', el.dataset.sale)); if (!sn.exists()) continue;
+      const sl = sn.data(), L = (window.Prim && window.Prim.destekListe) ? window.Prim.destekListe() : [], ku = Array.isArray(sl.destekKullanim) ? sl.destekKullanim : [];
+      const map = new Map(); ku.forEach(x => { const k = x.id + '|' + x.kod; const m = map.get(k) || { tur: x.tur, kod: x.kod, adet: 0, tutar: 0, id: x.id }; m.adet += Number(x.adet) || 1; m.tutar += (Number(x.tutar) || 0) * (Number(x.adet) || 1); map.set(k, m); });
+      const dz = [...map.values()].map(m => { const d = L.find(z => z.id === m.id) || {}, u = (sl.urunler || []).find(z => String(z.kod) === String(m.kod)) || {}; return { tur: m.tur, kod: m.kod, urun: String(u.urun || m.kod), ad: d.ad || '', grup: d.grup || String(m.id).split('~')[0], adet: 1, tutar: m.tutar }; });
+      el.outerHTML = dz.length ? destekSatirlari(dz) : '<div class="svk-not" style="margin:2px 0">Bu satışta Aygun / marka desteği kullanılmamış.</div>';
+    } catch (_e) { /* yoksay */ }
+  }
+}
 function fiyatKartHtml(s) {
   const f = s.fiyat;
   if (!f) return s.odemeYontemi ? '<div class="svk-card"><div class="svk-ch">' + ic('wallet', 16) + ' Satış / fiyat</div><div class="svk-cb">' + esc(s.odemeYontemi) + '<div class="svk-not" style="margin-top:6px">Bu kayıt eski sürümde açıldı; ürün bazında fiyat ayrıntısı yok.</div></div></div>' : '';
@@ -799,7 +824,7 @@ function fiyatKartHtml(s) {
   const _beklenen = Math.round(((f.kalemler || []).reduce((a, k) => a + (Number(k.net) || 0), 0) - (Number(f.altIndirim) || 0) - (Number(f.pazarlik) || 0)) * 100) / 100, _fark = Math.round(((Number(f.netNakit) || 0) - _beklenen) * 100) / 100;
   const gizli = !disVar && (f.kalemler || []).length && Math.abs(_fark) >= 1 ? sat('🛠 Elle fiyat çekme <small>satır fiyatlarına yansımamış fark (eski kayıt)</small>', (_fark < 0 ? '−' : '+') + tl(Math.abs(_fark))) : '';
   return '<div class="svk-card"><div class="svk-ch">' + ic('wallet', 16) + ' Satış / fiyat<span class="sg">' + esc(tl((Number(o.toplam) || 0) + (disVar ? Number(f.disToplam) || 0 : 0))) + '</span></div><div class="svk-cb">' +
-    kal + ind + gizli + sat('Net nakit değeri', tl(f.netNakit), 'ara') + (yonetici() && (f.kampanyaİndirim > 0 || f.personelInisiyatifiİndirim > 0) ? '<div class="svk-not" style="margin:2px 0 6px">İndirim dağılımı: ' + (f.kampanyaİndirim > 0 ? 'marka/kampanya desteği <b>−' + tl(f.kampanyaİndirim) + '</b>' : '') + (f.kampanyaİndirim > 0 && f.personelInisiyatifiİndirim > 0 ? ' · ' : '') + (f.personelInisiyatifiİndirim > 0 ? 'personel indirimi <b>−' + tl(f.personelInisiyatifiİndirim) + '</b>' : '') + ' <small>(yalnızca yönetici görür)</small></div>' : '') + (mFat > 0 ? sat('Satış değeri <small>faturada dahil hizmet (' + tl(mFat) + ') hariç · prim tabanı</small>', tl((Number(f.netNakit) || 0) - mFat)) : '') + (f.urunIndirim > 0 ? '<div class="svk-not" style="margin:4px 0 0">Satır fiyatlarına yansıyan ürün indirimi: ' + tl(f.urunIndirim) + '</div>' : '') +
+    kal + destekBlokHtml(s) + ind + gizli + sat('Net nakit değeri', tl(f.netNakit), 'ara') + (yonetici() && (f.kampanyaİndirim > 0 || f.personelInisiyatifiİndirim > 0) ? '<div class="svk-not" style="margin:2px 0 6px">İndirim dağılımı: ' + (f.kampanyaİndirim > 0 ? 'marka/kampanya desteği <b>−' + tl(f.kampanyaİndirim) + '</b>' : '') + (f.kampanyaİndirim > 0 && f.personelInisiyatifiİndirim > 0 ? ' · ' : '') + (f.personelInisiyatifiİndirim > 0 ? 'personel indirimi <b>−' + tl(f.personelInisiyatifiİndirim) + '</b>' : '') + ' <small>(yalnızca yönetici görür)</small></div>' : '') + (mFat > 0 ? sat('Satış değeri <small>faturada dahil hizmet (' + tl(mFat) + ') hariç · prim tabanı</small>', tl((Number(f.netNakit) || 0) - mFat)) : '') + (f.urunIndirim > 0 ? '<div class="svk-not" style="margin:4px 0 0">Satır fiyatlarına yansıyan ürün indirimi: ' + tl(f.urunIndirim) + '</div>' : '') +
     (Array.isArray(f.masraflar) && f.masraflar.length ? '<div class="svk-fh">🧾 Hizmet / masraf</div>' + f.masraflar.map(m => sat(esc(m.tur) + (m.saglayici ? ' · ' + esc(m.saglayici) : '') + '<small>' + (m.mod === 'ayri' ? 'müşteriden ayrıca alındı · sağlayıcıya ödenecek' : 'faturada dahil · hizmeti biz ödüyoruz') + (m.not ? ' · ' + esc(m.not) : '') + ' · prime girmez</small>', tl(m.tutar))).join('') : '') +
     (disVar ? '<div class="svk-fh">3P Tahsilat (mahsup kaydı)</div>' + f.dis.map(d => sat(esc(d.ad) + (d.magazaCeker ? '<small>mağaza kartı çeker · firmaya aktarılacak</small>' : ''), tl(d.tutar))).join('') : '') +
     (disVar ? '<div class="svk-fh">Mağazaya ödenecek</div>' : '<div class="svk-fh">Ödeme</div>') + (disVar && !(Number(o.toplam) > 0) ? sat('Mağazaya ödenecek tutar yok', tl(0)) : odemeSatirlari(f).map(x => sat(esc(x[0]), x[1])).join('')) +
@@ -1085,7 +1110,7 @@ function detayCiz(s) {
   const sec = hedef && ae.selectionStart != null && ae.type !== 'date' && ae.type !== 'time' ? [ae.selectionStart, ae.selectionEnd] : null;
   if (taslak.id !== s.saleNo) taslakSifirla(s.saleNo);
   servisBildirimYukle(s.saleNo, () => { if (state.acik === s.saleNo && state.list.has(s.saleNo)) detayCiz(state.list.get(s.saleNo)); });   // V12.56: servis notu / teslim bildirimi
-  o.innerHTML = detayHtml(s);
+  o.innerHTML = detayHtml(s); destekEskiYukle();
   const kay2 = o.querySelector('.svk-det');
   if (kay2) kay2.scrollTop = top;
   if (hedef) {

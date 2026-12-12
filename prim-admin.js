@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.80-20261212-1737';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.80-20261212-1737';
+import * as P from './prim.js?v=V12.81-20261212-2015';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.81-20261212-2015';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -1143,6 +1143,29 @@ async function xlsxSayfaOku(buf) {
 function ozFormaGit() { setTimeout(() => { const f = $('pa-oz-form'); if (f && f.scrollIntoView) f.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60); }
 function ozDurum(e) { const bg = P.gunStr(Date.now()); return e.arsiv ? ['arsiv', '📁 Arşiv'] : (e.bit && e.bit < bg) ? ['bitti', '⚪ Bitti'] : (e.bas && e.bas > bg) ? ['bekl', '🟡 Başlamadı'] : e.aktif === false ? ['bitti', '⏸ Pasif'] : ['aktif', '🟢 Aktif']; }
 const ozBitmis = e => ozArsivMi(e);
+// V12.81: arama / süzgeç (ürün kodu, ad, ID, grup, açıklama · tür · durum · tarih aralığı)
+const ozSay = { p: 0, d: 0, o: 0 };
+let ozAra = { q: '', tur: 'hepsi', durum: 'hepsi', bas: '', bit: '' };
+const ozAraAktif = () => !!(ozAra.q.trim() || ozAra.tur !== 'hepsi' || ozAra.durum !== 'hepsi' || ozAra.bas || ozAra.bit);
+const ozTr = x => String(x == null ? '' : x).toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/i̇/g, 'i');
+function ozEsles(e, kind, ekMetin) {   // kind: 'p' prim · 'd' destek · 'o' ödeme
+  if (!ozAraAktif()) return true; const A = ozAra;
+  if (A.tur !== 'hepsi') { const t = kind === 'p' ? 'prim' : kind === 'o' ? 'odeme' : (e.tur === 'marka' ? 'marka' : 'firma'); if (t !== A.tur) return false; }
+  if (A.durum !== 'hepsi') { const dk = ozDurum(e)[0]; const m = { aktif: 'aktif', yaklasan: 'bekl', biten: 'bitti', arsiv: 'arsiv' }[A.durum]; if (dk !== m) return false; }
+  if (A.bas && e.bit && e.bit < A.bas) return false;
+  if (A.bit && e.bas && e.bas > A.bit) return false;
+  const q = ozTr(A.q).trim(); if (q) { const hay = ozTr([e.kod, e.id, e.grup, e.ad, e.aciklama, e.tur, urunAdi(e.kod), ekMetin].join(' ')); if (!q.split(/\s+/).every(w => hay.includes(w))) return false; }
+  return true;
+}
+function ozAraHtml(say) {
+  const A = ozAra, opt = (v, l, cur) => '<option value="' + v + '"' + (cur === v ? ' selected' : '') + '>' + l + '</option>';
+  return '<div class="oz-ara"><div class="oz-ara-ust"><span class="oz-ara-ik">🔎</span><input type="search" id="pa-oz-q" class="oz-ara-q" placeholder="Ürün kodu, ürün adı, kampanya ID / grup, açıklama…" value="' + esc(A.q) + '" autocomplete="off">'
+    + (ozAraAktif() ? '<button type="button" class="oz-ara-tem" data-pa-ozara="temizle">✕ Temizle</button>' : '') + '</div>'
+    + '<div class="oz-ara-alt"><label>Tür<select data-pa-ozaraf="tur">' + opt('hepsi', 'Tümü', A.tur) + opt('prim', '⭐ Prim', A.tur) + opt('firma', '🏷 Aygun (firma)', A.tur) + opt('marka', '🏭 Marka', A.tur) + opt('odeme', '💳 Ödeme kampanyası', A.tur) + '</select></label>'
+    + '<label>Durum<select data-pa-ozaraf="durum">' + opt('hepsi', 'Tümü', A.durum) + opt('aktif', '🟢 Aktif', A.durum) + opt('yaklasan', '🟡 Başlamadı', A.durum) + opt('biten', '⚪ Bitti / pasif', A.durum) + opt('arsiv', '📁 Arşiv', A.durum) + '</select></label>'
+    + '<label>Bu tarihten sonra geçerli<input type="date" data-pa-ozaraf="bas" value="' + esc(A.bas) + '"></label><label>Bu tarihten önce başlayan<input type="date" data-pa-ozaraf="bit" value="' + esc(A.bit) + '"></label></div>'
+    + (ozAraAktif() ? '<div class="oz-ara-say">' + say + '</div>' : '') + '</div>';
+}
 // V12.78: Ödeme kampanyaları — satırlar (Grup ID + tarih) bazında GRUPLANIR; bir grup tek kutu (yüzlerce ürün tek satırda)
 function odGruplari() {
   const m = new Map(), L = taslak.odemeKamp || [];
@@ -1155,7 +1178,7 @@ function topluListeO() {
     const kart = e.kos.map(c => c.kart + ' ' + (c.erteleme ? c.erteleme + 'E' : '') + P.odemeTaksitYazi(c) + 'T').join(' · ');
     return '<label class="oz-sat oz-' + dk + '"><input type="checkbox" data-pa-ozsec="' + an + '"' + (ozSec.has(an) ? ' checked' : '') + '><span class="oz-k"><b>' + esc(e.ad || e.grup) + '</b><small>' + esc(kart) + ' · ' + g.idxs.length + ' ürün</small></span><span class="oz-t">' + esc(e.bas || '…') + '<br>' + esc(e.bit || '…') + '</span><span class="oz-p">' + (kr ? '<b>%' + esc(String(e.oran).replace('.', ',')) + '</b><small>🏦 Kredi desteği</small>' : '<b>TL</b><small>💳 Ödeme indirimi</small>') + '</span><span class="oz-d">' + dy + '</span></label>';
   };
-  const L = G.map((g, n) => [g, n]), akt = L.filter(([g]) => !g.arsiv), ars = L.filter(([g]) => g.arsiv);
+  const OL = taslak.odemeKamp || [], L = G.map((g, n) => [g, n]).filter(([g]) => ozEsles({ ...g.ornek, arsiv: g.arsiv }, 'o', g.idxs.map(i => OL[i].kod).join(' ') + ' ' + g.ornek.kos.map(c => c.kart).join(' '))); ozSay.o = L.length; const akt = L.filter(([g]) => !g.arsiv), ars = L.filter(([g]) => g.arsiv);
   return '<div class="oz-grp" data-oz-grp="o"><div class="oz-bar"><label class="oz-hepsi"><input type="checkbox" data-pa-ozhepsi="o"> <b>💳 Ödeme kampanyaları (kart + taksit / kredi)</b></label><span class="oz-bt"><button type="button" class="pa-btn gri" data-pa-ozislem="bitir">⏱ Bugün bitir</button><button type="button" class="pa-btn gri" data-pa-ozislem="arsiv">📁 Arşive al</button></span></div>'
     + (akt.length ? akt.map(([g, n]) => satir(g, n)).join('') : '<p class="pa-not">Aktif / yaklaşan kayıt yok.</p>')
     + (ars.length ? '<details class="pa2-oz-arsiv" style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">📁 Arşiv / biten (' + ars.length + ' grup)</summary><div class="oz-bar"><span class="oz-bt"><button type="button" class="pa-btn gri" data-pa-ozislem="geri">↩ Yeniden etkinleştir</button><button type="button" class="pa-btn gri" style="color:#c0392b" data-pa-ozislem="sil">🗑 Kalıcı sil</button></span></div>' + ars.map(([g, n]) => satir(g, n)).join('') + '</details>' : '') + '</div>';
@@ -1170,7 +1193,7 @@ function odOnTablo(y) {
     + (gor.length > kisa.length ? '<tr><td colspan="5"><small>… ve ' + (gor.length - kisa.length) + ' satır daha (hepsi uygulanır)</small></td></tr>' : '') + '</tbody></table></div></div>';
 }
 function topluListe(tur) {   // 'p' | 'd'
-  const T = taslak, dizi = tur === 'p' ? (T.ekstra || []) : (T.destekler || []), S = W._destekSayacGlobal || {}, L = dizi.map((e, i) => [e, i]);
+  const T = taslak, dizi = tur === 'p' ? (T.ekstra || []) : (T.destekler || []), S = W._destekSayacGlobal || {}, L = dizi.map((e, i) => [e, i]).filter(([e]) => ozEsles(e, tur)); ozSay[tur] = L.length;
   const satir = ([e, i]) => {
     const [dk, dy] = ozDurum(e), an = tur + ':' + i, lim = tur === 'd' ? Number(e.limit) || 0 : 0, ku = tur === 'd' ? Number((S[P.destekHavuz(e.id, e.kod)] && S[P.destekHavuz(e.id, e.kod)].kullanilan) || 0) : 0;
     const ad1 = tur === 'p' ? esc(e.kod || '?') : esc(e.id || '?') + ' · ' + esc(e.kod || '?'), ad2 = esc(urunAdi(e.kod) || 'Ürün listede yok') + (e.ad ? ' · ' + esc(e.ad) : '');
@@ -1182,13 +1205,15 @@ function topluListe(tur) {   // 'p' | 'd'
     + (akt.length ? akt.map(satir).join('') : '<p class="pa-not">Aktif / yaklaşan kayıt yok.</p>')
     + (ars.length ? '<details class="pa2-oz-arsiv" style="margin-top:8px"' + (ars.some(([, i]) => ozSec.has(tur + ':' + i)) ? ' open' : '') + '><summary style="cursor:pointer;font-weight:600">📁 Arşiv / biten (' + ars.length + ')</summary><div class="oz-bar"><span class="oz-bt"><button type="button" class="pa-btn gri" data-pa-ozislem="geri">↩ Yeniden etkinleştir</button><button type="button" class="pa-btn gri" style="color:#c0392b" data-pa-ozislem="sil">🗑 Kalıcı sil</button></span></div>' + ars.map(satir).join('') + '</details>' : '') + '</div>';
 }
+function ozSayMetin(T) { const top = (T.ekstra || []).length + (T.destekler || []).length + odGruplari().length, bul = ozSay.p + ozSay.d + ozSay.o; return '<b>' + bul + '</b> sonuç / ' + top + ' kayıt · ⭐ ' + ozSay.p + ' · 🏷🏭 ' + ozSay.d + ' · 💳 ' + ozSay.o; }
 function topluHtml() {
   const T = taslak; const _og = odGruplari().length; [...ozSec].forEach(a => { const [t, i] = a.split(':'); if (t === 'o' ? Number(i) >= _og : !(t === 'p' ? T.ekstra : T.destekler || [])[Number(i)]) ozSec.delete(a); });
+  const lp = topluListe('p'), ld = topluListe('d'), lo = topluListeO();
   return '<div class="pa-kart oz-toplu"><h4>📦 Toplu yönetim — Prim · Ekstra indirimler · Ödeme kampanyaları</h4>'
     + '<p class="pa-not"><b>1)</b> Şablonu indir: <b>mevcut kampanyalar dolu gelir</b> (1. sayfa Prim, 2. Ekstra indirimler, 3. Ödeme kampanyaları). <b>2)</b> Excel\'de düzelt / satır ekle. <b>3)</b> Yükle: yeni, değişen, aynı ve <b>dosyada olmayanlar</b> önizlemede görünür; dosyada olmayanlar isteğe bağlı olarak <b>arşive alınır</b>. Kalıcı olması için en alttaki <b>Kaydet</b>\'e basın.</p>'
     + '<div class="oz-yuk"><button type="button" class="pa-btn gri" id="pa-oz-sablon">📄 Şablonu indir (mevcutlarla)</button><input type="file" id="pa-oz-dosya" accept=".xlsx" class="pa-giris"><button type="button" class="pa-btn" id="pa-oz-yukle">📤 Yükle ve önizle</button></div>' + (ozYuk ? ozYukHtml() : '')
     + elleEkleBar() + '<div class="oz-secili"><span id="pa-oz-say">' + ozSec.size + ' seçili</span> · satırları işaretleyip ilgili bölümün düğmelerini kullanın</div>'
-    + topluListe('p') + topluListe('d') + topluListeO() + '<p class="pa-not" style="margin-top:8px">🏷 <b>Firma (feragat)</b> karlılıktan verilen özel fiyattır, mahsup faturasına girmez, "karlılık feragatı" raporunda görünür. 🏭 <b>Marka</b> sübvansiyonu mahsup raporuna girer. Adet limiti ÜRÜN başınadır (ID kampanya adıdır; mağaza geneli sayılır).</p></div>';
+    + ozAraHtml(ozSayMetin(T)) + lp + ld + lo + '<p class="pa-not" style="margin-top:8px">🏷 <b>Firma (feragat)</b> karlılıktan verilen özel fiyattır, mahsup faturasına girmez, "karlılık feragatı" raporunda görünür. 🏭 <b>Marka</b> sübvansiyonu mahsup raporuna girer. Adet limiti ÜRÜN başınadır (ID kampanya adıdır; mağaza geneli sayılır).</p></div>';
 }
 function ozOnTablo(y, ad, baslik) {
   if (!y) return '';
@@ -1413,6 +1438,7 @@ function olayBagla() {
     const bs = ev.target.closest('h4[data-pa-kart-tog]'); if (bs && !ev.target.closest('button')) { const k = bs.parentElement, ad = k.dataset.paKart; k.classList.toggle('kapali'); if (k.classList.contains('kapali')) kartAcik.delete(ad); else kartAcik.add(ad); return; }
     const t = ev.target.closest('button,tr[data-pa-kisi],tr[data-pa-den],div[data-pa-kisi]'); if (!t) return;
     const d = t.dataset;
+    if (d.paOzara === 'temizle') { ozAra = { q: '', tur: 'hepsi', durum: 'hepsi', bas: '', bit: '' }; return yeniden(); }
     if (d.paKisiac !== undefined) { kisiAcik = kisiAcik === d.paKisiac ? '' : d.paKisiac; hata = ''; return yeniden(); }
     if (d.paKisikapat) { kisiAcik = ''; hata = ''; return yeniden(); }
     if (d.paKisikaydet !== undefined) return kisiDevret(d.paKisikaydet, false);
@@ -1524,6 +1550,8 @@ function olayBagla() {
   };
   el.addEventListener('toggle', ev => { const n = ev.target && ev.target.dataset && ev.target.dataset.paDet; if (n) { if (ev.target.open) detAcik.add(n); else detAcik.delete(n); } }, true);
   el.addEventListener('input', ev => { if (ev.target && ev.target.id === 'pa-sorun-ara') { sorunAra = ev.target.value; clearTimeout(olayBagla._z); olayBagla._z = setTimeout(() => { const pos = ev.target.selectionStart; yeniden(); const n = $('pa-sorun-ara'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (_e) { /* yoksay */ } } }, 350); } });
+  el.addEventListener('input', ev => { if (ev.target && ev.target.id === 'pa-oz-q') { ozAra.q = ev.target.value; clearTimeout(olayBagla._za); olayBagla._za = setTimeout(() => { const pos = ev.target.selectionStart; yeniden(); const n = $('pa-oz-q'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (_e) { /* yoksay */ } } }, 250); } });
+  el.addEventListener('change', ev => { const f = ev.target && ev.target.dataset && ev.target.dataset.paOzaraf; if (f) { ozAra[f] = ev.target.value; yeniden(); } });
   el.addEventListener('change', ev => {   // V12.72: toplu seçim kutuları (ekranı yeniden çizmeden)
     const c = ev.target; if (!c || !c.dataset) return;
     if (c.dataset.paOzsec !== undefined) { const i = c.dataset.paOzsec; if (c.checked) ozSec.add(i); else ozSec.delete(i); const sy = $('pa-oz-say'); if (sy) sy.textContent = ozSec.size + ' seçili'; ev.stopPropagation(); return; }
@@ -1533,7 +1561,7 @@ function olayBagla() {
   el.addEventListener('input', degisti); el.addEventListener('change', degisti);
 }
 let modu = 'prim';   // 'uyg' = Uygulamalar sekmesi (Özel prim ve destekler)
-async function ac(m) { modu = m === 'uyg' ? 'uyg' : 'prim'; alt = modu === 'uyg' ? 'ozel' : (alt === 'ozel' ? 'hesap' : alt); await acIc(); olayBagla(); if (yonetici() && !sonuc && !otoHesap && alt === 'hesap') { otoHesap = true; hesapla(); }
+async function ac(m) { modu = m === 'uyg' ? 'uyg' : 'prim'; alt = modu === 'uyg' ? 'ozel' : (alt === 'ozel' ? 'hesap' : alt); await acIc(); olayBagla(); if (modu === 'uyg' && W.destekYukleSon) Promise.resolve(W.destekYukleSon()).then(() => { if (modu === 'uyg' && !ozDuzen) yeniden(); }).catch(() => {}); if (yonetici() && !sonuc && !otoHesap && alt === 'hesap') { otoHesap = true; hesapla(); }
   setTimeout(() => { otoYayin().then(() => { try { const el = document.querySelector('.pa2-hero-a'); if (el && !otoCalisiyor && typeof yeniden === 'function') yeniden(); } catch (_e) { /* yoksay */ } }); }, 2500); }   // V12.53: Prim sekmesi açılınca da otomatik yayın denenir + durum rozeti yenilenir
 W.PrimAdmin = { xlsxIndir, otoYayin, arkaPlan, ac, yenile: () => { taslak = null; return ac(modu); }, versiyon: 'V12.11' };
 
@@ -1644,6 +1672,7 @@ W.PrimAdmin = { xlsxIndir, otoYayin, arkaPlan, ac, yenile: () => { taslak = null
 #admin-modal .oz-bar .oz-bt{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
 #admin-modal .oz-elle{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 2px;padding:8px 10px;border-radius:14px;background:linear-gradient(180deg,rgba(201,162,75,.16),rgba(201,162,75,.06));border:1px solid rgba(201,162,75,.35)}#admin-modal .oz-elle>span{font-weight:800;font-size:.8rem}
 #admin-modal .oz-duzelt{border:0;background:rgba(127,127,127,.15);border-radius:10px;width:30px;height:30px;cursor:pointer;font-size:.85rem}
+#admin-modal .oz-ara{margin:12px 0 4px;padding:14px;border-radius:16px;background:linear-gradient(135deg,rgba(212,175,55,.10),rgba(127,127,127,.06));border:1px solid rgba(212,175,55,.35);box-shadow:0 4px 18px rgba(0,0,0,.06)}#admin-modal .oz-ara-ust{display:flex;align-items:center;gap:8px;background:var(--card-bg,#fff);border:1.5px solid rgba(212,175,55,.5);border-radius:14px;padding:4px 10px}#admin-modal .oz-ara-ik{font-size:1.1rem}#admin-modal .oz-ara-q{flex:1;border:0;outline:0;background:transparent;font-size:.95rem;padding:9px 4px;color:inherit;min-width:0}#admin-modal .oz-ara-tem{border:0;background:rgba(192,57,43,.12);color:#c0392b;border-radius:10px;padding:6px 10px;font-weight:600;cursor:pointer;font-size:.78rem}#admin-modal .oz-ara-alt{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}#admin-modal .oz-ara-alt label{display:flex;flex-direction:column;font-size:.7rem;font-weight:600;opacity:.85;gap:3px}#admin-modal .oz-ara-alt select,#admin-modal .oz-ara-alt input{padding:8px;border-radius:10px;border:1px solid rgba(127,127,127,.35);font-size:.85rem;background:var(--card-bg,#fff);color:inherit}#admin-modal .oz-ara-say{margin-top:10px;font-size:.78rem;opacity:.9}
 #admin-modal .oz-grp{margin-top:12px}#admin-modal .oz-secili{font-size:.74rem;opacity:.75;margin:8px 0 0}#admin-modal .oz-arsivle{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:.8rem}#admin-modal .oz-on-eksik{background:rgba(107,114,128,.12)}
 #admin-modal .oz-hepsi{display:flex;gap:6px;align-items:center;font-weight:700;font-size:.8rem}
 #admin-modal .oz-sat{display:grid;grid-template-columns:22px 1fr auto auto auto 34px;gap:8px;align-items:center;padding:9px 10px;margin:4px 0;border-radius:12px;background:rgba(127,127,127,.07);border-left:4px solid #16a34a;cursor:pointer;font-size:.78rem}

@@ -6,7 +6,7 @@
 //  Yetki: meta/servisKullanicilar { liste:[{email, servisler:[], aktif}], kapali:[email] } (yalniz yonetici yazar).
 //  Ozet belgesinin servisEpostalar dizisi, kuralda erisim anahtaridir (profil okumasi gerekmez).
 // ═══════════════════════════════════════════════════════════════
-import { B, COL, kalemListe, kalemTur, kalemTamam, grupTeslim, hizmetKalemi, svkNo, yonetici, depoYetkili, eposta, tumServisAdlari, esc } from './sevkiyat-veri.js?v=V12.80-20261212-1737';
+import { B, COL, kalemListe, kalemTur, kalemTamam, grupTeslim, hizmetKalemi, svkNo, yonetici, depoYetkili, eposta, tumServisAdlari, esc } from './sevkiyat-veri.js?v=V12.81-20261212-2015';
 
 export const SVC = 'servisIsleri';
 const MAP_DOC = ['meta', 'servisKullanicilar'];

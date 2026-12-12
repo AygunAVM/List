@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.80-20261212-1737';
+const APP_BUILD_VERSION = 'V12.81-20261212-2015';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -1329,7 +1329,11 @@ function fiyatBlokOlustur(sepet, sel, ctx) {
     const ov = !proje && u._nakitOverride !== undefined && sayi(u._nakitOverride) !== liste ? sayi(u._nakitOverride) : null;
     const net = proje ? sayi(u._projeNakit) : Math.max(0, (ov != null ? ov : liste) - sayi(u.itemDisc || 0));
     const cp = u.campPills || u.kampanyalar || [];
-    const kamp = (Array.isArray(cp) ? cp.filter(c => c.sel && !c.pending).map(c => c.label || c.etiket || c.ad).filter(Boolean) : []);
+    let kamp = (Array.isArray(cp) ? cp.filter(c => c.sel && !c.pending).map(c => c.label || c.etiket || c.ad).filter(Boolean) : []);
+    if (!kamp.length && u._campaigns && u._selectedCamps) {   // V12.81: seçili kampanya/destek adları (ör. "AYGESKI 9,85k⌗") — eskiden boş kalıyordu
+      const SIM = { bagimsiz: '⌗', birlesen: '⎇', kilitli: '🔒', proje: '❖' };
+      kamp = Object.keys(u._selectedCamps).filter(ci => u._selectedCamps[ci] && u._campaigns[Number(ci)] && u._campaigns[Number(ci)].metin).map(ci => { const c = u._campaigns[Number(ci)]; return String(c.metin).replace(/\s*kalan\s+\d+\/\d+/i, '').replace(/\s*\[[^\]]*\]\s*$/, '').trim() + (SIM[c.tip] || ''); });
+    }
     if (proje) kamp.unshift((u._projeGrup ? String(u._projeGrup).replace(/\s+[\d.,[\]\s]+.*$/, '').trim() : 'Proje Fiyatı') + '❖');   // V11.90: ikon sonda
     return { urun: String(u.urun || ''), kod: String(u.kod || ''), adet: Number(u.adet) || 1, liste, indirim: Math.max(0, sayi(liste - net)), net, kampanya: kamp.join(' · '), ...(ov != null ? { elleFiyat: sayi(liste - ov) } : {}), ...(proje && ctx.dis && ctx.dis.liste && ctx.dis.liste.length ? { dis: true } : {}) };
   });
@@ -1360,6 +1364,7 @@ function fiyatBlokOlustur(sepet, sel, ctx) {
   const _efTop = sayi(kalemler.reduce((s, k) => s + (k.elleFiyat || 0), 0)), _efPoz = sayi(kalemler.reduce((s, k) => s + Math.max(0, k.elleFiyat || 0), 0));   // V12.4: elle fiyat çekme (negatif = fiyat artırma)
   const _altInd = Math.max(0, sayi((ctx.toplamIndirim || 0) - (kalemler.reduce((s, k) => s + k.indirim, 0) - odI - _efPoz)));
   return {
+    ...(() => { try { const dk = destekKullanimHesapla(sepet), D = window.Prim, L = D && D.destekListe ? D.destekListe() : []; return dk.length ? { destek: dk.map(x => { const d = L.find(z => z.id === x.id) || {}; return { tur: x.tur, kod: String(x.kod), urun: String(((sepet || []).find(u => String(u.kod) === String(x.kod)) || {}).urun || ''), ad: String(d.ad || ''), grup: String(d.grup || ''), adet: Number(x.adet) || 1, tutar: sayi(x.tutar) }; }) } : {}; } catch (_e) { return {}; } })(),
     kampanyaIndirim: sayi(_kampInd + odI), ...(odI > 0 ? { odemeKampanya: { kart: String((sel && (sel.kart || sel.label)) || ''), taksit: Number(sel && sel.taksit) || 0, toplam: odI, kalem: odK.map(x => ({ kod: String(x.kod), urun: String(x.urun || ''), adet: Number(x.adet) || 1, tutar: sayi(x.tutar), ad: String(x.ad || ''), grup: String(x.grup || '') })) } } : {}), personelInisiyatifiIndirim: sayi(_elleKalem + _efPoz + _altInd + Math.max(0, sayi(ctx.ekIndirim))), ...(_efTop !== 0 ? { elleFiyatFarki: _efTop } : {}),
     ...(dh ? { dis: dh.liste.map(d => ({ tur: d.tur, ad: d.ad, urun: d.urun || '', tutar: sayi(d.tutar), ...(Number(d.komOran) > 0 ? { nakit: sayi(d.nakit != null ? d.nakit : d.tutar), komOran: Number(d.komOran), kart: String(d.kart || ''), ...(Number(d.taksit) > 0 ? { taksit: Number(d.taksit) } : {}) } : {}), magazaCeker: !!d.magazaCeker, mahsup: 'bekliyor' })), disToplam: sayi(dh.disToplam), magazaTutar: sayi(dh.magaza) } : {}),
     kalemler, listeToplam: sayi(kalemler.reduce((s, k) => s + k.liste, 0)),
@@ -2343,7 +2348,12 @@ async function destekYukle() {
   } catch (e) { console.warn('destekSayac:', e && e.message); }
   destekUygula(0);
 }
-window.destekYenile = () => { destekYukle(); };   // prim ayarı (destekler) yüklenince/kaydedilince çağrılır
+window.destekYenile = () => { destekYukle(); };
+window.destekYukleSon = () => destekYukle();   // V12.81: admin 'Uygulamalar' açılırken sayaçlar taze okunur
+// Satış kaydından hemen önce, kullanılan desteklerin sayaçları sunucudan taze okunur (başka cihazda yapılan satış 5 dk beklemeden görünür)
+async function destekTazele(kullanim) {
+  try { if (!_db || !kullanim || !kullanim.length) return; for (const id of [...new Set(kullanim.map(x => x.id))]) { const sn = await getDoc(doc(_db, 'destekSayac', id)); _destekSayac[id] = sn.exists() ? sn.data() : { kullanilan: 0 }; } } catch (_e) { /* çevrimdışı: önbellek kalır */ }
+}   // prim ayarı (destekler) yüklenince/kaydedilince çağrılır
 function destekUygula(deneme) {
   const D = window.Prim;
   if (!D || !D.destekListe) { if ((deneme || 0) < 40) setTimeout(() => destekUygula((deneme || 0) + 1), 250); return; }
@@ -8395,6 +8405,7 @@ async function _finalizeAksiyonIc() {
     try {   // V12.66: kullanılan destekler + yerel önbellekte limit zaten dolmuşsa sorunlu satış
       const _dk = destekKullanimHesapla(saleRecord.urunler);
       if (_dk.length) {
+        await destekTazele(_dk);
         saleRecord.destekKullanim = _dk;
         const _ds = {}; _dk.forEach(x => { _ds[x.id] = (_ds[x.id] || 0) + x.adet; });
         const _dm = Object.keys(_ds).filter(id => { const k = window.Prim.destekKalan(_destekListe, id, _destekSayac); return k != null && k < _ds[id]; }).map(id => ({ tip: 'destek', metin: 'Destek limiti aşıldı: ' + String(id).replace('~', ' · '), tutar: 0 }));
@@ -8958,10 +8969,13 @@ function _renderSingleProp(p) {
               const txMap = { birlesen:'#166534', kilitli:'#92400e', proje:'#7c3aed', bagimsiz:'#1d4ed8', bilgi:'#64748b' };
               const bg = bgMap[c.tip] || '#eff6ff';
               const tx = txMap[c.tip] || '#1d4ed8';
-              return `<span style="font-size:.63rem;background:${bg};color:${tx};padding:1px 5px;border-radius:4px;margin-left:4px;white-space:nowrap">${c.tip === 'proje' ? _esc(c.grup) + ' ' + tutar + '❖' : icon + ' ' + _esc(c.grup) + ' ' + tutar}</span>`;
+              // V12.81: ⌗ bağımsız kampanyada grup 'BAGIMSIZ' yazar; asıl ad metnin ilk sözcüğüdür. Aygun/marka desteğinde gerekçe adı + tür; tutar yalnız yönetici görür
+              const ilk = String(c.metin || '').trim().split(/\s+/)[0] || c.grup, dl = (window.Prim && window.Prim.destekListe ? window.Prim.destekListe() : []).find(x => x.grup === ilk.toUpperCase() && String(x.kod) === String(u.kod)), adm = isAdmin();
+              if (dl && c.tip !== 'proje') return `<span style="font-size:.63rem;background:${dl.tur === 'marka' ? '#f5f3ff' : '#fef9e7'};color:${dl.tur === 'marka' ? '#6d28d9' : '#92400e'};padding:1px 5px;border-radius:4px;margin-left:4px;white-space:nowrap;font-weight:700">${dl.tur === 'marka' ? '🏭 Marka desteği' : '🏷 Aygun desteği'} · ${_esc(dl.ad || ilk)}${adm ? ' ' + tutar : ''}</span>`;
+              return `<span style="font-size:.63rem;background:${bg};color:${tx};padding:1px 5px;border-radius:4px;margin-left:4px;white-space:nowrap">${c.tip === 'proje' ? _esc(c.grup) + ' ' + tutar + '❖' : icon + ' ' + _esc(c.tip === 'bagimsiz' ? ilk : c.grup) + ' ' + tutar}</span>`;
             }).join('');
           return `• ${u.urun}${campLabels}`;
-        }).join('<br>')}</div>
+        }).join('<br>')}${p.abakus && p.abakus.odemeInd > 0 ? `<br><span style="font-size:.63rem;background:#ecfdf5;color:#0f766e;padding:1px 5px;border-radius:4px;font-weight:700">💳 Ödeme kampanyası${isAdmin() ? ' −' + fmt(p.abakus.odemeInd) + ' · ' + _esc(p.abakus.kart || '') + ' ' + (p.abakus.taksit || '') + ' taksit' : ''}</span>` : ''}</div>
         ${adminNotes}
       </div>
       ${btns.length ? `<div class="proposal-action-bar">${btns.join('')}</div>` : ''}
