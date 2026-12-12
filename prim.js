@@ -1118,17 +1118,31 @@ export function destekYuklemeUygula(hazir, mevcut, bugun, arsivle) {
 // kredi : tüketici kredisi desteği (kurum + [erteleme]E + taksit T + %destek); tutar boşsa nakitten hesaplanır.
 export const ODEME_BASLIK = ['Grup ID', 'Ürün kodu', 'Tür', 'Tutar', 'Oran', 'Başlangıç', 'Bitiş', 'Ad'];
 const odSayi = v => { const n = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : 0; };
+export function odemeTaksitler(spec) {   // '7' · '6-9' · '6,7,8,9' → [6,7,8,9]
+  const out = new Set();
+  for (const p of String(spec || '').split(',')) {
+    const m = p.trim().match(/^(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?$/); if (!m) return [];
+    const a = parseInt(m[1], 10), b = m[2] ? parseInt(m[2], 10) : a; if (!(a >= 1) || b < a || b > 60) return [];
+    for (let i = a; i <= b; i++) out.add(i);
+  }
+  return [...out].sort((x, y) => x - y);
+}
+export function odemeTaksitYazi(c) {   // [6,7,8,9] → '6-9' · [2,4] → '2,4'
+  const t = Array.isArray(c.taksitler) && c.taksitler.length ? c.taksitler : [c.taksit]; if (t.length === 1) return String(t[0]);
+  return t.every((x, i) => !i || x === t[i - 1] + 1) ? t[0] + '-' + t[t.length - 1] : t.join(',');
+}
 export function odemeKosulCoz(tok, tur) {
   const s = String(tok || '').trim(); if (!s) return null;
   if (tur === 'kredi') {
     const m = s.match(/^(.+?)\s*(?:(\d{1,2})E)?(\d{1,2})T\s*%\s*([\d.,]+)$/i); if (!m) return null;
     return { kart: m[1].trim(), erteleme: m[2] ? parseInt(m[2], 10) : 0, taksit: parseInt(m[3], 10), pct: odSayi(m[4]) };
   }
-  const m = s.match(/^(\d{1,2})\s*T\s*(.+?)\s*%\s*([\d.,]+)$/i); if (!m) return null;
-  return { kart: m[2].trim(), erteleme: 0, taksit: parseInt(m[1], 10), pct: odSayi(m[3]) };
+  const m = s.match(/^([\d,\-–\s]+?)\s*T\s*(.+?)\s*%\s*([\d.,]+)$/i); if (!m) return null;
+  const tk = odemeTaksitler(m[1]); if (!tk.length) return null;
+  return { kart: m[2].trim(), erteleme: 0, taksit: tk[0], taksitler: tk, pct: odSayi(m[3]) };
 }
 export function odemeKosullar(grup, tur) {
-  const ham = String(grup || '').split(/,\s*(?=\d{1,2}\s*T|[A-Za-zÇĞİÖŞÜçğıöşü])/), kos = []; let bozuk = '';
+  const ham = String(grup || '').split(/(?<=%\s*\d[\d.,]*)\s*,\s*(?=\d[\d,\-–\s]*T\s*\S|[A-Za-zÇĞİÖŞÜçğıöşü])/), kos = []; let bozuk = '';
   ham.forEach(t => { if (!t.trim()) return; const k = odemeKosulCoz(t, tur); if (!k || !(k.taksit >= 1)) bozuk = t.trim(); else kos.push(k); });
   return { kos, bozuk };
 }
@@ -1138,7 +1152,7 @@ export const odemeListe = arr => (Array.isArray(arr) ? arr : []).filter(e => e &
 // Sepetteki ürün için, seçilen kart + taksit ile eşleşen aktif kayıtlar
 export function odemeBul(liste, kod, kart, taksit, gun, tur) {
   const k = ozNorm(kart); if (!k) return [];
-  return (liste || []).filter(e => String(e.kod) === String(kod) && (e.tur || 'indirim') === (tur || 'indirim') && odemeAktif(e, gun) && e.kos.some(c => ozNorm(c.kart) === k && Number(c.taksit) === Number(taksit) && !(c.erteleme > 0 && tur !== 'kredi')));
+  return (liste || []).filter(e => String(e.kod) === String(kod) && (e.tur || 'indirim') === (tur || 'indirim') && odemeAktif(e, gun) && e.kos.some(c => ozNorm(c.kart) === k && (Array.isArray(c.taksitler) && c.taksitler.length ? c.taksitler.includes(Number(taksit)) : Number(c.taksit) === Number(taksit)) && !(c.erteleme > 0 && tur !== 'kredi')));
 }
 export function odemeSablonSatirlari(liste, bugun) {
   const act = (liste || []).filter(e => !bitmisMi(e, bugun));

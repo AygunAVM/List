@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.78-20261212-1511';
+const APP_BUILD_VERSION = 'V12.79-20261212-1612';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -2356,6 +2356,7 @@ function destekUygula(deneme) {
       if (it._acikOrj === undefined) it._acikOrj = it[dk] || '';
       let yeni = D.destekAciklamaEkle(it._acikOrj, it[kk], _destekListe, _destekSayac, gun);
       const kr = odemeKrediMetni(it, it[kk], gun);   // V12.78: ödeme kampanyası (kredi) → ❖ kredi destek metni
+      it._krediMetin = kr || '';
       if (kr) yeni = (!yeni || yeni === '-' ? '' : yeni + ' ') + kr;
       if (yeni !== (it[dk] || '')) { it[dk] = yeni; it._campaigns = null; degisti = true; }
     });
@@ -2398,6 +2399,11 @@ function odemeIndirimHesapla(kart, taksit, sepet) {
     });
     return { toplam: Math.round(kalem.reduce((a, x) => a + x.tutar, 0) * 100) / 100, kalem };
   } catch (_e) { return bos; }
+}
+// Ana ekran Açıklama hücresi: orijinal metin (destek metni gizli) + ödeme kampanyasından gelen kredi (❖) metni
+function _acikGoster(u, descKey) {
+  const b = u._acikOrj !== undefined ? u._acikOrj : u[descKey], t = (b && b !== '-' ? String(b) : ''), k = u._krediMetin ? String(u._krediMetin) : '';
+  return t + (t && k ? ' ' : '') + k;
 }
 function odemeRozetHtml(u) {
   try {
@@ -2854,7 +2860,7 @@ function renderTable(searchVal) {
     const tr = document.createElement('tr');
     tr.innerHTML = 
       '<td class="td-add-cell">' + btnHtml + '</td>' +
-      '<td>' + sigortaRozetHtml(u, isSahaPersonel() || isDestek()) + '<span class="product-name">' + (u[urunKey]||'') + '</span>' + (window.Prim ? window.Prim.rozet(u.Kod) : '') + destekRozetHtml(u) + odemeRozetHtml(u) + (u._campAraRol ? _rolRozetHTML(u._campAraRol) : '') + (((u._acikOrj !== undefined ? u._acikOrj : u[descKey]) && (u._acikOrj !== undefined ? u._acikOrj : u[descKey]) !== '-') ? _campRozetHtml(u._acikOrj !== undefined ? u._acikOrj : u[descKey]) : '') + '</td>' +
+      '<td>' + sigortaRozetHtml(u, isSahaPersonel() || isDestek()) + '<span class="product-name">' + (u[urunKey]||'') + '</span>' + (window.Prim ? window.Prim.rozet(u.Kod) : '') + destekRozetHtml(u) + odemeRozetHtml(u) + (u._campAraRol ? _rolRozetHTML(u._campAraRol) : '') + (_acikGoster(u, descKey) ? _campRozetHtml(_acikGoster(u, descKey)) : '') + '</td>' +
       '<td class="' + sc + '">' + stok + '</td>' +
       (isSahaPersonel() || isDestek()
         ? ('<td class="td-price price-blur td-nakit-wrap" data-urun="' + (u[urunKey]||'').replace(/"/g,'&quot;') + '" data-fiyat="' + (u.Nakit||0) + '" onclick="_fyGos(this)">Göster</td>' +
@@ -4307,7 +4313,7 @@ function sigortaRozetHtml(p, gizli) {
   const ops = sigortaSecenekleriP(p); if (!ops.length) return '';
   // V12.69: fiyat satırda görünmez; rozete dokununca paket fiyatları açılır
   const veri = encodeURIComponent(JSON.stringify(ops.map(o => ({ y: o.yil, t: o.yil === 1 ? 'Ekran koruma' : 'Kırılma güvencesi', f: fmt(o.paket) }))));
-  return '<button type="button" class="sig-rozet sig-tikla" data-sc="' + veri + '" aria-label="SC+ paket fiyatları">🛡 SC+ <i>›</i></button>';
+  return '<button type="button" class="sig-rozet sig-tikla" data-sc="' + veri + '" aria-label="SC+ paket fiyatları">🛡 SC+' + (gizli ? '' : ' <span class="sig-fy">' + ops.map(o => o.yil + 'Y ' + fmt(o.paket)).join(' · ') + '</span>') + ' <i>›</i></button>';   // V12.79: yönetici/satış dışı kullanıcıda fiyatlar rozette de görünür; saha personelinde yalnız dokununca
 }
 // ═══ /V11.89 ═══
 // V12.69: destek rozeti (firma = ÖZEL FİYAT, marka = MARKA DESTEĞİ). Tutar rozette görünmez; dokununca açılır.
@@ -13927,7 +13933,7 @@ async function switchAdminTab(tab, force = false) {
   const _ustSekme = TANIM.includes(tab) ? 'tanim' : tab;
 
   document.querySelectorAll('.admin-tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===_ustSekme));
-  document.querySelectorAll('.admin-tab-content').forEach(c=>c.classList.toggle('active',c.id==='tab-'+tab));
+  document.querySelectorAll('.admin-tab-content').forEach(c=>c.classList.toggle('active',c.id==='tab-'+(tab==='uyg'?'prim':tab)));   // V12.79: Uygulamalar sekmesi Prim modülünün 'özel' görünümünü açar
   // ✅ Rev 8.1: sekme değişince ilgili veriyi tek seferlik tazele (cache'ten
   // hemen render + arkadan güncel veri gelince tekrar render — boş ekran yok).
   // Bu fonksiyon artık bir Promise DÖNDÜRÜYOR — refreshAdminPanel() gibi
@@ -13935,7 +13941,7 @@ async function switchAdminTab(tab, force = false) {
   // halde aynı veri iki kez çekiliyordu — bkz. Rev 8.1 notu).
   let fetchPromise = Promise.resolve(true);
   if(tab==='banka') { renderAdminBanka(true); }   // V11.63
-  if(tab==='prim' && window.PrimAdmin) { window.PrimAdmin.ac(); }   // V12.0
+  if((tab==='prim' || tab==='uyg') && window.PrimAdmin) { window.PrimAdmin.ac(tab==='uyg' ? 'uyg' : 'prim'); }   // V12.0
   if(tab==='proposals') {
     renderProposals(document.getElementById('admin-proposals-list'), true);
     renderArchivedProposals();
