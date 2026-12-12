@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.79-20261212-1612';
+const APP_BUILD_VERSION = 'V12.80-20261212-1737';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -4066,6 +4066,7 @@ function _campToast(msg, tip) {
 //   2. recalculateAllGroupCampaigns() → tüm sepeti tara, gruplara göre indirim hesapla
 //   3. Her ürünün itemDisc'ini güncelle → updateCartUI
 function toggleCampaign(idx, campIdx) {
+  if (basket[idx] && basket[idx]._sigorta) { try { showToast('🛡 SC+ paket fiyatı kesindir; kampanya / destek ile birleşmez. Kampanya için önce SC+ "Yok" seçin.', 'warning'); } catch (_e) { /* */ } return; }   // V12.79
   haptic(12);
   const item = basket[idx];
   if (!item) return;
@@ -4247,6 +4248,8 @@ let _sigUid = 0;
 // Yapısal senkron: telefonun _sigorta seçimine göre hizmet satırlarını ekle/güncelle/sil. true = değişiklik oldu
 function sigortaSenkron() {
   let degisti = false;
+  // 0) V12.79: SC+ paketli üründe hiçbir kampanya/destek seçili kalmaz (paket fiyatı 3P'den gelir, birleşmez)
+  basket.forEach(it => { if (!it._hizmet && it._sigorta && it._selectedCamps && Object.keys(it._selectedCamps).length) { it._selectedCamps = {}; it._pendingGroups = {}; degisti = true; } });
   // 1) geçersiz seçimleri temizle
   basket.forEach(it => {
     if (it._hizmet || !it._sigorta) return;
@@ -4663,6 +4666,7 @@ function _rolRozetHTML(rol) {
 }
 
 function renderCampaignPills(item, idx) {
+  if (item._sigorta && !item._hizmet && item.aciklama && item.aciklama !== '-') return '<div class="sig-not">🛡 SC+ paket fiyatı kesindir — kampanya / destek birleşmez</div>';   // V12.79
   if (!item.aciklama || item.aciklama === '-') return '';
   if (!item._campaigns)     item._campaigns    = parseCampaigns(item.aciklama);
   if (!item._campaigns.length) return '';
