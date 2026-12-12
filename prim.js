@@ -83,6 +83,7 @@ export function ayarBirlestir(k) {
   o.urunler = k.urunler && typeof k.urunler === 'object' ? k.urunler : {};
   o.ekstra = Array.isArray(k.ekstra) ? k.ekstra : [];
   o.destekler = Array.isArray(k.destekler) ? k.destekler : [];   // V12.74: firma/marka destekleri (panelden)
+  o.firsatPuan = Math.max(0, Number(k.firsatPuan) || 0);   // V12.84: fırsat (takip) satışı başına puan
   o.odemeKamp = Array.isArray(k.odemeKamp) ? k.odemeKamp : [];   // V12.78: ödeme koşullu kampanyalar (kart+taksit indirimi, kredi desteği)
   o.noktalar = Array.isArray(k.noktalar) && k.noktalar.length ? k.noktalar : v.noktalar;
   o.donem = Array.isArray(k.donem) && k.donem.length ? k.donem : v.donem;
