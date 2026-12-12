@@ -1011,7 +1011,7 @@ export function destekKullanimi(urunler, liste) {
 }
 
 // ═══ V12.72 — Özel prim TOPLU YÜKLEME (Excel .xlsx → panel) ═══
-export const OZEL_SABLON = [['Ürün kodu', 'Açıklama', 'Başlangıç', 'Bitiş', 'Puan (adet başı)', 'Uygulama'], ['20242939', 'Yıl sonu ekstra', '01.12.2026', '31.12.2026', 100, 'Tekil'], ['SCREENSAVER150ML', 'Yıl sonu ekstra', '01.12.2026', '31.12.2026', 100, 'Üstüne']];
+export const OZEL_SABLON = [['Ürün kodu', 'Açıklama', 'Başlangıç', 'Bitiş', 'Tutar (₺ / adet)', 'Uygulama'], ['20242939', 'Yıl sonu ekstra', '01.12.2026', '31.12.2026', 100, 'Tekil'], ['SCREENSAVER150ML', 'Yıl sonu ekstra', '01.12.2026', '31.12.2026', 100, 'Üstüne']];
 const ozNorm = v => String(v == null ? '' : v).toLocaleLowerCase('tr').replace(/[ıİ]/g, 'i').replace(/ç/g, 'c').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/[^a-z0-9]/g, '');
 const ozTarih = v => { if (typeof v === 'number' && v > 20000 && v < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 864e5).toISOString().slice(0, 10); return dsTarih(v); };
 export const ozelAnahtarYukle = e => ozNorm(e.ad) ? ozNorm(e.kod) + '|' + ozNorm(e.ad) : ozNorm(e.kod) + '||' + (e.bas || '');
@@ -1021,7 +1021,7 @@ export function ozelYuklemeHazirla(rows, mevcut, bugun) {
   if (!rows || !rows.length) { out.hata = 'Dosya boş.'; return out; }
   const baslik = rows[0].map(ozNorm), bul = (...adlar) => baslik.findIndex(b => adlar.some(a => b === a || b.startsWith(a)));
   const ix = { kod: bul('urunkodu', 'kod'), ad: bul('aciklama', 'ad', 'kampanya'), bas: bul('baslangic', 'bas'), bit: bul('bitis', 'bit'), puan: bul('puan', 'tutar'), mod: bul('uygulama', 'puanturu', 'mod') };
-  if (ix.kod < 0 || ix.puan < 0 || ix.bit < 0) { out.hata = 'Başlık satırı anlaşılamadı. Şablondaki sütunlar gerekir: Ürün kodu · Açıklama · Başlangıç · Bitiş · Puan (adet başı) · Uygulama.'; return out; }
+  if (ix.kod < 0 || ix.puan < 0 || ix.bit < 0) { out.hata = 'Başlık satırı anlaşılamadı. Şablondaki sütunlar gerekir: Ürün kodu · Açıklama · Başlangıç · Bitiş · Tutar (₺ / adet) · Uygulama.'; return out; }
   const mv = mevcut || [], harita = new Map(); mv.forEach((e, i) => { const k = ozelAnahtarYukle(e); if (!harita.has(k)) harita.set(k, i); });
   const gor = new Set();
   out.eksik = [];
@@ -1031,7 +1031,7 @@ export function ozelYuklemeHazirla(rows, mevcut, bugun) {
     const kod = String(hv(ix.kod) == null ? '' : hv(ix.kod)).trim().replace(/\.0$/, ''), ad = String(hv(ix.ad) == null ? '' : hv(ix.ad)).trim(), bas = ix.bas < 0 ? bugun : (ozTarih(hv(ix.bas)) || bugun), bit = ozTarih(hv(ix.bit));
     const tutar = dsSayi(hv(ix.puan)), mt = ozNorm(hv(ix.mod)), mod = mt === 'tekil' ? 'tekil' : 'ek';
     let mesaj = '';
-    if (!kod) mesaj = 'Ürün kodu boş'; else if (!(tutar > 0)) mesaj = 'Puan boş veya 0'; else if (!bit) mesaj = 'Bitiş tarihi boş/okunamadı'; else if (bit < bas) mesaj = 'Bitiş, başlangıçtan önce';
+    if (!kod) mesaj = 'Ürün kodu boş'; else if (!(tutar > 0)) mesaj = 'Tutar boş veya 0'; else if (!bit) mesaj = 'Bitiş tarihi boş/okunamadı'; else if (bit < bas) mesaj = 'Bitiş, başlangıçtan önce';
     else if (ix.mod >= 0 && mt && mt !== 'tekil' && mt !== 'ustune' && mt !== 'ek') mesaj = 'Uygulama "Tekil" ya da "Üstüne" olmalı';
     const e = { kod, ad, tutar, bas, bit, aktif: true, mod }, k = ozelAnahtarYukle(e);
     if (!mesaj && gor.has(k)) mesaj = 'Aynı ürün + açıklama dosyada iki kez';
