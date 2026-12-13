@@ -82,9 +82,10 @@
 .prop-prev .pv-sat span:first-child{min-width:0;overflow-wrap:anywhere}
 .prop-prev .pv-alt{padding:6px 10px;border-top:1px solid rgba(127,127,127,.25);font-weight:800;display:flex;justify-content:space-between}
 .prop-prev .pv-not{padding:5px 10px;opacity:.8;border-top:1px solid rgba(127,127,127,.18)}
-.proposal-action-bar{display:grid!important;grid-template-columns:1.4fr 1fr 1fr;gap:8px!important;overflow:visible!important}
+.proposal-action-bar{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px!important;overflow:visible!important}
 .proposal-action-bar .pact-btn{justify-content:center;padding:11px 8px!important;font-size:.8rem;border-radius:12px;min-width:0}
-@media(max-width:380px){.proposal-action-bar{grid-template-columns:1fr 1fr}.proposal-action-bar .pact-green{grid-column:1/-1}}
+@media(max-width:380px){.proposal-action-bar .pact-green{grid-column:1/-1}}
+.tkl-card-sel{outline:2px solid #7f1d1d}
 `;
   try { if (document && !document.getElementById('tkl-css')) { const st = document.createElement('style'); st.id = 'tkl-css'; st.textContent = CSS; document.head.appendChild(st); } } catch (_e) { /* yoksay */ }
 
@@ -98,12 +99,13 @@
         + '<div class="tkl-fy">' + (x.indirim > 0 && !x.proje ? '<s>' + TL(x.liste) + '</s>' : '') + '<b>' + TL(x.net) + '</b></div></div>';
     }).join('');
     const alt = altToplam(k), ind = sayi((Number(p.indirim) || 0) + (Number(p.ekIndirim) || 0)), nak = sayi(p.nakit);
-    const fark = nak > 0 ? sayi(nak - (alt - ind)) : 0;
+    const yon = !!X.isAdmin;   // vade farkı yalnız yönetici görür; personele fiyatlar nakit esasıyla, şişirilmeden gösterilir
+    const fark = yon && nak > 0 ? sayi(nak - (alt - ind)) : 0;
     const firma = sayi(dis.reduce((s, d) => s + (Number(d.tutar) || 0), 0));
     let top = '<div class="tkl-top"><div><span>Alt toplam · ' + k.length + ' ürün</span><span>' + TL(alt) + '</span></div>';
     if (ind > 0) top += '<div class="tkl-ind"><span>İndirim' + (p.pazarlikNotu ? ' · ' + esc(p.pazarlikNotu) : '') + '</span><span>− ' + TL(ind) + '</span></div>';
     if (Math.abs(fark) >= 1) top += '<div class="tkl-ek"><span>' + (fark > 0 ? 'Vade farkı / ek' : 'Diğer düzeltme') + '</span><span>' + (fark > 0 ? '+ ' : '− ') + TL(Math.abs(fark)) + '</span></div>';
-    if (nak > 0) top += '<div class="tkl-gt"><span>Teklif toplamı</span><span>' + TL(nak) + '</span></div>';
+    if (nak > 0) top += '<div class="tkl-gt"><span>Teklif toplamı' + (yon ? '' : ' (nakit)') + '</span><span>' + TL(yon ? nak : Math.max(0, alt - ind)) + '</span></div>';
     if (firma > 0) top += '<div class="tkl-fm"><span>Mağazaya ' + TL(Math.max(0, (Number(p.magazaTutar) || nak - firma))) + '</span><span>Firmaya (3P) ' + TL(firma) + '</span></div>';
     else if (projeOdeme) top += '<div class="tkl-fm"><span>❖ Ödeme firmaya (3P) yapılır</span><span></span></div>';
     top += '</div>';
@@ -111,12 +113,12 @@
     return '<div class="tkl-urunler">' + satir + top + '</div>' + odk;
   }
 
-  function oncekiBlok(p) {
+  function oncekiBlok(p, X) {
     const L = p.oncekiler || []; if (!L.length) return '';
     const tr = d => new Date(d).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit' }) + ' ' + new Date(d).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
     return '<details class="prop-prev"><summary>📜 Önceki teklifler (' + L.length + ')</summary>' + L.map(o => {
       const k = Array.isArray(o.kalem) ? o.kalem : [];
-      return '<details class="pv-rev"><summary><span>' + tr(o.ts) + ' · <b>' + esc(String(o.user || '').split('@')[0]) + '</b></span><span>' + (o.tutar ? TL(o.tutar) : (o.adet + ' ürün')) + '</span></summary>'
+      return '<details class="pv-rev"><summary><span>' + tr(o.ts) + ' · <b>' + esc(String(o.user || '').split('@')[0]) + '</b></span><span>' + ((X && X.isAdmin ? o.tutar : (o.altToplam || o.tutar)) ? TL(X && X.isAdmin ? o.tutar : (o.altToplam || o.tutar)) : (o.adet + ' ürün')) + '</span></summary>'
         + (k.length ? k.map(x => '<div class="pv-sat"><span>' + esc(x.urun) + (x.proje ? ' ❖' : '') + '</span><span>' + TL(x.net) + '</span></div>').join('') + '<div class="pv-alt"><span>Alt toplam</span><span>' + TL(o.altToplam || k.reduce((s, x) => s + x.net, 0)) + '</span></div>' : '<div class="pv-sat"><span>' + esc(o.urun || '') + '</span><span>' + o.adet + ' ürün</span></div>')
         + (o.odeme ? '<div class="pv-not">💳 ' + esc(o.odeme) + '</div>' : '') + (o.not ? '<div class="pv-not">📝 ' + esc(o.not) + '</div>' : '') + '</details>';
     }).join('') + '</details>';
@@ -170,6 +172,7 @@
     if (canAct && isActive) btns.push(`<button class="pact-btn pact-green haptic-btn" onclick="propSatisDon('${p.id}')" title="Satışa döndü">✓ <span class="pact-label">Satışa döndü</span></button>`);
     if (isActive) btns.push(`<button class="pact-btn pact-edit haptic-btn" onclick="teklifRevizeSepet('${p.id}')" title="Teklifi sepete al: ürün ekle/çıkar; müşteri bilgisi, indirim ve ödeme korunur" style="color:#7c3aed;border-color:#e9d5ff;background:#faf5ff;font-weight:700${priceChg ? ';animation:prop-pulse 1.8s infinite' : ''}">🛒 <span class="pact-label">Düzenle${priceChg ? ' · fiyat değişti' : ''}</span></button>`);
     const canNote = isAdmin() || p.user === me || p.gizlilik === 'acik' || !p.gizlilik;
+    if (isAdmin() && isActive) btns.push(`<button class="pact-btn pact-urun haptic-btn" onclick="teklifSepeteEkle('${p.id}')" title="Yalnız ürünleri güncel fiyatla sepete al (müşteri bilgisi ve indirim alınmaz)">🧺 <span class="pact-label">Yalnız ürünler</span></button>`);
     if (canNote) btns.push(`<button class="pact-btn pact-note haptic-btn" onclick="openPropNote('${p.id}')" title="Not ekle">📝 <span class="pact-label">Not${noteCount ? ' (' + noteCount + ')' : ''}</span></button>`);
 
     const userTag = `<span class="proposal-tag prop-user-tag" style="${p.user===me?'background:#dcfce7;color:#15803d':''}">👤 ${p.user.split('@')[0]}</span>`;
@@ -185,7 +188,7 @@
           <div class="prop-tl-item">
             <div class="prop-tl-dot"></div>
             <div class="prop-tl-body">
-              <span class="prop-tl-who">${n.who.split('@')[0]}</span>
+              <span class="prop-tl-who">${n.who.split('@')[0]}${n.sepet ? ' · 📝 teklif notu' : ''}</span>
               <span class="prop-tl-time">${fmtDate(n.ts)}</span>
               <div class="prop-tl-text">${n.text}</div>
             </div>
@@ -223,12 +226,11 @@
           <span class="proposal-tag"><a href="tel:${p.phone}" style="color:inherit;text-decoration:none">📞 ${p.phone}</a></span>
           <span class="proposal-tag">💳 ${p.odeme||'—'}</span>
           ${userTag}${gizliTag}${sureTag}${heatTag}
-          ${p.not?`<span class="proposal-tag prop-note-inline">💬 ${p.not}</span>`:''}
         </div>
         ${urunBlok(p, X)}
         ${adminNotes}
       </div>
-      ${oncekiBlok(p)}
+      ${oncekiBlok(p, X)}
       ${btns.length ? `<div class="proposal-action-bar">${btns.join('')}</div>` : ''}
     </div>`;
   } catch(e) {

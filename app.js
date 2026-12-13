@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.86-20261213-1300';
+const APP_BUILD_VERSION = 'V12.87-20261213-1341';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -8594,6 +8594,12 @@ function _kaydetTeklif(custName, phone, odText, tahsilat, extraNote, sureBitis, 
   }
   const _D = window._duzenTeklif;   // V12.84: düzenlenen teklifin sahibi ve ilk tarihi korunur (takip satışı sahibine yazılır)
   if (_D && _eskiler.includes(_D.id)) { if (_D.user) prop.user = _D.user; prop.ilkTs = _D.ts; if (prop.user !== (currentUser?.Email || '')) prop.duzenleyen = currentUser?.Email || ''; }
+  {   // V12.87: sepet notu NOTLAR ile aynı yerde yönetilir; eski notlar yeni teklife taşınır
+    const eski = _eskiler.length ? proposals.find(x => x.id === _eskiler[0]) : null;
+    const an = (eski && Array.isArray(eski.adminNot) ? eski.adminNot : []).filter(n => !n.sepet);
+    if (extraNote) an.unshift({ ts: new Date().toISOString(), who: currentUser?.Email || '?', text: String(extraNote).slice(0, 300), sepet: true });
+    if (an.length) prop.adminNot = an;
+  }
   proposals.unshift(prop);
   localStorage.setItem('aygun_proposals', JSON.stringify(proposals));
   _eskiler.forEach(id => { updatePropStatus(id, 'iptal', { iptalNedeni: 'Yeni teklifle değiştirildi', iptalTs: new Date().toISOString(), yerineId: prop.id }).catch(() => {}); });
@@ -8940,6 +8946,10 @@ function renderProposals(container, forceAll, searchQ) {
         style="padding:6px 12px;background:#0f172a;color:#fff;border:none;border-radius:8px;font-size:.70rem;font-weight:700;cursor:pointer;font-family:inherit">
         🖨 Toplu PDF
       </button>
+      ${isAdmin() ? `<button onclick="bulkDeleteProps()"
+        style="padding:6px 12px;background:#7f1d1d;color:#fff;border:none;border-radius:8px;font-size:.70rem;font-weight:700;cursor:pointer;font-family:inherit">
+        🗑 Sil
+      </button>` : ''}
       <button onclick="mergeProposals()"
         style="padding:6px 12px;background:#7c3aed;color:#fff;border:none;border-radius:8px;font-size:.70rem;font-weight:700;cursor:pointer;font-family:inherit">
         🔗 Birleştir
@@ -9235,6 +9245,21 @@ function clearBulkSelection() {
   _updateBulkBar();
 }
 
+// V12.87: yönetici toplu silme (işaretlenen teklifler kalıcı silinir)
+async function bulkDeleteProps() {
+  if (!isAdmin()) return;
+  const ids = _getSelectedPropIds(); if (!ids.length) { ayAlert('Önce silinecek teklifleri işaretleyin.'); return; }
+  if (!(await ayDanger(ids.length + ' teklif KALICI olarak silinsin mi? Bu işlem geri alınamaz.'))) return;
+  haptic(30);
+  proposals = proposals.filter(p => !ids.includes(p.id));
+  try { localStorage.setItem('aygun_proposals', JSON.stringify(proposals)); } catch (_e) { /* yoksay */ }
+  clearBulkSelection(); renderProposals();
+  const al = document.getElementById('admin-proposals-list'); if (al) renderProposals(al, true);
+  let hata = 0; for (const id of ids) { try { await deleteDoc(doc(_db, 'proposals', id)); } catch (_e) { hata++; } }
+  updateProposalBadge();
+  showToast(hata ? '⚠️ ' + (ids.length - hata) + ' teklif silindi, ' + hata + ' tanesi silinemedi' : '🗑 ' + ids.length + ' teklif silindi', hata ? 'warning' : 'success');
+}
+window.bulkDeleteProps = bulkDeleteProps;
 // Modül 1: Toplu durum güncelleme
 async function bulkUpdateStatus(newStatus) {
   const ids = _getSelectedPropIds();
