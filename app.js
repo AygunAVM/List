@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.84-20261213-0115';
+const APP_BUILD_VERSION = 'V12.85-20261213-1131';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -1312,17 +1312,47 @@ function teklifSureUyari() {
     const k = 'teklifUyari_' + new Date().toISOString().slice(0, 10) + '_' + bugun + '_' + yarin; let g = false;
     try { g = !!sessionStorage.getItem(k); sessionStorage.setItem(k, '1'); } catch (_e) { /* yoksay */ }
     if (g) return;
-    showToast('⏰ ' + (bugun ? bugun + ' teklifinizin süresi BUGÜN doluyor' : '') + (bugun && yarin ? ', ' : '') + (yarin ? yarin + ' teklifiniz yarın doluyor' : '') + '. Müşteriyi arayın!', 'warning');
+    showToast('⏰ ' + (bugun ? bugun + ' teklifinizin BUGÜN son günü' : '') + (bugun && yarin ? ', ' : '') + (yarin ? yarin + ' teklifinizin yarın son günü' : '') + '. Müşteriyi arayın!', 'warning');
   } catch (_e) { /* uyarı kritik değil */ }
 }
+// V12.85: teklif geçerlilik tarihi, sepetteki seçili kampanyanın bitişinden sonraysa uyarı listesi
+function teklifKampUyarilari(sureIso) {
+  const out = []; if (!sureIso) return out; const son = new Date(sureIso).getTime();
+  (basket || []).forEach(u => {
+    if (!u._campaigns || !u._selectedCamps) return;
+    Object.keys(u._selectedCamps).forEach(ci => {
+      const c = u._selectedCamps[ci] && u._campaigns[Number(ci)]; if (!c || !c.metin) return;
+      const m = /\[(\d{2})\.(\d{2})\.(\d{2,4})\]\s*$/.exec(String(c.metin)); if (!m) return;
+      const y = m[3].length === 2 ? 2000 + +m[3] : +m[3], b = new Date(y, +m[2] - 1, +m[1], 23, 59, 59).getTime();
+      if (son > b) out.push((u.urun || u.kod || 'Ürün') + ': ' + String(c.metin).replace(/\s*kalan\s+\d+\/\d+/i, '').replace(/\s*\[[^\]]*\]\s*$/, '').trim().slice(0, 40) + ' kampanyası ' + m[1] + '.' + m[2] + '.' + y + ' tarihinde bitiyor');
+    });
+  });
+  return out;
+}
+async function teklifKampKontrol(sureIso) {
+  const l = teklifKampUyarilari(sureIso); if (!l.length) return true;
+  return await ayConfirm('⚠️ Teklif geçerlilik tarihi, bazı kampanyaların bitişinden sonra:\n\n' + l.slice(0, 6).join('\n') + '\n\nKampanya bitince fiyat değişebilir. Yine de bu tarihle kaydedilsin mi?');
+}
+document.addEventListener('change', ev => { if (!ev.target || ev.target.id !== 'teklif-sure-bitis' || !ev.target.value) return; const l = teklifKampUyarilari(_gunSonu(ev.target.value)); if (l.length) showToast('⚠️ ' + l[0] + (l.length > 1 ? ' (+' + (l.length - 1) + ' ürün daha)' : ''), 'warning'); });
 // V12.84: teklif kartı "⋯" menüsü
-window.propMenuTog = function (b, ev) { try { if (ev) ev.stopPropagation(); const m = b.parentElement.querySelector('.pact-menu'), ac = !m.hidden; document.querySelectorAll('.pact-menu').forEach(x => { x.hidden = true; }); m.hidden = ac; } catch (_e) { /* yoksay */ } };
-document.addEventListener('click', ev => { if (!ev.target.closest || ev.target.closest('.pact-more')) return; document.querySelectorAll('.pact-menu').forEach(x => { x.hidden = true; }); });
+window.propMenuTog = function (b, ev) {   // V12.85: menü gövdeye taşınır (kart/çubuk taşma kırpmasından etkilenmez)
+  try {
+    if (ev) ev.stopPropagation();
+    let pop = document.getElementById('pact-pop'); if (!pop) { pop = document.createElement('div'); pop.id = 'pact-pop'; pop.className = 'pact-menu'; pop.hidden = true; document.body.appendChild(pop); }
+    if (!pop.hidden && pop._b === b) { pop.hidden = true; return; }
+    pop.innerHTML = b.parentElement.querySelector('.pact-menu').innerHTML; pop._b = b; pop.hidden = false;
+    const r = b.getBoundingClientRect(), w = 210, h = pop.offsetHeight || 200;
+    pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + 'px';
+    pop.style.top = (r.top - h - 6 > 8 ? r.top - h - 6 : Math.min(window.innerHeight - h - 8, r.bottom + 6)) + 'px';
+  } catch (_e) { /* yoksay */ }
+};
+document.addEventListener('click', ev => { const pop = document.getElementById('pact-pop'); if (!pop || pop.hidden) return; if (ev.target.closest && ev.target.closest('.pact-more-btn')) return; pop.hidden = true; });
+document.addEventListener('scroll', () => { const pop = document.getElementById('pact-pop'); if (pop) pop.hidden = true; }, true);
 // V12.84: MÜŞTERİ KARTI — teklif düzenlenirken müşteri bilgisi sepetten bağımsız tutulur; taslak yazılanlar da korunur
 const _htmlCoz = t => String(t == null ? '' : t).replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 window._duzenTeklif = (() => { try { return JSON.parse(localStorage.getItem('aygun_duzen') || 'null'); } catch (_e) { return null; } })();
 function duzenBaslat(p) {
-  window._duzenTeklif = { id: p.id, user: p.user, ts: p.ilkTs || p.ts, custName: p.custName || '', phone: p.phone || '', sureBitis: p.sureBitis || '', gizlilik: p.gizlilik || 'acik' };
+  window._duzenTeklif = { id: p.id, user: p.user, ts: p.ilkTs || p.ts, custName: p.custName || '', phone: p.phone || '', sureBitis: p.sureBitis || '', gizlilik: p.gizlilik || 'acik', not: p.not || '' };
   try { localStorage.setItem('aygun_duzen', JSON.stringify(window._duzenTeklif)); } catch (_e) { /* yoksay */ }
   _revizeBaslik();
 }
@@ -1332,6 +1362,7 @@ function musteriDoldur() {   // aksiyon penceresi açılırken: düzenlenen tekl
   if (D) {
     if (n && !n.value && D.custName && D.custName !== '-') n.value = _htmlCoz(D.custName);
     if (t && !t.value) t.value = D.phone || '';
+    const nt = document.getElementById('extra-info'); if (nt && !nt.value && D.not) nt.value = D.not;
     const sb = document.getElementById('teklif-sure-bitis'); if (sb && !sb.value && D.sureBitis) sb.value = String(D.sureBitis).slice(0, 10);
   } else if (tk) { if (n && !n.value) n.value = tk.ad || ''; if (t && !t.value) t.value = tk.tel || ''; }
 }
@@ -1556,8 +1587,12 @@ function _propTransitionAllowed(current, next) {
 // Periyodik checkExpiredProposals() setInterval çağrısının yerini alır.
 // Render sırasında çağrılır; yalnızca kullanıcı o teklife ilk kez
 // dokunduğunda (veya render'da) Firebase'e durumu yazar.
+// V12.85: 'YYYY-AA-GG' → o günün sonu (yerel 23:59:59) ISO
+function _gunSonu(v) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); if (!m) return new Date(Date.now() + 3 * 864e5).toISOString(); return new Date(+m[1], +m[2] - 1, +m[3], 23, 59, 59).toISOString(); }
 function isExpired(p) {
-  return p.durum === 'bekliyor' && !!p.sureBitis && new Date(p.sureBitis) < new Date();
+  if (p.durum !== 'bekliyor' || !p.sureBitis) return false;
+  const b = new Date(p.sureBitis); b.setHours(23, 59, 59, 999);   // V12.85: son gün bitene kadar (gece 24:00'e kadar) geçerli
+  return b < new Date();
 }
 
 // Süresi dolmuş tek teklifi Firebase'e (lazy) işaretle
@@ -8305,9 +8340,9 @@ async function _finalizeAksiyonIc() {
     window.open(wpLink, '_blank');
 
     const sureBitisElWa = document.getElementById('teklif-sure-bitis');
-    const sureBitisWa = sureBitisElWa?.value ? new Date(sureBitisElWa.value).toISOString() : null;
+    const sureBitisWa = sureBitisElWa?.value ? _gunSonu(sureBitisElWa.value) : null;
     const gizlilikElWa = document.querySelector('input[name="teklif-gizlilik"]:checked');
-    if (!(await teklifTekrarKontrol(phone))) return;   // V12.82
+    if (!(await teklifKampKontrol(sureBitisWa)) || !(await teklifTekrarKontrol(phone))) return;   // V12.82/85
     _kaydetTeklif(custName, phone, odText, tahsilat, extraNote, sureBitisWa, gizlilikElWa?.value || 'acik', _ekIndirimF, _pazarlikNotuF);
     await clearBasket(true, 'teklif', 'WhatsApp');
     closeWaModal();
@@ -8322,14 +8357,11 @@ async function _finalizeAksiyonIc() {
   // ── TEKLİF MODU (SADECE KAYIT) ────────────────────────────────
   if (_aksiyonMode === 'teklif') {
     const sureBitisEl = document.getElementById('teklif-sure-bitis');
-    let expDateObj = sureBitisEl?.value
-      ? new Date(sureBitisEl.value)
-      : new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
-    const sureBitis = expDateObj.toISOString();
+    const sureBitis = sureBitisEl?.value ? _gunSonu(sureBitisEl.value) : _gunSonu(new Date(Date.now() + 3 * 864e5).toLocaleDateString('sv-SE'));
     const gizlilikEl = document.querySelector('input[name="teklif-gizlilik"]:checked');
     const gizlilik = gizlilikEl?.value || 'acik';
 
-    if (!(await teklifTekrarKontrol(phone))) return;   // V12.82
+    if (!(await teklifKampKontrol(sureBitis)) || !(await teklifTekrarKontrol(phone))) return;   // V12.82/85
     _kaydetTeklif(custName, phone, odText, tahsilat, extraNote, sureBitis, gizlilik, _ekIndirimF, _pazarlikNotuF);
     await clearBasket(true, 'teklif', 'Form/PDF');
     closeWaModal();
@@ -8554,7 +8586,11 @@ function _kaydetTeklif(custName, phone, odText, tahsilat, extraNote, sureBitis, 
     gizlilik: gizlilik || 'acik'
   };
   const _eskiler = window._teklifDegisecek || []; window._teklifDegisecek = null;   // V12.82: aynı müşterinin eski bekleyen teklifi yenisiyle değişir
-  if (_eskiler.length) prop.oncekiId = _eskiler[0];
+  if (_eskiler.length) {
+    prop.oncekiId = _eskiler[0];
+    const _kisa = o => ({ ts: o.ts, user: o.user, tutar: Math.round(Number(o.nakit) || 0), adet: (o.urunler || []).length, urun: (o.urunler || []).map(u => u.urun).slice(0, 3).join(', '), odeme: String(o.odeme || '').slice(0, 80), not: String(o.not || '').slice(0, 120) });
+    prop.oncekiler = _eskiler.map(id => proposals.find(x => x.id === id)).filter(Boolean).flatMap(o => [_kisa(o), ...(o.oncekiler || [])]).slice(0, 12);   // V12.85: eski sürümler sade özet olarak yeni teklifte tutulur
+  }
   const _D = window._duzenTeklif;   // V12.84: düzenlenen teklifin sahibi ve ilk tarihi korunur (takip satışı sahibine yazılır)
   if (_D && _eskiler.includes(_D.id)) { if (_D.user) prop.user = _D.user; prop.ilkTs = _D.ts; if (prop.user !== (currentUser?.Email || '')) prop.duzenleyen = currentUser?.Email || ''; }
   proposals.unshift(prop);
@@ -8562,6 +8598,7 @@ function _kaydetTeklif(custName, phone, odText, tahsilat, extraNote, sureBitis, 
   _eskiler.forEach(id => { updatePropStatus(id, 'iptal', { iptalNedeni: 'Yeni teklifle değiştirildi', iptalTs: new Date().toISOString(), yerineId: prop.id }).catch(() => {}); });
   updateProposalBadge();
   logAnalytics('proposal', custName);
+  try { showToast('⚠️ Fiyat ve kampanyalar çok dinamik: teklif fiyatı her an değişebilir. Müşteriye bunu söyleyin; mümkünse aynı gün satışa çevirin.', 'warning'); } catch (_e) { /* yoksay */ }
   // Firebase'e kaydet (realtime listener array'i güncelleyecek)
   fbSaveProp(prop);
 }
@@ -8791,6 +8828,7 @@ function renderProposals(container, forceAll, searchQ) {
   if(!forceAll && currentPropFilter !== 'all') {
     myProps = myProps.filter(p => p.durum === currentPropFilter);
   }
+  { const _yer = new Set(proposals.filter(x => x.oncekiId).map(x => x.oncekiId)); myProps = myProps.filter(x => !x.yerineId && !_yer.has(x.id)); }   // V12.85: değiştirilen eski teklif ayrı kart olmaz
   // Personel filtresi (admin için)
   if(isAdmin() && currentPropPersonel) {
     myProps = myProps.filter(p => p.user === currentPropPersonel);
@@ -8976,7 +9014,7 @@ function _renderSingleProp(p) {
     }
     // Not: kendi teklifi VEYA admin not ekleyebilir; herkese açık tekliflerde de satış kullanıcısı not ekleyebilir
     const canNote = isAdmin() || p.user===me || p.gizlilik==='acik' || !p.gizlilik;
-    if(canNote) menu.push(`<button class="pact-btn pact-note haptic-btn" onclick="openPropNote('${p.id}')" title="Not Ekle"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M2 12V14h2l7.5-7.5-2-2L2 12zm12.7-7.3a1 1 0 000-1.4l-1-1a1 1 0 00-1.4 0L11 3.6l2.4 2.4 1.3-1.3z" fill="currentColor"/></svg>${noteDot}</button>`);
+    if(canNote) btns.push(`<button class="pact-btn pact-note haptic-btn" onclick="openPropNote('${p.id}')" title="Not Ekle"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M2 12V14h2l7.5-7.5-2-2L2 12zm12.7-7.3a1 1 0 000-1.4l-1-1a1 1 0 00-1.4 0L11 3.6l2.4 2.4 1.3-1.3z" fill="currentColor"/></svg>${noteDot}</button>`);
     // Sepete Ekle: tüm kullanıcılar her teklifi sepete alabilir — güncel fiyat + açıklamalar ile
     // V12.84: 🛒 düğmesi kaldırıldı — "Düzenle" aynı işi müşteri bilgisini koruyarak yapar
     // Fiyat/Kampanya Değişimi: "Revize Et" butonu
@@ -8993,7 +9031,7 @@ function _renderSingleProp(p) {
     const gizliTag = p.gizlilik==='kapali' ? `<span class="proposal-tag" style="background:#f3e8ff;color:#7c3aed">🔒</span>` : '';
     const _sg = teklifSureGun(p);
     const sureTag = (p.sureBitis ? `<span class="proposal-tag" style="background:#fff7ed;color:#c2410c">⏰ ${new Date(p.sureBitis).toLocaleDateString('tr-TR')}</span>` : '')
-      + (_sg <= 0 ? '<span class="proposal-tag" style="background:#fee2e2;color:#b91c1c;font-weight:800">🔔 Bugün doluyor</span>' : _sg === 1 ? '<span class="proposal-tag" style="background:#fef3c7;color:#92400e">🔔 Yarın doluyor</span>' : '')
+      + (_sg <= 0 ? '<span class="proposal-tag" style="background:#fee2e2;color:#b91c1c;font-weight:800">🔔 Bugün son gün</span>' : _sg === 1 ? '<span class="proposal-tag" style="background:#fef3c7;color:#92400e">🔔 Yarın son gün</span>' : '')
       + (p.takipSatisi ? `<span class="proposal-tag" style="background:#dcfce7;color:#15803d;font-weight:800">🏅 Takip satışı · ${p.takipGun} gün</span>` : '')
       + (p.bilgiSatistaGuncellendi ? '<span class="proposal-tag" style="background:#e0f2fe;color:#0369a1">📇 Bilgi satışta tamamlandı</span>' : '')
       + (p.oncekiId ? '<span class="proposal-tag" style="background:#ede9fe;color:#6d28d9">🔁 Güncel teklif</span>' : '');
@@ -9067,6 +9105,7 @@ function _renderSingleProp(p) {
         }).join('<br>')}${p.abakus && p.abakus.odemeInd > 0 ? `<br><span style="font-size:.63rem;background:#ecfdf5;color:#0f766e;padding:1px 5px;border-radius:4px;font-weight:700">💳 Ödeme kampanyası${isAdmin() ? ' −' + fmt(p.abakus.odemeInd) + ' · ' + _esc(p.abakus.kart || '') + ' ' + (p.abakus.taksit || '') + ' taksit' : ''}</span>` : ''}</div>
         ${adminNotes}
       </div>
+      ${(p.oncekiler || []).length ? `<details class="prop-prev"><summary>📜 Önceki teklifler (${p.oncekiler.length})</summary>${p.oncekiler.map(o => `<div class="pv-sat"><span>${new Date(o.ts).toLocaleDateString('tr-TR', {day:'2-digit',month:'2-digit'})} ${new Date(o.ts).toLocaleTimeString('tr-TR', {hour:'2-digit',minute:'2-digit'})} · <b>${String(o.user || '').split('@')[0]}</b></span><span>${o.tutar ? fmt(o.tutar) + ' ₺ · ' : ''}${o.adet} ürün${o.not ? ' · 📝 ' + String(o.not).replace(/</g, '&lt;') : ''}</span></div>`).join('')}</details>` : ''}
       ${btns.length || menu.length ? `<div class="proposal-action-bar">${btns.join('')}${menu.length ? `<div class="pact-more"><button type="button" class="pact-btn haptic-btn pact-more-btn" onclick="propMenuTog(this,event)" aria-label="Diğer işlemler">⋯</button><div class="pact-menu" hidden>${menu.join('')}</div></div>` : ''}</div>` : ''}
     </div>`;
   } catch(e) {
@@ -15671,6 +15710,14 @@ async function teklifRevizeSepet(propId) {
     }));
   }
   saveBasket();
+  try {   // V12.85: eski ödeme yöntemi / tahsilat satırları Abaküs'te geri gelir
+    const th = tahsilatTemiz((p.abakus && p.abakus.tahsilatlar) || (p.odemeEk && p.odemeEk.tahsilatlar) || []);
+    window._abTah = th.map(r => ({ ...r, id: _tahId() }));
+    if (Array.isArray(p.dis)) window._abDisElle = p.dis.map(x => ({ ...x }));
+    if (p.abakus && p.abakus.pesin) window._abPesin = { ...(window._abPesin || {}), tutar: Number(p.abakus.pesin) || 0, sekil: p.abakus.pesinSekli || 'Nakit' };
+    if (p.abakus) abakusSelection = { ...p.abakus };
+    if (p.odemeEk && p.odemeEk.sekil) window._abNakitSekil = p.odemeEk.sekil;
+  } catch (_e) { /* ödeme geri yüklenemezse sepet yine açılır */ }
   duzenBaslat(p);   // V12.84: müşteri + teklif kimliği korunur; kayıtta eski teklifin yerine geçer
   EventBus.emit(EV.PROPOSAL_SEPETE, { propId, urunSayisi: basket.length, degisimler });
 
@@ -15801,7 +15848,7 @@ async function saveEditProp(id) {
     durum:    document.getElementById('ep-durum')?.value || proposals[idx].durum,
     not:      document.getElementById('ep-not')?.value?.trim() || '',
     urunler:  yeniUrunler.length ? yeniUrunler : proposals[idx].urunler,
-    sureBitis: sureVal ? new Date(sureVal).toISOString() : proposals[idx].sureBitis,
+    sureBitis: sureVal ? _gunSonu(sureVal) : proposals[idx].sureBitis,
     editedAt: new Date().toISOString(),
     editedBy: currentUser?.Email||'admin'
   };
