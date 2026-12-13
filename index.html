@@ -488,6 +488,7 @@ td > .sig-rozet{display:table;margin-bottom:3px}
     <div id="upsell-bar-container" style="display:none"></div>
     <div id="enyi-uyari" style="display:none"></div>
     <div class="cart-footer">
+      <textarea id="sepet-not" rows="2" maxlength="300" placeholder="📝 Teklif notu (müşteri isteği, özel koşul…)" oninput="sepetNotYaz(this.value)" style="width:100%;box-sizing:border-box;margin:0 0 8px;padding:9px 12px;border:1px solid var(--border,#ddd);border-radius:12px;font:inherit;font-size:.82rem;resize:vertical;background:var(--surface,#fff);color:inherit"></textarea>
       <div class="final-actions">
         <button class="btn-abakus haptic-btn" onclick="openAbakusGuard()">🧮 Ödeme Seçenekleri</button>
         <button class="haptic-btn btn-en-iyi" onclick="optimizeCampaigns()" title="En iyi kampanya kombinasyonunu otomatik seç">✨ En İyi</button>
@@ -1315,13 +1316,14 @@ td > .sig-rozet{display:table;margin-bottom:3px}
   </div>
 </div>
 
-<script type="module" src="app.js?v=V12.85-20261213-1131"></script>
-<script type="module" src="sevkiyat.js?v=V12.85-20261213-1131"></script>
-<script type="module" src="gonderim.js?v=V12.85-20261213-1131"></script>
-<script type="module" src="prim-personel.js?v=V12.85-20261213-1131"></script>
-<script type="module" src="prim-admin.js?v=V12.85-20261213-1131"></script>
-<script type="module" src="analiz.js?v=V12.85-20261213-1131"></script>
-<script type="module" src="performans.js?v=V12.85-20261213-1131"></script>
+<script type="module" src="app.js?v=V12.86-20261213-1300"></script>
+<script type="module" src="sevkiyat.js?v=V12.86-20261213-1300"></script>
+<script type="module" src="gonderim.js?v=V12.86-20261213-1300"></script>
+<script type="module" src="prim-personel.js?v=V12.86-20261213-1300"></script>
+<script type="module" src="prim-admin.js?v=V12.86-20261213-1300"></script>
+<script type="module" src="analiz.js?v=V12.86-20261213-1300"></script>
+<script type="module" src="teklifler.js?v=V12.86-20261213-1300"></script>
+<script type="module" src="performans.js?v=V12.86-20261213-1300"></script>
 
 <!-- ═══════ MYSTATS MODAL ═══════ -->
 <div id="mystats-modal" class="modal-overlay" style="display:none">

@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.85-20261213-1131';
+const APP_BUILD_VERSION = 'V12.86-20261213-1300';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -1282,6 +1282,17 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // V12.82: aynı müşteriye ikinci teklif → eskisi yenisiyle DEĞİŞİR (listede tek güncel teklif kalır)
+
+// V12.86: ❖ (proje) kampanya kontrolü — ödeme firmaya 3P; indirim bu tutardan düşülemez
+async function teklifProjeKontrol(altInd, ekInd, dis) {
+  try {
+    if (!window.Teklifler) return true;
+    const r = window.Teklifler.projeKontrol(basket, abakusSelection, dis && dis.liste, ekInd, altInd);
+    if (r.engel.length) { await ayAlert('⛔ ' + r.engel.join('\n')); return false; }
+    if (r.uyari.length) return await ayConfirm('⚠️ ' + r.uyari.join('\n\n') + '\n\nYine de teklif kaydedilsin mi?');
+  } catch (_e) { /* kontrol kritik değil */ }
+  return true;
+}
 async function teklifTekrarKontrol(phone) {
   window._teklifDegisecek = null;
   if (window._duzenTeklif && window._duzenTeklif.id && proposals.some(x => x.id === window._duzenTeklif.id && x.durum === 'bekliyor')) { window._teklifDegisecek = [window._duzenTeklif.id]; return true; }   // V12.84: düzenleme sorulmadan eskisinin yerine geçer
@@ -1334,20 +1345,6 @@ async function teklifKampKontrol(sureIso) {
   return await ayConfirm('⚠️ Teklif geçerlilik tarihi, bazı kampanyaların bitişinden sonra:\n\n' + l.slice(0, 6).join('\n') + '\n\nKampanya bitince fiyat değişebilir. Yine de bu tarihle kaydedilsin mi?');
 }
 document.addEventListener('change', ev => { if (!ev.target || ev.target.id !== 'teklif-sure-bitis' || !ev.target.value) return; const l = teklifKampUyarilari(_gunSonu(ev.target.value)); if (l.length) showToast('⚠️ ' + l[0] + (l.length > 1 ? ' (+' + (l.length - 1) + ' ürün daha)' : ''), 'warning'); });
-// V12.84: teklif kartı "⋯" menüsü
-window.propMenuTog = function (b, ev) {   // V12.85: menü gövdeye taşınır (kart/çubuk taşma kırpmasından etkilenmez)
-  try {
-    if (ev) ev.stopPropagation();
-    let pop = document.getElementById('pact-pop'); if (!pop) { pop = document.createElement('div'); pop.id = 'pact-pop'; pop.className = 'pact-menu'; pop.hidden = true; document.body.appendChild(pop); }
-    if (!pop.hidden && pop._b === b) { pop.hidden = true; return; }
-    pop.innerHTML = b.parentElement.querySelector('.pact-menu').innerHTML; pop._b = b; pop.hidden = false;
-    const r = b.getBoundingClientRect(), w = 210, h = pop.offsetHeight || 200;
-    pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + 'px';
-    pop.style.top = (r.top - h - 6 > 8 ? r.top - h - 6 : Math.min(window.innerHeight - h - 8, r.bottom + 6)) + 'px';
-  } catch (_e) { /* yoksay */ }
-};
-document.addEventListener('click', ev => { const pop = document.getElementById('pact-pop'); if (!pop || pop.hidden) return; if (ev.target.closest && ev.target.closest('.pact-more-btn')) return; pop.hidden = true; });
-document.addEventListener('scroll', () => { const pop = document.getElementById('pact-pop'); if (pop) pop.hidden = true; }, true);
 // V12.84: MÜŞTERİ KARTI — teklif düzenlenirken müşteri bilgisi sepetten bağımsız tutulur; taslak yazılanlar da korunur
 const _htmlCoz = t => String(t == null ? '' : t).replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 window._duzenTeklif = (() => { try { return JSON.parse(localStorage.getItem('aygun_duzen') || 'null'); } catch (_e) { return null; } })();
@@ -1356,7 +1353,11 @@ function duzenBaslat(p) {
   try { localStorage.setItem('aygun_duzen', JSON.stringify(window._duzenTeklif)); } catch (_e) { /* yoksay */ }
   _revizeBaslik();
 }
-function musteriDoldur() {   // aksiyon penceresi açılırken: düzenlenen teklifin ya da yarım kalan taslağın bilgisi
+// V12.86: sepet notu — sepet ekranında yazılır, teklifin 'not' alanına gider (Düzenle ile geri gelir)
+window.sepetNotYaz = function (v) { try { localStorage.setItem('aygun_sepet_not', v || ''); const e = document.getElementById('extra-info'); if (e) e.value = v || ''; } catch (_e) { /* yoksay */ } };
+function sepetNotKur(v) { const t = document.getElementById('sepet-not'); if (t) t.value = v || ''; try { localStorage.setItem('aygun_sepet_not', v || ''); } catch (_e) { /* yoksay */ } }
+function musteriDoldur() {
+  try { const sn = localStorage.getItem('aygun_sepet_not') || '', e = document.getElementById('extra-info'); if (e && !e.value && sn) e.value = sn; } catch (_e) { /* yoksay */ }   // aksiyon penceresi açılırken: düzenlenen teklifin ya da yarım kalan taslağın bilgisi
   const n = document.getElementById('cust-name'), t = document.getElementById('cust-phone'), D = window._duzenTeklif; let tk = null;
   try { tk = JSON.parse(localStorage.getItem('aygun_musteri_taslak') || 'null'); if (tk && Date.now() - tk.ts > 2 * 3600 * 1000) tk = null; } catch (_e) { tk = null; }
   if (D) {
@@ -3739,7 +3740,7 @@ function _doClearBasket() {
   window._satisRevize = null; _revizeBaslik();   // V11.83: sepet boşalınca revize oturumu da biter (yanlışlıkla başka satışın üzerine yazılmasın)
   discountAmount = 0;
   abakusSelection = null;
-  window._duzenTeklif = null; try { localStorage.removeItem('aygun_duzen'); } catch (_e) { /* yoksay */ }   // V12.84
+  window._duzenTeklif = null; try { localStorage.removeItem('aygun_duzen'); localStorage.removeItem('aygun_sepet_not'); const sn = document.getElementById('sepet-not'); if (sn) sn.value = ''; } catch (_e) { /* yoksay */ }   // V12.84/86
   _abAnlasSifirla();   // sepet boşalınca anlaşılan tutar / indirim de temizlenir
   saveBasket();
   if (currentUser && _db) {
@@ -7941,6 +7942,7 @@ async function _obOnayBekle(saleNo, salesSoz) {
 window.addEventListener('online', () => { if (Object.keys(_obOku()).length) _obTumunuDene(false); });
 setTimeout(() => { _obBannerGuncelle(); if (Object.keys(_obOku()).length) _obTumunuDene(false); }, 5000);
 function _clearAksiyonForm() {
+  try { localStorage.removeItem('aygun_sepet_not'); const sn = document.getElementById('sepet-not'); if (sn) sn.value = ''; } catch (_e) { /* yoksay */ }
   try { localStorage.removeItem('aygun_musteri_taslak'); } catch (_e) { /* yoksay */ }
   ['cust-name','cust-phone','cust-phone2','extra-info','cust-tc','cust-email','cust-address','cust-sale-method','teklif-sure-bitis']
     .forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
@@ -8342,7 +8344,7 @@ async function _finalizeAksiyonIc() {
     const sureBitisElWa = document.getElementById('teklif-sure-bitis');
     const sureBitisWa = sureBitisElWa?.value ? _gunSonu(sureBitisElWa.value) : null;
     const gizlilikElWa = document.querySelector('input[name="teklif-gizlilik"]:checked');
-    if (!(await teklifKampKontrol(sureBitisWa)) || !(await teklifTekrarKontrol(phone))) return;   // V12.82/85
+    if (!(await teklifProjeKontrol(altIndirim, _ekIndirimF, _dh)) || !(await teklifKampKontrol(sureBitisWa)) || !(await teklifTekrarKontrol(phone))) return;   // V12.82/85/86
     _kaydetTeklif(custName, phone, odText, tahsilat, extraNote, sureBitisWa, gizlilikElWa?.value || 'acik', _ekIndirimF, _pazarlikNotuF);
     await clearBasket(true, 'teklif', 'WhatsApp');
     closeWaModal();
@@ -8361,7 +8363,7 @@ async function _finalizeAksiyonIc() {
     const gizlilikEl = document.querySelector('input[name="teklif-gizlilik"]:checked');
     const gizlilik = gizlilikEl?.value || 'acik';
 
-    if (!(await teklifKampKontrol(sureBitis)) || !(await teklifTekrarKontrol(phone))) return;   // V12.82/85
+    if (!(await teklifProjeKontrol(altIndirim, _ekIndirimF, _dh)) || !(await teklifKampKontrol(sureBitis)) || !(await teklifTekrarKontrol(phone))) return;   // V12.82/85/86
     _kaydetTeklif(custName, phone, odText, tahsilat, extraNote, sureBitis, gizlilik, _ekIndirimF, _pazarlikNotuF);
     await clearBasket(true, 'teklif', 'Form/PDF');
     closeWaModal();
@@ -8588,8 +8590,7 @@ function _kaydetTeklif(custName, phone, odText, tahsilat, extraNote, sureBitis, 
   const _eskiler = window._teklifDegisecek || []; window._teklifDegisecek = null;   // V12.82: aynı müşterinin eski bekleyen teklifi yenisiyle değişir
   if (_eskiler.length) {
     prop.oncekiId = _eskiler[0];
-    const _kisa = o => ({ ts: o.ts, user: o.user, tutar: Math.round(Number(o.nakit) || 0), adet: (o.urunler || []).length, urun: (o.urunler || []).map(u => u.urun).slice(0, 3).join(', '), odeme: String(o.odeme || '').slice(0, 80), not: String(o.not || '').slice(0, 120) });
-    prop.oncekiler = _eskiler.map(id => proposals.find(x => x.id === id)).filter(Boolean).flatMap(o => [_kisa(o), ...(o.oncekiler || [])]).slice(0, 12);   // V12.85: eski sürümler sade özet olarak yeni teklifte tutulur
+    prop.oncekiler = _eskiler.map(id => proposals.find(x => x.id === id)).filter(Boolean).flatMap(o => [(window.Teklifler ? window.Teklifler.ozet(o) : { ts: o.ts, user: o.user, tutar: Math.round(Number(o.nakit) || 0), adet: (o.urunler || []).length }), ...(o.oncekiler || [])]).slice(0, 12);   // V12.86: ürün + fiyat dökümüyle
   }
   const _D = window._duzenTeklif;   // V12.84: düzenlenen teklifin sahibi ve ilk tarihi korunur (takip satışı sahibine yazılır)
   if (_D && _eskiler.includes(_D.id)) { if (_D.user) prop.user = _D.user; prop.ilkTs = _D.ts; if (prop.user !== (currentUser?.Email || '')) prop.duzenleyen = currentUser?.Email || ''; }
@@ -8967,151 +8968,10 @@ function togglePropGroup(grpId) {
   haptic(8);
 }
 
+// V12.86: kart çizimi teklifler.js'e taşındı; burada yalnızca bağlam (veri + yardımcılar) hazırlanır
 function _renderSingleProp(p) {
-  try {
-  const statusMap = {bekliyor:'⏳ Bekliyor', satisDondu:'✅ Satışa Döndü', iptal:'✕ İptal', sureDoldu:'⌛ Süresi Doldu'};
-  const statusCls = {bekliyor:'status-bekliyor', satisDondu:'status-satis-dondu', iptal:'status-iptal', sureDoldu:'status-sure-doldu'};
-  const me = currentUser?.Email||'';
-  const canAct = isAdmin() || p.user===me;
-    const propDate = _tarih(p.ts);
-    const todayStr = new Date().toISOString().split('T')[0];
-    const salesCanEdit = propDate === todayStr;
-    const canEdit = isAdmin() || (p.user===me && salesCanEdit);
-
-    // Süre kontrolü — UI tarafında isExpired() ile, lazy Firebase yazma
-    if (isExpired(p)) {
-      p.durum = 'sureDoldu';
-      if (!p.archivedAt) p.archivedAt = new Date().toISOString();
-      // Lazy: Firebase'e yaz (süresi dolan teklife ilk kez dokunulunca)
-      _lazyMarkExpired(p.id);
-    }
-
-    const isActive = p.durum==='bekliyor'||p.durum==='sureDoldu';
-
-    // ── Isı Skoru ─────────────────────────────────────────────────
-    const heatScore = _calcHeatScore(p);
-    const heatInfo  = _heatBadge(heatScore);
-
-    // ── Stok Uyarısı (FOMO) ───────────────────────────────────────
-    const stockWarn = _propStockWarning(p);
-
-    // ── Fiyat/Kampanya Değişimi ───────────────────────────────────
-    const priceChg = _propPriceChange(p);
-
-    // Not göstergesi
-    const noteCount = (p.adminNot||[]).length;
-    const noteDot = noteCount ? `<span class="note-dot">${noteCount}</span>` : '';
-
-    // Buton grubu — ikon tabanlı pill tasarım
-    const btns = [], menu = [];
-    if(canAct && isActive) {
-      btns.push(`<button class="pact-btn pact-green haptic-btn" onclick="propSatisDon('${p.id}')" title="Satışa Döndü"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M2 8l4 4 8-7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="pact-label"> Satışa Döndü</span></button>`);
-      menu.push(`<button class="pact-btn pact-red haptic-btn" onclick="propIptalEt('${p.id}')" title="İptal Et"><svg width="11" height="11" viewBox="0 0 16 16" fill="none"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span class="pact-label"> Teklifi iptal et</span></button>`);
-    }
-    if(p.phone && p.phone!=='—') {
-      menu.push(`<button class="pact-btn pact-pdf haptic-btn" onclick="printTeklif('${p.id}')" title="PDF Teklif"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><rect x="2" y="1" width="9" height="12" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M5 5h5M5 8h5M5 11h3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M9 1v3.5H12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg><span class="pact-label"> PDF</span></button>`);
-      btns.push(`<button class="pact-btn pact-wa haptic-btn" onclick="resendProposalWa('${p.id}')" title="WhatsApp"><svg width="13" height="13" viewBox="0 0 32 32" fill="currentColor"><path d="M16 2C8.27 2 2 8.27 2 16c0 2.44.65 4.72 1.78 6.7L2 30l7.53-1.74A13.94 13.94 0 0016 30c7.73 0 14-6.27 14-14S23.73 2 16 2zm0 25.5a11.44 11.44 0 01-5.86-1.6l-.42-.25-4.47 1.03 1.06-4.34-.27-.44A11.5 11.5 0 1116 27.5zm6.3-8.6c-.34-.17-2.02-.99-2.33-1.1-.31-.12-.54-.17-.76.17-.23.34-.88 1.1-1.08 1.33-.2.23-.4.25-.74.08-.34-.17-1.43-.52-2.73-1.66-1.01-.9-1.69-2-1.89-2.34-.2-.34-.02-.52.15-.69.15-.15.34-.4.51-.6.17-.2.23-.34.34-.57.12-.23.06-.43-.03-.6-.08-.17-.76-1.83-1.04-2.5-.27-.65-.55-.56-.76-.57h-.65c-.22 0-.57.08-.87.4s-1.14 1.11-1.14 2.7 1.17 3.13 1.33 3.35c.17.22 2.3 3.5 5.57 4.77.78.34 1.39.54 1.86.69.78.25 1.49.21 2.05.13.63-.09 1.93-.79 2.2-1.55.28-.76.28-1.41.2-1.55-.09-.13-.32-.2-.65-.36z"/></svg></button>`);
-    }
-    // Not: kendi teklifi VEYA admin not ekleyebilir; herkese açık tekliflerde de satış kullanıcısı not ekleyebilir
-    const canNote = isAdmin() || p.user===me || p.gizlilik==='acik' || !p.gizlilik;
-    if(canNote) btns.push(`<button class="pact-btn pact-note haptic-btn" onclick="openPropNote('${p.id}')" title="Not Ekle"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M2 12V14h2l7.5-7.5-2-2L2 12zm12.7-7.3a1 1 0 000-1.4l-1-1a1 1 0 00-1.4 0L11 3.6l2.4 2.4 1.3-1.3z" fill="currentColor"/></svg>${noteDot}</button>`);
-    // Sepete Ekle: tüm kullanıcılar her teklifi sepete alabilir — güncel fiyat + açıklamalar ile
-    // V12.84: 🛒 düğmesi kaldırıldı — "Düzenle" aynı işi müşteri bilgisini koruyarak yapar
-    // Fiyat/Kampanya Değişimi: "Revize Et" butonu
-    if(priceChg && (isAdmin() || p.user===me)) {
-      // V12.84: "Revize" düğmesi Düzenle ile birleşti (fiyat değişince Düzenle yanıp söner)
-    }
-    if(isActive) btns.push(`<button class="pact-btn pact-edit haptic-btn" onclick="teklifRevizeSepet('${p.id}')" title="Teklifi düzenle: ürün ekle/çıkar, müşteri bilgisi ve indirimler korunur" style="color:#7c3aed;border-color:#e9d5ff;background:#faf5ff;font-weight:700${priceChg ? ';animation:prop-pulse 1.8s infinite' : ''}">✏️ <span class="pact-label">Düzenle${priceChg ? ' · fiyat değişti' : ''}</span></button>`);
-    if(canEdit) {
-      if(isAdmin()) menu.push(`<button class="pact-btn pact-edit haptic-btn" onclick="openEditProp('${p.id}')" title="Teklif Verilerini Düzenle"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><rect x="1" y="11" width="14" height="1.5" rx=".75" fill="currentColor"/><path d="M10.5 2.5l2 2-7 7-2.5.5.5-2.5 7-7z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg></button>`);
-      if(isAdmin()) menu.push(`<button class="pact-btn pact-del haptic-btn" onclick="deleteProp('${p.id}')" title="Sil"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3 4h10M6 4V2h4v2M5 4l.5 9h5L11 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`);
-    }
-
-    const userTag = `<span class="proposal-tag prop-user-tag" style="${p.user===me?'background:#dcfce7;color:#15803d':''}">👤 ${p.user.split('@')[0]}</span>`;
-    const gizliTag = p.gizlilik==='kapali' ? `<span class="proposal-tag" style="background:#f3e8ff;color:#7c3aed">🔒</span>` : '';
-    const _sg = teklifSureGun(p);
-    const sureTag = (p.sureBitis ? `<span class="proposal-tag" style="background:#fff7ed;color:#c2410c">⏰ ${new Date(p.sureBitis).toLocaleDateString('tr-TR')}</span>` : '')
-      + (_sg <= 0 ? '<span class="proposal-tag" style="background:#fee2e2;color:#b91c1c;font-weight:800">🔔 Bugün son gün</span>' : _sg === 1 ? '<span class="proposal-tag" style="background:#fef3c7;color:#92400e">🔔 Yarın son gün</span>' : '')
-      + (p.takipSatisi ? `<span class="proposal-tag" style="background:#dcfce7;color:#15803d;font-weight:800">🏅 Takip satışı · ${p.takipGun} gün</span>` : '')
-      + (p.bilgiSatistaGuncellendi ? '<span class="proposal-tag" style="background:#e0f2fe;color:#0369a1">📇 Bilgi satışta tamamlandı</span>' : '')
-      + (p.oncekiId ? '<span class="proposal-tag" style="background:#ede9fe;color:#6d28d9">🔁 Güncel teklif</span>' : '');
-    const adminNotes = (p.adminNot||[]).length
-      ? `<div class="prop-note-timeline">${(p.adminNot||[]).map(n=>`
-          <div class="prop-tl-item">
-            <div class="prop-tl-dot"></div>
-            <div class="prop-tl-body">
-              <span class="prop-tl-who">${n.who.split('@')[0]}</span>
-              <span class="prop-tl-time">${fmtDate(n.ts)}</span>
-              <div class="prop-tl-text">${n.text}</div>
-            </div>
-          </div>`).join('')}</div>`
-      : '';
-
-    // ── Stok uyarı bandı ──────────────────────────────────────────
-    const stockBanner = stockWarn
-      ? `<div class="prop-fomo-banner">⚠️ Stok Kritik: ${stockWarn.map(s=>s.stok===0?`${s.urun} <b>TÜKENDİ</b>`:`${s.urun} — son <b>${s.stok} adet</b>`).join(' · ')}</div>`
-      : '';
-
-    // ── Fiyat değişim bandı ───────────────────────────────────────
-    const priceBanner = priceChg
-      ? `<div class="prop-price-banner">🟢 Güncelleme: ${priceChg.map(c=>c.diff<0?`${c.urun} <b>−${Math.abs(c.diff).toLocaleString('tr-TR')}₺ (%${c.pct})</b>`:`${c.urun} <b>+${c.diff.toLocaleString('tr-TR')}₺</b>`).join(' · ')} — revize et</div>`
-      : '';
-
-    // ── Isı skoru rozeti (sadece bekliyor) ────────────────────────
-    const heatTag = p.durum==='bekliyor'
-      ? `<span class="proposal-tag prop-heat-tag" style="background:${heatInfo.bg};color:${heatInfo.color};font-weight:700" title="Isı Skoru: ${heatScore}/100">${heatInfo.icon} ${heatInfo.label} <span style="opacity:.6;font-size:.60rem">${heatScore}</span></span>`
-      : '';
-
-    return `<div class="proposal-card status-card-${p.durum||'bekliyor'}${p.durum==='satisDondu'?' prop-card-converted':''}" id="pcard-${p.id}">
-      ${stockBanner}${priceBanner}
-      <div class="proposal-card-header">
-        <label style="display:flex;align-items:center;gap:0;margin-right:4px;cursor:pointer" onclick="event.stopPropagation()">
-          <input type="checkbox" class="prop-checkbox" data-id="${p.id}"
-            style="width:15px;height:15px;accent-color:var(--red);cursor:pointer;border-radius:3px">
-        </label>
-        <span class="proposal-status ${statusCls[p.durum]||'status-bekliyor'}">${statusMap[p.durum]||p.durum}</span>
-        <span class="proposal-name">${p.custName}</span>
-        <span class="proposal-meta">${fmtDate(p.ts)}</span>
-      </div>
-      <div class="proposal-body">
-        <div class="proposal-row">
-          <span class="proposal-tag"><a href="tel:${p.phone}" style="color:inherit;text-decoration:none">📞 ${p.phone}</a></span>
-          <span class="proposal-tag">💳 ${p.odeme||'—'}</span>
-          ${userTag}${gizliTag}${sureTag}${heatTag}
-          ${p.not?`<span class="proposal-tag prop-note-inline">💬 ${p.not}</span>`:''}
-        </div>
-        <div class="proposal-products">${(p.urunler||[]).map(u=>{
-          const camps    = u._campaigns || [];
-          const selCamps = u._selectedCamps || {};
-          const campLabels = Object.entries(selCamps)
-            .filter(([ci, sel]) => sel && camps[parseInt(ci)])
-            .map(([ci]) => {
-              const c = camps[parseInt(ci)];
-              const iconMap = { birlesen:'⎇', kilitli:'🔒', proje:'❖', bagimsiz:'⌗', bilgi:'✦' };
-              const icon = iconMap[c.tip] || '⌗';
-              const tutar = c.tip === 'proje'
-                ? (c.tutar >= 1000 ? (c.tutar/1000).toFixed(c.tutar%1000===0?0:1)+'k' : c.tutar)
-                : '-' + (c.tutar >= 1000 ? (c.tutar/1000).toFixed(c.tutar%1000===0?0:1)+'k' : c.tutar);
-              const bgMap = { birlesen:'#f0fdf4', kilitli:'#fef3c7', proje:'#f5f3ff', bagimsiz:'#eff6ff', bilgi:'#f8fafc' };
-              const txMap = { birlesen:'#166534', kilitli:'#92400e', proje:'#7c3aed', bagimsiz:'#1d4ed8', bilgi:'#64748b' };
-              const bg = bgMap[c.tip] || '#eff6ff';
-              const tx = txMap[c.tip] || '#1d4ed8';
-              // V12.81: ⌗ bağımsız kampanyada grup 'BAGIMSIZ' yazar; asıl ad metnin ilk sözcüğüdür. Aygun/marka desteğinde gerekçe adı + tür; tutar yalnız yönetici görür
-              const ilk = String(c.metin || '').trim().split(/\s+/)[0] || c.grup, dl = (window.Prim && window.Prim.destekListe ? window.Prim.destekListe() : []).find(x => x.grup === ilk.toUpperCase() && String(x.kod) === String(u.kod)), adm = isAdmin();
-              if (dl && c.tip !== 'proje') return `<span style="font-size:.63rem;background:${dl.tur === 'marka' ? '#f5f3ff' : '#fef9e7'};color:${dl.tur === 'marka' ? '#6d28d9' : '#92400e'};padding:1px 5px;border-radius:4px;margin-left:4px;white-space:nowrap;font-weight:700">${dl.tur === 'marka' ? '🏭 Marka desteği' : '🏷 Aygun desteği'} · ${_esc(dl.ad || ilk)}${adm ? ' ' + tutar : ''}</span>`;
-              return `<span style="font-size:.63rem;background:${bg};color:${tx};padding:1px 5px;border-radius:4px;margin-left:4px;white-space:nowrap">${c.tip === 'proje' ? _esc(c.grup) + ' ' + tutar + '❖' : icon + ' ' + _esc(c.tip === 'bagimsiz' ? ilk : c.grup) + ' ' + tutar}</span>`;
-            }).join('');
-          return `• ${u.urun}${campLabels}`;
-        }).join('<br>')}${p.abakus && p.abakus.odemeInd > 0 ? `<br><span style="font-size:.63rem;background:#ecfdf5;color:#0f766e;padding:1px 5px;border-radius:4px;font-weight:700">💳 Ödeme kampanyası${isAdmin() ? ' −' + fmt(p.abakus.odemeInd) + ' · ' + _esc(p.abakus.kart || '') + ' ' + (p.abakus.taksit || '') + ' taksit' : ''}</span>` : ''}</div>
-        ${adminNotes}
-      </div>
-      ${(p.oncekiler || []).length ? `<details class="prop-prev"><summary>📜 Önceki teklifler (${p.oncekiler.length})</summary>${p.oncekiler.map(o => `<div class="pv-sat"><span>${new Date(o.ts).toLocaleDateString('tr-TR', {day:'2-digit',month:'2-digit'})} ${new Date(o.ts).toLocaleTimeString('tr-TR', {hour:'2-digit',minute:'2-digit'})} · <b>${String(o.user || '').split('@')[0]}</b></span><span>${o.tutar ? fmt(o.tutar) + ' ₺ · ' : ''}${o.adet} ürün${o.not ? ' · 📝 ' + String(o.not).replace(/</g, '&lt;') : ''}</span></div>`).join('')}</details>` : ''}
-      ${btns.length || menu.length ? `<div class="proposal-action-bar">${btns.join('')}${menu.length ? `<div class="pact-more"><button type="button" class="pact-btn haptic-btn pact-more-btn" onclick="propMenuTog(this,event)" aria-label="Diğer işlemler">⋯</button><div class="pact-menu" hidden>${menu.join('')}</div></div>` : ''}</div>` : ''}
-    </div>`;
-  } catch(e) {
-    console.error('_renderSingleProp error:', e, p);
-    return `<div class="proposal-card" style="padding:10px;color:#dc2626">⚠️ ${p.custName||'?'} — render hatası: ${e.message}</div>`;
-  }
+  if (!window.Teklifler) return `<div class="proposal-card" style="padding:10px;color:#dc2626">⚠️ ${p.custName || '?'} — teklifler.js yüklenemedi (dosyayı da yükleyin)</div>`;
+  return window.Teklifler.kart(p, { me: currentUser?.Email || '', isAdmin: isAdmin(), fmt, fmtDate, esc: _esc, _tarih, isExpired, _lazyMarkExpired, _calcHeatScore, _heatBadge, _propStockWarning, _propPriceChange, teklifSureGun });
 }
 
 async function updatePropStatus(id, durum, extraFields = {}) {
@@ -15718,6 +15578,7 @@ async function teklifRevizeSepet(propId) {
     if (p.abakus) abakusSelection = { ...p.abakus };
     if (p.odemeEk && p.odemeEk.sekil) window._abNakitSekil = p.odemeEk.sekil;
   } catch (_e) { /* ödeme geri yüklenemezse sepet yine açılır */ }
+  sepetNotKur(p.not || '');   // V12.86
   duzenBaslat(p);   // V12.84: müşteri + teklif kimliği korunur; kayıtta eski teklifin yerine geçer
   EventBus.emit(EV.PROPOSAL_SEPETE, { propId, urunSayisi: basket.length, degisimler });
 
