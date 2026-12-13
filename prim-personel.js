@@ -6,7 +6,7 @@
 //   · Satışa damga (window.Prim.damga) — app.js yalnız bunu çağırır
 //  CSS'ini kendi içine enjekte eder. Dil: personelin anlayacağı sade Türkçe.
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.88-20261213-1644';
+import * as P from './prim.js?v=V12.90-20261213-2259';
 export { P };
 
 const W = window;
@@ -470,6 +470,53 @@ function dugme() {
   b.style.display = 'flex';
 }
 
+// ── V12.90: ANA EKRAN HEDEF ŞERİDİ — personel her açışta "bugün ne yapabilirim?" sorusunu görür; dokununca fikir değişir ──
+let seritFikir = 0;
+function seritCss() {
+  if ($('pm-serit-css')) return; const s = document.createElement('style'); s.id = 'pm-serit-css';
+  s.textContent = '.pm-serit{margin:8px 12px 4px;padding:12px 14px;border-radius:18px;color:#f6f1e3;background:linear-gradient(135deg,#1d1b16 0%,#2b2618 60%,#3a3017 100%);border:1px solid rgba(217,178,76,.45);box-shadow:0 8px 24px rgba(0,0,0,.18);cursor:pointer;position:relative;overflow:hidden}'
+    + '.pm-serit:before{content:"";position:absolute;right:-30px;top:-30px;width:110px;height:110px;border-radius:50%;background:radial-gradient(circle,rgba(217,178,76,.28),transparent 70%)}'
+    + '.pm-serit .ps-ust{display:flex;justify-content:space-between;align-items:baseline;gap:10px;position:relative}'
+    + '.pm-serit .ps-b{font:800 .74rem system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:#d9b24c}'
+    + '.pm-serit .ps-y{font:800 1.35rem system-ui,sans-serif;font-variant-numeric:tabular-nums}'
+    + '.pm-serit .ps-bar{height:7px;border-radius:99px;background:rgba(255,255,255,.14);margin:8px 0 6px;position:relative}'
+    + '.pm-serit .ps-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#d9b24c,#f3dc8c)}'
+    + '.pm-serit .ps-bar u{position:absolute;top:-3px;width:2px;height:13px;background:#fff;border-radius:2px;opacity:.9}'
+    + '.pm-serit .ps-a{display:flex;justify-content:space-between;gap:8px;font-size:.7rem;opacity:.85;font-variant-numeric:tabular-nums}'
+    + '.pm-serit .ps-f{margin-top:9px;padding-top:9px;border-top:1px dashed rgba(217,178,76,.35);font-size:.8rem;line-height:1.4;display:flex;gap:8px;align-items:flex-start;position:relative}'
+    + '.pm-serit .ps-f b{color:#f3dc8c}.pm-serit .ps-f em{margin-left:auto;font-style:normal;font-size:.64rem;opacity:.6;white-space:nowrap;padding-top:2px}';
+  document.head.appendChild(s);
+}
+function seritFikirleri(o, t) {
+  const f = [], a = o.agirlik ? o.agirlik.hedef : AYAR.verimlilik && AYAR.verimlilik.hedef;
+  if (o.hedefYuzde < 100 && o.gunlukGereken > 0) f.push('💡 Hedef hızına dönmek için bugün yaklaşık <b>' + TL(o.gunlukGereken) + '</b> satış yeterli. Hangi müşteriyi bugün kapatabilirsin?');
+  if (t && t.bugun > 0) f.push('🔔 <b>' + t.bugun + ' teklifinin</b> son günü bugün' + (t.bugunTutar ? ' (≈ ' + TL(t.bugunTutar) + ')' : '') + '. Şimdi ara, satışa çevir!');
+  if (t && t.yarin > 0) f.push('⏰ <b>' + t.yarin + ' teklifin</b> yarın doluyor. Bugün bir mesaj atarsan yarın satışa döner.');
+  if (t && t.bekleyen > 0) f.push('📞 <b>' + t.bekleyen + ' bekleyen teklifin</b> var. Her biri bir fırsat satışı olabilir; 1 gün sonra dönen satış sana ekstra puan yazar.');
+  if (a > 0) f.push('🎯 Verimliliğin <b>%' + Math.round(a * 100) + '</b> kadarı hedef gerçekleşmenden gelir. Her satış doğrudan hedefe yazılır.');
+  if (o.nitelikliYuzde != null && o.nitelikliYuzde < 100) f.push('⭐ Nitelikli satış payını artırmak verimliliğine eklenir; yüksek puanlı ürünleri teklifine dahil et.');
+  if (o.hedefYuzde >= 100) f.push('🏆 Hedefi tamamladın! Şimdi her satış ekstra. Fırsat teklifleri için bugün 2 müşteri daha ara.');
+  f.push('🤝 Mağazadan çıkan müşteriye ertesi gün ara: "Aklınıza takılan oldu mu?" Takip satışları en kolay hedeftir.');
+  return f;
+}
+export function seritYenile() {
+  try {
+    const var_ = !!kullanici() && personelMi() && AYAR.personelEkran === true, o = ozetSenkron();
+    let el = $('pm-serit');
+    if (!var_ || !o || !(o.hedef > 0) || o.destek) { if (el) el.style.display = 'none'; return; }
+    seritCss();
+    if (!el) { const ref = document.querySelector('.search-container'); if (!ref) return; el = document.createElement('div'); el.id = 'pm-serit'; el.className = 'pm-serit'; ref.parentNode.insertBefore(el, ref);
+      el.onclick = () => { seritFikir++; seritYenile(); }; }
+    const t = W.teklifSureOzet ? W.teklifSureOzet() : null, fk = seritFikirleri(o, t);
+    // her açılışta farklı bir fikirle başlar; dokununca sıradaki gelir
+    const sira = ((seritFikir % fk.length) + fk.length) % fk.length, yz = Math.min(100, o.hedefYuzde), bek = Math.min(100, o.beklenenKdvsiz / o.hedef * 100), onde = o.konumFark >= 0;
+    el.style.display = 'block';
+    el.innerHTML = '<div class="ps-ust"><span class="ps-b">🎯 Bu ay hedefin</span><span class="ps-y">' + PY(o.hedefYuzde) + '</span></div>'
+      + '<div class="ps-bar"><i style="width:' + yz + '%"></i><u style="left:calc(' + bek + '% - 1px)"></u></div>'
+      + '<div class="ps-a"><span>' + (onde ? TL(o.konumFark) + ' önde 👏' : TL(Math.abs(o.konumFark)) + ' geride') + '</span><span>Bugün olman gereken ' + TL(o.beklenenKdvsiz) + ' · ' + o.kalanGun + ' gün kaldı</span></div>'
+      + '<div class="ps-f"><span>' + fk[sira] + '</span><em>dokun: başka fikir ›</em></div>';
+  } catch (e) { console.warn('hedef şeridi:', e && e.message); }
+}
 // ── Sepet canlı koçluğu ──
 export function sepetKocluk() {
   const alan = $('cart-table-area'); if (!alan) return;
@@ -603,16 +650,17 @@ export async function haftaPopup() {
 
 // ── Başlat (giriş sonrası; birden çok kez çağrılabilir) ──
 let kuruldu = false;
+let seritZ = null;
 export function baslat() {
   if (!kullanici()) return;
   cssEkle();
   ayarYukle(false).then(() => { dugme(); try { sepetKocluk(); } catch (_e) { /* yoksay */ } });
-  if (personelMi()) ozetYukle(bugunAy(), false).then(() => { try { sepetKocluk(); } catch (_e) { /* yoksay */ } });
+  if (personelMi()) { seritFikir = new Date().getDate() + new Date().getHours(); ozetYukle(bugunAy(), false).then(() => { try { sepetKocluk(); } catch (_e) { /* yoksay */ } seritYenile(); }); clearInterval(seritZ); seritZ = setInterval(seritYenile, 5 * 60 * 1000); }
   yildizYukle(false).then(() => haftaPopup()).catch(() => {});
   dugme();
   if (!kuruldu) { kuruldu = true; setTimeout(dugme, 1500); setTimeout(dugme, 6000); }
 }
 
-W.Prim = { urunPrim, damga: damgala, indirimLimit: kal => P.indirimLimitHesapla(AYAR, kal), ayar, ayarYukle, baslat, sepetKocluk, rozet, ac, kapat, sozluk: SOZLUK, puan: puanYaz, satisKutla, konfeti, haftaPopup, sorunTara: sl => P.satisSorunlari(sl), destekHazirla: P.destekHazirla, destekAciklamaEkle: P.destekAciklamaEkle, destekKullanimi: P.destekKullanimi, destekKalan: P.destekKalan, destekLimit: P.destekLimit, destekDurum: P.destekDurum, destekListe: () => P.destekHazirla(AYAR.destekler), odemeListe: () => P.odemeListe(AYAR.odemeKamp), odemeBul: P.odemeBul, odemeAktif: P.odemeAktif, bugun: () => P.gunStr(Date.now()), versiyon: 'V12.11' };
+W.Prim = { seritYenile, urunPrim, damga: damgala, indirimLimit: kal => P.indirimLimitHesapla(AYAR, kal), ayar, ayarYukle, baslat, sepetKocluk, rozet, ac, kapat, sozluk: SOZLUK, puan: puanYaz, satisKutla, konfeti, haftaPopup, sorunTara: sl => P.satisSorunlari(sl), destekHazirla: P.destekHazirla, destekAciklamaEkle: P.destekAciklamaEkle, destekKullanimi: P.destekKullanimi, destekKalan: P.destekKalan, destekLimit: P.destekLimit, destekDurum: P.destekDurum, destekListe: () => P.destekHazirla(AYAR.destekler), odemeListe: () => P.odemeListe(AYAR.odemeKamp), odemeBul: P.odemeBul, odemeAktif: P.odemeAktif, bugun: () => P.gunStr(Date.now()), versiyon: 'V12.11' };
 // Modül yüklendiğinde oturum zaten açıksa (sayfa yenileme) otomatik başlat
 setTimeout(() => { try { baslat(); } catch (_e) { /* yoksay */ } }, 2500);

@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.88-20261213-1644';
+const APP_BUILD_VERSION = 'V12.90-20261213-2259';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -1384,6 +1384,12 @@ function firsatKartHtml() {
   const f = window.firsatSayac(), kz = f.birim ? `<div style="font-size:.72rem;margin-top:4px;opacity:.9">Son 30 gün kazancın: <b>${f.kazanc} puan</b> (satış başı ${f.birim})</div>` : '';
   return `<div style="margin:10px 0;padding:14px 16px;border-radius:16px;background:linear-gradient(135deg,#065f46,#047857);color:#fff"><div style="font-weight:800;font-size:.82rem;letter-spacing:.04em">🎯 FIRSAT SATIŞLARIM</div><div style="display:flex;gap:18px;margin-top:8px"><div><div style="font-size:1.5rem;font-weight:800">${f.bugun}</div><small>bugün</small></div><div><div style="font-size:1.5rem;font-weight:800">${f.hafta}</div><small>7 gün</small></div><div><div style="font-size:1.5rem;font-weight:800">${f.ay}</div><small>30 gün</small></div><div><div style="font-size:1.5rem;font-weight:800">${f.toplam}</div><small>toplam</small></div></div>${kz}<div style="font-size:.68rem;margin-top:6px;opacity:.8">Teklif verdiğin müşteri en az 1 gün sonra satın alırsa fırsat satışı sayılır. Müşteriyi aramayı unutma!</div></div>`;
 }
+// V12.90: ana ekran hedef şeridi için kişisel teklif özeti
+window.teklifSureOzet = function () {
+  const me = currentUser?.Email || '', ben = proposals.filter(p => p.user === me && p.durum === 'bekliyor' && !isExpired(p));
+  const bg = ben.filter(p => teklifSureGun(p) <= 0), yr = ben.filter(p => teklifSureGun(p) === 1);
+  return { bekleyen: ben.length, bugun: bg.length, yarin: yr.length, bugunTutar: Math.round(bg.reduce((s, p) => s + (Number(p.nakit) || 0), 0)), firsat: window.firsatSayac ? window.firsatSayac() : { ay: 0 } };
+};
 function updateProposalBadge() {
   const myProps = isAdmin() ? proposals : proposals.filter(p => p.user === (currentUser?.Email || ''));
   const waiting = myProps.filter(p => p.durum === 'bekliyor').length;
@@ -1392,7 +1398,7 @@ function updateProposalBadge() {
     badge.style.display = waiting > 0 ? 'flex' : 'none';
     badge.textContent = waiting;
   }
-  clearTimeout(updateProposalBadge._z); updateProposalBadge._z = setTimeout(teklifSureUyari, 1500);
+  clearTimeout(updateProposalBadge._z); updateProposalBadge._z = setTimeout(() => { teklifSureUyari(); try { window.Prim && window.Prim.seritYenile && window.Prim.seritYenile(); } catch (_e) { /* yoksay */ } }, 1500);
 }
 // ═══ ÖDEME ÖZETİ — TEK KAYNAK (Rev 11.3) ════════════════════════
 // abakusSelection / teklif.abakus şekilleri: null (nakit) · {type:'proje', projeLabel, nakit} · kart/taksit {kart|label, zincir, taksit, tahsilat, aylik}
@@ -1527,6 +1533,11 @@ function odemeWaBlok(o, mono) {
 }
 
 // ─── TEKLİFİ WHATSAPP İLE YENİDEN GÖNDER ─────────────────────────
+// V12.89: WhatsApp gövdesi teklifler.js'ten; dosya yoksa fiyatsız sade liste (gönderim kesilmesin)
+function _waGovde(d) {
+  if (window.Teklifler && window.Teklifler.waGovde) return window.Teklifler.waGovde(d);
+  return 'Aygün AVM Teklif\n\n*Sn* ' + (d.ad || '-') + '\n*Telefon* ' + (d.phone || '') + '\n\n`Ürünler`\n' + (d.urunler || []).map(i => '  - ' + i.urun).join('\n') + '\n\n' + (d.disBlok || '') + (d.magazaBlok || '');
+}
 function resendProposalWa(id) {
   haptic(18);
   const p = proposals.find(pr => pr.id === id);
@@ -1540,33 +1551,15 @@ function resendProposalWa(id) {
                   String(expDateObj.getMonth() + 1).padStart(2, '0') + '.' +
                   String(expDateObj.getFullYear()).slice(-2);
 
-  const urunList = (p.urunler || []).map(i => '  - ' + i.urun).join('\n');
-
-  const pTotalItemDisc = (p.urunler || []).reduce((s, u) => s + (u.itemDisc || 0), 0);
-  const pAltIndirim    = p.indirim || 0;
-  const pEkIndirim     = Number(p.ekIndirim || 0);  // pazarlık indirimi
-  const pToplamIndirim = pTotalItemDisc + pAltIndirim;
-
-  let indirimMetni = '';
-  if (pEkIndirim < 0) {   // V11.81: artış müşteriye ayrı satır olarak yazılmaz; yalnız kalan net indirim
-    if (pToplamIndirim + pEkIndirim > 0) indirimMetni = '\n_Toplam İndirim -' + fmt(pToplamIndirim + pEkIndirim) + '_';
-  } else if (pToplamIndirim > 0 || pEkIndirim > 0) {
-    indirimMetni = '\n_İndirimler -' + fmt(pToplamIndirim)
-      + (pEkIndirim > 0 ? ' + Pazarlık -' + fmt(pEkIndirim) : '') + '_';
-  }
-
-  // WA'da görünen fiyat = p.nakit (kaydedilen tahsilat — zaten ekIndirim düşülmüş)
-  const odemeBlok = odemeWaBlok(odemeOzeti(p.abakus, p.nakit, p.odemeEk), true);
+  // V12.89: kayıtlı teklif de aynı ortak metinle gider (eskiden ❖/3P teklifte tutar 0 çıkıyordu, indirim satırı vardı)
+  const _dis = Array.isArray(p.dis) && p.dis.length ? { liste: p.dis } : null;
+  const _magVar = !_dis || (Number(p.nakit) > 0 || Number(p.magazaTutar) > 0);
+  const _mo = _magVar ? odemeOzeti(p.abakus, Number(p.magazaTutar) > 0 ? p.magazaTutar : p.nakit, p.odemeEk) : null;
+  const _govde = _waGovde({ ad: p.custName, phone: p.phone, urunler: p.urunler, magazaToplam: _mo ? _mo.toplam : 0,
+    disBlok: _dis ? disWaBlok(_dis) : '', magazaBlok: _mo ? (_dis ? '`Mağazaya ödenecek`\n' : '') + odemeWaBlok(_mo, false) : '' });
 
   const kapanisStr = '> Teklifimize konu ürünlerin fiyatlarını değerlendirmelerinize sunar, ihtiyaç duyacağınız her konuda memnuniyetle destek vermeye hazır olduğumuzu belirtir; çalışmalarınızda kolaylıklar dileriz. Teklif geçerlilik *' + expDate + '* tarihidir.';
-  const msg = 'Aygün AVM Teklif'
-    + '\n*Sn* ' + p.custName
-    + '\n*Telefon* ' + p.phone
-    + '\n\n`Ürünler`\n' + urunList
-    + indirimMetni
-    + '\n\n' + odemeBlok
-    + (p.not ? '\n\n*Not* ' + p.not : '')
-    + '\n\n' + kapanisStr
+  const msg = _govde + '\n\n' + kapanisStr
     + '\n*Saygılarımızla,* ' + (currentUser?.Ad || currentUser?.Email?.split('@')[0] || '');
 
   window.open('https://wa.me/9' + p.phone + '?text=' + encodeURIComponent(msg), '_blank');
@@ -8327,22 +8320,10 @@ async function _finalizeAksiyonIc() {
       String(expDateObj.getMonth() + 1).padStart(2, '0') + '.' +
       String(expDateObj.getFullYear()).slice(-2);
 
-    let waMsg = `Aygün AVM Teklif\n\n`;
-    waMsg += `*Sn* ${_adHam || '-'}\n`;   // V11.36b: WhatsApp düz metindir — HTML-kaçışlı ad (&amp; &#39;) gitmesin
-    waMsg += `*Telefon* ${phone}\n\n`;
-    waMsg += `\`Ürünler\`\n`;
-    basket.forEach(i => { waMsg += `  - ${i.urun}\n`; });
-
-    // WA indirim: tüm indirimler birleşik tek satır
-    const _waToplamInd = Math.max(0, toplamIndirim + _ekIndirimF);   // V11.81: artış (ek<0) indirimi azaltır; müşteriye 'artış' yazılmaz
-    if (_waToplamInd > 0) {
-      waMsg += `\n_Toplam İndirim: -${fmt(_waToplamInd)}_\n\n`;
-    } else {
-      waMsg += `\n\n`;
-    }
-
-    waMsg += disWaBlok(_dh);
-    waMsg += (_dh.magaza > 0 || !disVar(_dh) ? (disVar(_dh) ? '`Mağazaya ödenecek`\n' : '') + odemeWaBlok(odemeOzeti(abakusSelection, nakitTahsilat, _abOdemeEk(abakusSelection)), false) : '') + '\n\n';
+    // V12.89: tek ortak WhatsApp metni — ürün ürün fiyat, indirim YAZILMAZ, ❖/3P ayrı, mağaza ödemesi ayrı
+    const _mOd = (_dh.magaza > 0 || !disVar(_dh)) ? odemeOzeti(abakusSelection, nakitTahsilat, _abOdemeEk(abakusSelection)) : null;
+    let waMsg = _waGovde({ ad: _adHam || '-', phone, urunler: basket, magazaToplam: _mOd ? _mOd.toplam : 0,
+      disBlok: disWaBlok(_dh), magazaBlok: _mOd ? (disVar(_dh) ? '`Mağazaya ödenecek`\n' : '') + odemeWaBlok(_mOd, false) : '' }) + '\n\n';
 
     waMsg += `> Teklifimize konu ürünlerin fiyatlarını değerlendirmelerinize sunar, ihtiyaç duyacağınız her konuda memnuniyetle destek vermeye hazır olduğumuzu belirtir; çalışmalarınızda kolaylıklar dileriz. Teklif geçerlilik *${expDate}* tarihidir.\n\n`;
     waMsg += `*Saygılarımızla,* ${currentUser?.Ad || currentUser?.Email?.split('@')[0] || 'fatih'}`;

@@ -130,6 +130,27 @@
     return { ts: o.ts, user: o.user, tutar: Math.round(Number(o.nakit) || 0), adet: k.length, kalem: k.map(x => ({ urun: x.urun, net: x.net, proje: x.proje })), altToplam: altToplam(k), odeme: String(o.odeme || '').slice(0, 90), not: String(o.not || '').slice(0, 160) };
   }
 
+
+  // V12.89: WhatsApp teklif gövdesi — tek yer. Kurallar: ürün ürün fiyat yazılır; indirim / pazarlık / vade farkı YAZILMAZ;
+  // ❖ (proje) ürün sabit fiyatıyla "firmaya ödenir" notuyla; mağaza ürünlerinin fiyatları, müşterinin mağazaya ödeyeceği toplama
+  // orantılanır (toplam = ödeme bloğundaki toplam, indirim fiyata yedirilmiş olur).
+  function waGovde(d) {
+    const k = kalemler(d.urunler), m = k.map((x, i) => i).filter(i => !k[i].proje), net = k.map(x => x.net);
+    const S = m.reduce((s, i) => s + net[i], 0), hedef = Math.round(Number(d.magazaToplam) || 0);
+    if (m.length && S > 0 && hedef > 0) {
+      let dag = 0;
+      m.forEach((i, j) => { const v = j === m.length - 1 ? hedef - dag : Math.round(net[i] * hedef / S); net[i] = Math.max(0, v); dag += net[i]; });
+    } else m.forEach(i => { net[i] = Math.round(net[i]); });
+    let o = 'Aygün AVM Teklif\n\n*Sn* ' + (d.ad || '-') + '\n*Telefon* ' + (d.phone || '') + '\n\n`Ürünler`\n';
+    k.forEach((x, i) => { o += '  - ' + x.urun + (x.adet > 1 ? ' (' + x.adet + ' adet)' : '') + ' *' + TL(net[i]) + '*' + (x.proje ? ' ❖ _(firmaya ödenir)_' : '') + '\n'; });
+    const proj = k.some(x => x.proje);
+    o += '\n';
+    if (d.disBlok) o += d.disBlok;
+    if (d.magazaBlok) o += d.magazaBlok;
+    if (proj && d.magazaBlok && k.length > 1) o += '\n_Genel toplam ' + TL(net.reduce((s, v) => s + v, 0)) + '_';
+    return o.replace(/\s+$/, '');
+  }
+
   function kart(p, X) {
     const { fmtDate, _tarih, isExpired, _lazyMarkExpired, _calcHeatScore, _heatBadge, _propStockWarning, _propPriceChange, teklifSureGun } = X;
     const isAdmin = () => X.isAdmin, _esc = X.esc, fmt = X.fmt, currentUser = { Email: X.me };
@@ -239,5 +260,5 @@
   }
   }
 
-  W.Teklifler = { kart, kalemler, altToplam, projeKontrol, ozet, surum: 'V12.86' };
+  W.Teklifler = { kart, waGovde, kalemler, altToplam, projeKontrol, ozet, surum: 'V12.86' };
 })(window);
