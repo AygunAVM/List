@@ -2,7 +2,7 @@
 //  AYGÜN AVM — Service Worker  (Auto-versioning edition)
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_VERSION = 'V12.87-20261213-1341'; // Rev 11.2 — sevkiyat modülleri (veri/kamera/belge/stil)
+const CACHE_VERSION = 'V12.88-20261213-1644'; // Rev 11.2 — sevkiyat modülleri (veri/kamera/belge/stil)
 const STATIC_CACHE  = 'aygun-static-' + CACHE_VERSION;
 const APP_FILES = [
   './',
@@ -94,7 +94,7 @@ self.addEventListener('fetch', e => {
   // 4. app.js / style.css / index.html / version.json — network-first
   if (
     url.pathname.endsWith('app.js') ||
-    /\/sevkiyat[a-z-]*\.js$/.test(url.pathname) || // sevkiyat.js + sevkiyat-veri/kamera/belge.js
+    /\/(sevkiyat|prim|gonderim|analiz|performans|teklifler)[a-z-]*\.js$/.test(url.pathname) || // V12.88: tüm uygulama modülleri ağ öncelikli
     url.pathname.endsWith('style.css') ||
     url.pathname.endsWith('index.html') ||
     url.pathname.endsWith('version.json') ||

@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.87-20261213-1341';
+const APP_BUILD_VERSION = 'V12.88-20261213-1644';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -840,6 +840,10 @@ let _funnelReqToken = 0;
 let _sonGorunurlukKontrol = 0;
 
 // Yerel depolar — Firebase listener gelene kadar localStorage'dan yükle
+// V12.88: ortak cihaz güvenliği — müşteri/teklif/sepet verisi çıkışta ve kullanıcı değişince cihazdan silinir
+const _KISISEL_ANAHTARLAR = ['aygun_proposals', 'aygun_proposals_ts', 'aygun_sales', 'aygun_salepdf', 'aygun_siparis', 'aygun_siparis_seen', 'aygun_siparis_ts', 'aygun_basket', 'aygun_sepet_not', 'aygun_musteri_taslak', 'aygun_duzen', 'analytics_local'];
+function yerelKisiselTemizle() { _KISISEL_ANAHTARLAR.forEach(k => { try { localStorage.removeItem(k); } catch (_e) { /* yoksay */ } }); try { sessionStorage.clear(); } catch (_e) { /* yoksay */ } }
+window.yerelKisiselTemizle = yerelKisiselTemizle;
 let proposals = JSON.parse(localStorage.getItem('aygun_proposals')) || [];
 let sales     = JSON.parse(localStorage.getItem('aygun_sales'))     || [];
 // ✅ Rev 9.0: siparis/analytics/motd de artık proposals/sales gibi
@@ -2242,6 +2246,11 @@ async function checkAuth() {
 if (user) {
   currentUser = _sifresiz(user);
   { localStorage.setItem('aygun_authmode', '1'); try { await _ilkGirisSifre(user.Email); } catch(e) { console.warn('ilk giriş şifresi:', e.message); } }
+  try {   // V12.88: farklı personel girdiyse öncekinin yerel verisi silinir (ortak tablet)
+    const _onc = localStorage.getItem('aygun_son_kullanici');
+    if (_onc && _onc !== String(currentUser.Email || '').toLowerCase()) { yerelKisiselTemizle(); proposals.length = 0; basket.length = 0; }
+    localStorage.setItem('aygun_son_kullanici', String(currentUser.Email || '').toLowerCase());
+  } catch (_e) { /* yoksay */ }
   if (document.getElementById('remember-me').checked)
     localStorage.setItem('aygun_user', JSON.stringify(currentUser));
   err.style.display = 'none';
@@ -16104,6 +16113,8 @@ async function logoutUser(silent = false) {
   localStorage.removeItem('aygun_user');
   localStorage.removeItem('aygun_authmode');
   localStorage.removeItem('_aygun_device_id');
+  yerelKisiselTemizle();   // V12.88
+  try { proposals.length = 0; basket.length = 0; } catch (_e) { /* yoksay */ }
   const _soP = Promise.resolve().then(() => signOut(_auth)).catch(()=>{});
   // Firebase listener'ları durdur
   if(window._propUnsub)        { window._propUnsub(); window._propUnsub=null; }

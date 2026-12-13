@@ -1316,14 +1316,14 @@ td > .sig-rozet{display:table;margin-bottom:3px}
   </div>
 </div>
 
-<script type="module" src="app.js?v=V12.87-20261213-1341"></script>
-<script type="module" src="sevkiyat.js?v=V12.87-20261213-1341"></script>
-<script type="module" src="gonderim.js?v=V12.87-20261213-1341"></script>
-<script type="module" src="prim-personel.js?v=V12.87-20261213-1341"></script>
-<script type="module" src="prim-admin.js?v=V12.87-20261213-1341"></script>
-<script type="module" src="analiz.js?v=V12.87-20261213-1341"></script>
-<script type="module" src="teklifler.js?v=V12.87-20261213-1341"></script>
-<script type="module" src="performans.js?v=V12.87-20261213-1341"></script>
+<script type="module" src="app.js?v=V12.88-20261213-1644"></script>
+<script type="module" src="sevkiyat.js?v=V12.88-20261213-1644"></script>
+<script type="module" src="gonderim.js?v=V12.88-20261213-1644"></script>
+<script type="module" src="prim-personel.js?v=V12.88-20261213-1644"></script>
+<script type="module" src="prim-admin.js?v=V12.88-20261213-1644"></script>
+<script type="module" src="analiz.js?v=V12.88-20261213-1644"></script>
+<script type="module" src="teklifler.js?v=V12.88-20261213-1644"></script>
+<script type="module" src="performans.js?v=V12.88-20261213-1644"></script>
 
 <!-- ═══════ MYSTATS MODAL ═══════ -->
 <div id="mystats-modal" class="modal-overlay" style="display:none">
@@ -1371,7 +1371,26 @@ td > .sig-rozet{display:table;margin-bottom:3px}
     }).catch(err => console.warn('SW kayıt hatası:', err));
 
     // V12.23: belge gönderimi açıkken (#gnd-ov) otomatik yenileme gönderimi kesmesin — ekran kapanınca yenilenir
+    // V12.88: açık sepet / yarım teklif varken sayfa yenilenmez; "yeni sürüm hazır" bandı çıkar, iş bitince (en geç 20 dk) yenilenir
+    function __islemVar() {
+      try { if (document.getElementById('gnd-ov')) return true; const b = JSON.parse(localStorage.getItem('aygun_basket') || '[]'); if (b.length) return true; } catch (e) { /* yoksay */ }
+      const a = document.getElementById('abakus-modal'); return !!(a && a.classList.contains('open'));
+    }
+    function __bandGoster() {
+      if (document.getElementById('yeni-surum-bandi')) return;
+      const d = document.createElement('div'); d.id = 'yeni-surum-bandi';
+      d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:99999;background:#1d1b16;color:#fff;border-radius:14px;padding:11px 14px;font:600 .8rem system-ui,sans-serif;display:flex;gap:10px;align-items:center;box-shadow:0 8px 28px rgba(0,0,0,.35)';
+      d.innerHTML = '<span style="flex:1">🔄 Yeni sürüm hazır. Sepet boşalınca otomatik yenilenecek.</span><button type="button" style="background:#d9b24c;color:#1d1b16;border:0;border-radius:10px;padding:7px 12px;font-weight:800">Şimdi yenile</button>';
+      d.querySelector('button').onclick = function () { window.location.reload(); };
+      document.body.appendChild(d);
+    }
     window.__guvenliYenile = function () {
+      if (__islemVar() && !window.__yenileBekle) {
+        window.__yenileBekle = Date.now(); __bandGoster();
+        window.__yenileT = setInterval(function () { if (!__islemVar() || Date.now() - window.__yenileBekle > 20 * 60 * 1000) { clearInterval(window.__yenileT); window.location.reload(); } }, 5000);
+        return;
+      }
+      if (window.__yenileBekle) return;
       if (document.getElementById('gnd-ov')) {
         if (!window.__ybT) window.__ybT = setInterval(function () { if (!document.getElementById('gnd-ov')) { clearInterval(window.__ybT); window.location.reload(); } }, 3000);
         return;
