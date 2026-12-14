@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.92-20261214-0812';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.92-20261214-0812';
+import * as P from './prim.js?v=V12.93-20261214-2215';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.93-20261214-2215';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -937,7 +937,7 @@ function tahsilatToplam(satislar) {
   for (const s of satislar) {
     const f = s.fiyat; if (!f || !f.odeme) continue; const o = f.odeme, th = (Array.isArray(o.tahsilatlar) ? o.tahsilatlar : []).filter(r => r && Number(r.tutar) > 0);
     const kartAd = /tüketici/i.test(String(o.zincir || o.kart || o.method || '')) ? 'Tüketici kredisi' : 'Kart/POS';
-    if (th.length) { th.forEach(r => ekle(r.tip === 'Teslimde' ? 'Teslimde nakit' : r.tip === 'EFT' ? 'EFT' : 'Nakit', r.tutar)); if (o.tip !== 'nakit') ekle(kartAd, o.kartTutar || Math.max(0, (Number(o.toplam) || 0) - th.reduce((a, r) => a + Number(r.tutar), 0))); }
+    if (th.length) { th.forEach(r => ekle(r.tip === 'Kart' ? 'Kart/POS' : r.tip === 'Teslimde' ? 'Teslimde nakit' : r.tip === 'EFT' ? 'EFT' : 'Nakit', r.tip === 'Kart' && Number(r.musteri) > 0 ? r.musteri : r.tutar)); if (o.tip !== 'nakit') ekle(kartAd, o.kartTutar || Math.max(0, (Number(o.toplam) || 0) - th.reduce((a, r) => a + (r.tip === 'Kart' && Number(r.musteri) > 0 ? Number(r.musteri) : Number(r.tutar)), 0))); }
     else {
       if (o.pesin > 0) ekle(/eft|havale/i.test(String(o.pesinSekli || '')) ? 'EFT' : 'Nakit', o.pesin);
       if (o.tip === 'nakit') ekle(o.sekil === 'EFT' ? 'EFT' : 'Nakit', Math.max(0, (Number(o.toplam) || 0) - (Number(o.pesin) || 0)));
@@ -1212,6 +1212,7 @@ function topluHtml() {
   return '<div class="pa-kart oz-toplu"><h4>📦 Toplu yönetim — Prim · Ekstra indirimler · Ödeme kampanyaları</h4>'
     + '<p class="pa-not"><b>1)</b> Şablonu indir: <b>mevcut kampanyalar dolu gelir</b> (1. sayfa Prim, 2. Ekstra indirimler, 3. Ödeme kampanyaları). <b>2)</b> Excel\'de düzelt / satır ekle. <b>3)</b> Yükle: yeni, değişen, aynı ve <b>dosyada olmayanlar</b> önizlemede görünür; dosyada olmayanlar isteğe bağlı olarak <b>arşive alınır</b>. Kalıcı olması için en alttaki <b>Kaydet</b>\'e basın.</p>'
     + '<div class="oz-yuk"><button type="button" class="pa-btn gri" id="pa-oz-sablon">📄 Şablonu indir (mevcutlarla)</button><input type="file" id="pa-oz-dosya" accept=".xlsx" class="pa-giris"><button type="button" class="pa-btn" id="pa-oz-yukle">📤 Yükle ve önizle</button></div>' + (ozYuk ? ozYukHtml() : '')
+    + '<div class="pa-sat" style="grid-template-columns:1fr 120px;margin:10px 0"><span>💳 <b>Parçalı kart ödemesi</b> <small>(0 = yalnız admin görür, 1 = personel de kullanır; iki kartla ödemede)</small></span>' + gir(['parcaliKart'], T.parcaliKart || 0) + '</div>'
     + '<div class="pa-sat" style="grid-template-columns:1fr 120px;margin:10px 0"><span>🎯 <b>Fırsat satışı puanı</b> <small>(teklif en az 1 gün sonra satışa dönünce, teklifi veren personele)</small></span>' + gir(['firsatPuan'], T.firsatPuan || 0) + '</div>'
     + elleEkleBar() + '<div class="oz-secili"><span id="pa-oz-say">' + ozSec.size + ' seçili</span> · satırları işaretleyip ilgili bölümün düğmelerini kullanın</div>'
     + ozAraHtml(ozSayMetin(T)) + lp + ld + lo + '<p class="pa-not" style="margin-top:8px">🏷 <b>Firma (feragat)</b> karlılıktan verilen özel fiyattır, mahsup faturasına girmez, "karlılık feragatı" raporunda görünür. 🏭 <b>Marka</b> sübvansiyonu mahsup raporuna girer. Adet limiti ÜRÜN başınadır (ID kampanya adıdır; mağaza geneli sayılır).</p></div>';
@@ -1377,6 +1378,7 @@ function ayarTemizle(T) {
   o.indirimLimit = { aktif: !!(T.indirimLimit && T.indirimLimit.aktif), genel: sayi(T.indirimLimit && T.indirimLimit.genel), sureDk: Math.max(5, sayi(T.indirimLimit && T.indirimLimit.sureDk) || 30), adminDahil: !!(T.indirimLimit && T.indirimLimit.adminDahil) };
   o.sigorta = { oran: sayi(T.sigorta.oran), sabit: sayi(T.sigorta.sabit), kdv: sayi(T.sigorta.kdv) || o.kdv };
   o.urunler = {}; Object.keys(T.urunler).forEach(k => { const x = T.urunler[k], t = {}; if (String(x.oran ?? '').trim() !== '') t.oran = sayi(x.oran); if (String(x.kdv ?? '').trim() !== '') t.kdv = sayi(x.kdv); if (k.trim()) o.urunler[k.trim()] = t; });
+  o.parcaliKart = Number(T.parcaliKart) ? 1 : 0;
   o.firsatPuan = Math.max(0, Number(T.firsatPuan) || 0);
   o.odemeKamp = (T.odemeKamp || []).filter(e => String(e.kod || '').trim() && Array.isArray(e.kos) && e.kos.length).map(e => ({ grup: String(e.grup || ''), kos: e.kos.map(c => ({ kart: String(c.kart), taksit: Number(c.taksit), ...(Array.isArray(c.taksitler) && c.taksitler.length ? { taksitler: c.taksitler.map(Number) } : {}), erteleme: Number(c.erteleme) || 0, pct: Number(c.pct) || 0 })), kod: String(e.kod).trim(), tur: e.tur === 'kredi' ? 'kredi' : 'indirim', tutar: sayi(e.tutar), oran: Number(e.oran) || 0, bas: e.bas || '', bit: e.bit || '', ad: String(e.ad || '').trim(), aktif: e.aktif !== false, ...(e.arsiv === true ? { arsiv: true } : {}) }));
   o.destekler = (T.destekler || []).filter(d => String(d.kod || '').trim() && String(d.id || '').trim()).map(d => ({ id: String(d.id).trim().toUpperCase(), ad: String(d.ad || '').trim(), tur: d.tur === 'marka' ? 'marka' : 'firma', kod: String(d.kod).trim(), tutar: sayi(d.tutar), limit: Math.max(0, Math.floor(sayi(d.limit))), bas: d.bas || '', bit: d.bit || '', aktif: d.aktif !== false, ...(d.arsiv === true ? { arsiv: true } : {}) }));

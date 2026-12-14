@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════
 //  AYGÜN AVM — sevkiyat-belge.js  (Rev 11.0 — yazdırılabilir belgeler + WhatsApp)
 // ═══════════════════════════════════════════════════════════════
-import { B, svkNo, esc, tarihTR, kalemListe, tl, teslimTuru, kalemSerisiz, saatSira, kalemTur, gruplar, grupTeslim, grupPartileri, servisAdlari, TUR_KISA } from './sevkiyat-veri.js?v=V12.92-20261214-0812';
+import { B, svkNo, esc, tarihTR, kalemListe, tl, teslimTuru, kalemSerisiz, saatSira, kalemTur, gruplar, grupTeslim, grupPartileri, servisAdlari, TUR_KISA } from './sevkiyat-veri.js?v=V12.93-20261214-2215';
 
 const IMZA_OK = u => typeof u === 'string' && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(u) && u.length < 60000;
 
@@ -113,8 +113,8 @@ export function waTeslimAc(s) {
 // Ürün payı = toplam ödeme × ürün net payı (son ürün farkı alır); peşin de aynı oranda ürünlere bölünür.
 const pesinAdi = sekil => sekil === 'Teslimde' ? 'Teslimde nakit' : (sekil === 'EFT' ? 'Peşin (EFT)' : 'Peşin');
 // V11.88: tahsilat satırları [{tip:'Nakit'|'EFT'|'Teslimde', tutar, gerekce, banka}] — ürün satırlarına sırayla dağıtılır
-const tahAd = r => r.tip === 'Teslimde' ? 'Teslimde nakit' : (r.tip === 'EFT' ? 'EFT' : 'Nakit');
-const tahListe = o => (Array.isArray(o && o.tahsilatlar) ? o.tahsilatlar : []).filter(r => r && Number(r.tutar) > 0);
+const tahAd = r => r.tip === 'Kart' ? 'Kart' : r.tip === 'Teslimde' ? 'Teslimde nakit' : (r.tip === 'EFT' ? 'EFT' : 'Nakit');
+const tahListe = o => (Array.isArray(o && o.tahsilatlar) ? o.tahsilatlar : []).filter(r => r && Number(r.tutar) > 0).map(r => r.tip === 'Kart' && Number(r.musteri) > 0 ? { ...r, tutar: r.musteri } : r);   // V12.93: parçalı kart — müşterinin o karta ödeyeceği (vade dahil) tutar
 export function urunOdemeSatirlari(f, aktif) {   // V11.80: aktif = [bool…] (sevkiyatta çıkarılan satırlar false); pay hesabı tüm kalemlerle yapılır, çıkarılanın payı düşer
   const o = f.odeme || {}, K = f.kalemler || [];
   const toplam = Math.round(Number(o.toplam) || 0), th = tahListe(o), thTop = th.reduce((a, r) => a + Math.round(Number(r.tutar) || 0), 0);
@@ -125,7 +125,7 @@ export function urunOdemeSatirlari(f, aktif) {   // V11.80: aktif = [bool…] (s
   let cp = [];
   const bankaAd = r => (r && r.banka && r.banka.ad) || (o.banka && o.banka.ad) || '';
   const par = (r, label, tutar) => { if (tutar > 0) cp.push({ r, label, tutar }); };
-  const tahPar = (r, tutar) => r.tip === 'Teslimde' ? par(3, 'TESLİMDE NAKİT', tutar) : r.tip === 'EFT' ? par(4, 'EFT· ' + BUYUK(bankaAd(r)), tutar) : par(2, 'NAKİT', tutar);
+  const tahPar = (r, tutar) => r.tip === 'Kart' ? par(1, 'KART· ' + BUYUK(String(r.kart || '')) + (r.taksit > 1 ? ' ' + r.taksit + ' TAKSİT' : ' TEK ÇEKİM'), tutar) : r.tip === 'Teslimde' ? par(3, 'TESLİMDE NAKİT', tutar) : r.tip === 'EFT' ? par(4, 'EFT· ' + BUYUK(bankaAd(r)), tutar) : par(2, 'NAKİT', tutar);
   const pesinPar = tutar => o.pesinSekli === 'Teslimde' ? par(3, 'TESLİMDE NAKİT', tutar) : o.pesinSekli === 'EFT' ? par(4, 'EFT· ' + BUYUK(bankaAd()), tutar) : par(2, 'NAKİT', tutar);
   const tahParca = v => { const out = []; let need = v; for (let j = 0; j < th.length && need > 0; j++) { const t = Math.min(rem[j], need); if (t > 0) { out.push(tahAd(th[j]) + ': ' + tl(t)); tahPar(th[j], t); rem[j] -= t; need -= t; } } if (need > 0) { out.push('Nakit: ' + tl(need)); par(2, 'NAKİT', need); } return out.join(' + '); };
   // V11.69: dış ödeme (firmaya) kalemleri — kendi fiyatında, mağaza toplamı yalnız diğer kalemlere dağılır

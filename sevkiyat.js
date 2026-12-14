@@ -60,13 +60,13 @@ import {
   eposta, yonetici, depoYetkili, gonderimYetkili, seriYetkili, kodAnahtar, kodEs, kalemListe, kalemTamam, durumHesapla, teslimTuru, gecikmeGun, kalemTur, gruplar, grupTeslim, markaServisleri, tumServisAdlari, kalemMarka, servisAdlari, MARKA_SERVIS, kalemKilitli, kismiTeslim, hepsiTeslim, grupPartileri, TUR_AD, TUR_KISA,
   state, kancalar, seriState, seriYukle, seriDogrula, seriSahibi, kalemSerisiz, bilinenOgren, durumEtiket, normSeri, cikisDurumu, tekYenile,
   yukle, gecmisYukle, aralikYukle, guncelle, olustur as olusturKayit, kayitUret, yeniIsSayisi, yetimSatislar, seriKilitleriniEsitle, maskeKimlik, maskeEposta, saticiAdi, csvAyristir, iceAktarPlan, iceAktarYaz, iceGrupDogrula, iceSunucuDenetim, iceCakisma, iceMevcutSatirlar, belgeNoDegistir, saticiNoktaDegistir, fiyatYaz, kisileriGetir, dosyaSatirlari, iceSayi, iceTarih, ICE_BASLIK, telNorm, dec
-} from './sevkiyat-veri.js?v=V12.92-20261214-0812';
-import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni } from './sevkiyat-belge.js?v=V12.92-20261214-0812';
-import { kameraTara } from './sevkiyat-kamera.js?v=V12.92-20261214-0812';
-import { stilEkle, ic } from './sevkiyat-stil.js?v=V12.92-20261214-0812';
-import * as Magaza from './sevkiyat-magaza.js?v=V12.92-20261214-0812';
-import * as Talep from './sevkiyat-talep.js?v=V12.92-20261214-0812';
-import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V12.92-20261214-0812';
+} from './sevkiyat-veri.js?v=V12.93-20261214-2215';
+import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni } from './sevkiyat-belge.js?v=V12.93-20261214-2215';
+import { kameraTara } from './sevkiyat-kamera.js?v=V12.93-20261214-2215';
+import { stilEkle, ic } from './sevkiyat-stil.js?v=V12.93-20261214-2215';
+import * as Magaza from './sevkiyat-magaza.js?v=V12.93-20261214-2215';
+import * as Talep from './sevkiyat-talep.js?v=V12.93-20261214-2215';
+import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V12.93-20261214-2215';
 
 const $ = id => document.getElementById(id);
 const SAYIM_MS = 4 * 60 * 1000;
@@ -770,8 +770,8 @@ function odemeSatirlari(f) {
   const o = f.odeme || {}, L = [];
   const th = (Array.isArray(o.tahsilatlar) ? o.tahsilatlar : []).filter(r => r && Number(r.tutar) > 0);
   if (th.length) {   // V11.88: tahsilat satırları tek tek; kalan kart / kredi satırı ayrıca
-    th.forEach(r => L.push([(r.tip === 'Teslimde' ? 'Teslimde nakit' : r.tip === 'EFT' ? 'EFT' + (r.banka && r.banka.ad ? ' · ' + r.banka.ad : '') : 'Nakit') + (r.gerekce ? ' · ' + r.gerekce : ''), tl(r.tutar)]));
-    if (o.tip !== 'nakit') L.push([(o.kart || 'Kart') + (o.taksit > 1 ? ' · ' + o.taksit + ' taksit (' + o.taksit + ' × ' + tl(o.aylik) + ')' : ' · tek çekim'), tl(o.kartTutar || Math.max(0, (Number(o.toplam) || 0) - th.reduce((a, r) => a + Number(r.tutar), 0)))]);
+    th.forEach(r => L.push(r.tip === 'Kart' ? ['Kart · ' + (r.kart || '') + (r.taksit > 1 ? ' · ' + r.taksit + ' taksit' : ' · tek çekim'), tl(Number(r.musteri) > 0 ? r.musteri : r.tutar)] : [(r.tip === 'Teslimde' ? 'Teslimde nakit' : r.tip === 'EFT' ? 'EFT' + (r.banka && r.banka.ad ? ' · ' + r.banka.ad : '') : 'Nakit') + (r.gerekce ? ' · ' + r.gerekce : ''), tl(r.tutar)]));
+    if (o.tip !== 'nakit') L.push([(o.kart || 'Kart') + (o.taksit > 1 ? ' · ' + o.taksit + ' taksit (' + o.taksit + ' × ' + tl(o.aylik) + ')' : ' · tek çekim'), tl(o.kartTutar || Math.max(0, (Number(o.toplam) || 0) - th.reduce((a, r) => a + (r.tip === 'Kart' && Number(r.musteri) > 0 ? Number(r.musteri) : Number(r.tutar)), 0)))]);
     return L;
   }
   if (o.pesin > 0) L.push([pesinAd(o.pesinSekli), tl(o.pesin)]);

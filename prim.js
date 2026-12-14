@@ -83,6 +83,7 @@ export function ayarBirlestir(k) {
   o.urunler = k.urunler && typeof k.urunler === 'object' ? k.urunler : {};
   o.ekstra = Array.isArray(k.ekstra) ? k.ekstra : [];
   o.destekler = Array.isArray(k.destekler) ? k.destekler : [];   // V12.74: firma/marka destekleri (panelden)
+  o.parcaliKart = Number(k.parcaliKart) ? 1 : 0;   // V12.93: parçalı kart ödemesi personel için açık (1) / kapalı (0); admin her zaman görür
   o.firsatPuan = Math.max(0, Number(k.firsatPuan) || 0);   // V12.84: fırsat (takip) satışı başına puan
   o.odemeKamp = Array.isArray(k.odemeKamp) ? k.odemeKamp : [];   // V12.78: ödeme koşullu kampanyalar (kart+taksit indirimi, kredi desteği)
   o.noktalar = Array.isArray(k.noktalar) && k.noktalar.length ? k.noktalar : v.noktalar;
@@ -895,7 +896,8 @@ export function mahsupHesapla(kayitlar, urunBul, opts) {
     if (K != null && top > K && top > 0) sr.forEach(r => { r.destek = r2(r.destek * K / top); });   // kayitli kampanya indirimini asma
     sr.forEach(r => { kalem.push(r); if (r.destek > 0) { const g = (r.marka || '-') + '|' + (r.kampanya || '-'); (grup[g] = grup[g] || { marka: r.marka || '-', kampanya: r.kampanya || '-', tur: r.tur, adet: 0, destek: 0 }); grup[g].adet++; grup[g].destek = r2(grup[g].destek + r.destek); } });
     // banka komisyonu
-    const kartli = od.tip && od.tip !== 'nakit' && od.tip !== 'proje', th = (Array.isArray(od.tahsilatlar) ? od.tahsilatlar : []).reduce((a, r2_) => a + (Number(r2_.tutar) || 0), 0);
+    const kartli = od.tip && od.tip !== 'nakit' && od.tip !== 'proje', thSat = Array.isArray(od.tahsilatlar) ? od.tahsilatlar : [], th = thSat.reduce((a, r2_) => a + ((r2_.tip === 'Kart' && Number(r2_.musteri) > 0 ? Number(r2_.musteri) : Number(r2_.tutar)) || 0), 0);
+    const kom1 = thSat.reduce((a, r2_) => a + (r2_.tip === 'Kart' && Number(r2_.musteri) > 0 && Number(r2_.oran) > 0 ? Number(r2_.musteri) * Number(r2_.oran) / 100 : 0), 0);   // V12.93: parçalı kartın ilk kartı komisyonu
     const kartTutar = kartli ? (Number(od.kartTutar) > 0 ? Number(od.kartTutar) : Math.max(0, (Number(od.toplam) || 0) - th)) : 0;
     const key = String(od.kart || '') + '|' + (Number(od.taksit) || 1);
     let oran = null, kaynak = '';
@@ -903,7 +905,8 @@ export function mahsupHesapla(kayitlar, urunBul, opts) {
     else if (kartli && orMed(key) != null) { oran = orMed(key); kaynak = 'aynı kart/taksitteki satışlardan'; }
     else if (kartli && fb > 0) { oran = fb / 100; kaynak = 'varsayılan %' + fb; }
     const dis = Array.isArray(f.dis) ? f.dis : [], disKom = dis.reduce((a, d) => a + Math.max(0, (Number(d.tutar) || 0) - (Number(d.nakit) || Number(d.tutar) || 0)), 0);
-    const kom = oran != null ? r2(kartTutar * oran) : 0;
+    const kartTop1 = thSat.reduce((a, r2_) => a + (r2_.tip === 'Kart' && Number(r2_.musteri) > 0 ? Number(r2_.musteri) : 0), 0);
+    const kom = oran == null ? r2(kom1) : (kaynak === 'kayıtlı vade farkı' ? r2((kartTutar + kartTop1) * oran) : r2(kartTutar * oran + kom1));   // kayıtlı vade farkı iki kartı birlikte kapsar
     const ind = Math.max(0, Number(f.personelInisiyatifiIndirim) || 0);
     satis.push({ saleNo: s.satisNo || s.id, tarih, musteri: s.custName || '', personel: s.userAd || s.user || '', destek: r2(sr.reduce((a, r) => a + r.destek, 0)), kampanyaKayit: K == null ? 0 : K, personelInd: ind, kacan: r2(sr.reduce((a, r) => a + r.kacan, 0)), odeme: !kartli ? 'Nakit/EFT' : (od.kart || 'Kart') + ((Number(od.taksit) || 1) > 1 ? ' ' + od.taksit + ' taksit' : ' tek çekim'), kartTutar: r2(kartTutar), vadeFarki: r2(Number(f.vadeFarki) || 0), komOran: oran == null ? '' : r2(oran * 10000) / 100, komTutar: kom, komKaynak: kaynak, disKom: r2(disKom), toplam: r2((Number(od.toplam) || 0) + (Number(f.disToplam) || 0)) });
   });
