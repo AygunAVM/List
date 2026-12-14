@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.94-20261214-2238';
+const APP_BUILD_VERSION = 'V12.95-20261214-2253';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -6126,7 +6126,7 @@ window._abPesin = window._abPesin || { sekil: 'Nakit' };
 window._abPesinAktif = { tutar: 0, sekil: '' };
 function _abPesinTutar() { return tahTurev().pesin; }
 function _abPesinHintYaz() { /* V11.88: peşin ipucu kalktı (Tahsilat paneli kalanı gösterir) */ }
-function abPesinTemizle() { window._abMasraf = []; window._abTah = []; window._abDisElle = []; window._abSamsungKod = ''; window._abPesin.sekil = 'Nakit'; }
+function abPesinTemizle() { window._abParcali = null; window._abMasraf = []; window._abTah = []; window._abDisElle = []; window._abSamsungKod = ''; window._abPesin.sekil = 'Nakit'; }
 // ═══ BANKA HESAPLARI (V11.63) ═══════════════════════════════════
 // Admin panelinden tanımlanır (meta/bankaHesaplari: { liste:[{id, ad, iban, aktif, varsayilan:[satış noktası kodları]}] }).
 // EFT seçilince aktif hesaplar çıkar; mağazanın varsayılanı hazır seçilidir. Satış kaydına hesap ADI + IBAN o günkü haliyle YAZILIR
@@ -6684,13 +6684,51 @@ function _tahSatirHtml(r, i) {
   return '<div class="tah-sat"><span class="tah-tip">' + tip + '</span><div class="tah-ad" onclick="tahDuzenle(\'' + r.id + '\')"><span>' + ad + '</span>' + (alt ? '<small>' + alt + '</small>' : '') + '</div><div class="tah-tut">' + sag + '</div>'
     + '<button type="button" class="tah-sil" aria-label="Sil" onclick="tahSil(\'' + r.id + '\')">✕</button></div>';
 }
-function parcaliBolgeYaz() {   // V12.94: parçalı kart girişi kart tablosunun hemen üstünde
+function parcaliBolgeYaz() {   // V12.94: parçalı ödeme girişi kart tablosunun hemen üstünde
   const pb = document.getElementById('ab-parcali'); if (!pb) return;
   if (!_parcaliAcik() || !parcaliKartListe().length) { pb.innerHTML = ''; return; }
-  const kr = (window._abTah || []).find(r => r.tip === 'Kart');
-  pb.innerHTML = kr
-    ? '<div class="pk-kutu on"><span>💳 <b>İki kartla ödeme</b> · ilk kart: <b>' + _bEsc(kr.kart || '') + '</b> ' + fmtK(Number(kr.musteri) || kr.tutar) + (kr.taksit > 1 ? ' (' + kr.taksit + ' taksit)' : '') + '. İkinci kartı aşağıdan seçin.</span><button type="button" onclick="tahDuzenle(\'' + kr.id + '\')">Değiştir</button></div>'
-    : '<button type="button" class="pk-ac" onclick="tahEkle(\'Kart\')">💳 İki kartla ödeme <small>ilk kartta çekilecek tutarı gir</small></button>';
+  const kr = (window._abTah || []).find(r => r.tip === 'Kart'), P = window._abParcali, kalan = Math.max(0, Number(window._abKalanNakit) || 0);
+  pb.innerHTML = P
+    ? '<div class="pk-kutu on"><span>💳 <b>Parçalı ödeme · ' + fmtK(P.x) + '</b><br>Aşağıdaki tablodan bu tutar için kart ve taksiti seçin. Seçince Tahsilat\'a eklenir; kalan tutar ikinci kart için tabloda kalır.</span><button type="button" onclick="parcaliVazgec()">Vazgeç</button></div>'
+    : kr ? '<div class="pk-kutu on"><span>💳 <b>Parçalı ödeme</b> · ' + _bEsc(kr.kart || '') + ' ' + fmtK(Number(kr.musteri) || kr.tutar) + (kr.taksit > 1 ? ' (' + kr.taksit + ' taksit)' : ' (tek çekim)') + '. Kalan için ikinci kartı aşağıdan seçin.</span><button type="button" onclick="tahDuzenle(\'' + kr.id + '\')">Değiştir</button></div>'
+    : (kalan > 0.5 ? '<button type="button" class="pk-ac" onclick="parcaliBaslat()">💳 Parçalı ödeme <small>bir kartta çekilecek tutarı gir, tablodan seç</small></button>' : '');
+}
+function parcaliVazgec() { window._abParcali = null; _abKaydirKoru(() => calcAbakus()); }
+async function parcaliBaslat(mevcut) {
+  const kalan = Math.max(0, Number(window._abKalanNakit) || 0) + (mevcut ? Number(mevcut.tutar) || 0 : 0);
+  const x = await parcaliSor(kalan, mevcut ? Number(mevcut.tutar) : 0); if (!(x > 0)) return;
+  if (mevcut) window._abTah = (window._abTah || []).filter(r => r.id !== mevcut.id);
+  window._abParcali = { x }; abakusSelection = null;
+  _abKaydirKoru(() => calcAbakus());
+  try { const r = document.getElementById('ab-result'); if (r) r.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (_e) { /* yoksay */ }
+}
+function parcaliSor(kalan, ilk) {
+  return new Promise(resolve => {
+    document.getElementById('dis-form-ov')?.remove();
+    const ov = document.createElement('div'); ov.id = 'dis-form-ov';
+    ov.innerHTML = '<div class="dis-form" role="dialog" aria-modal="true" aria-label="Parçalı ödeme"><div class="dis-form-bas"><span class="dis-form-rozet">💳</span><div><b>Parçalı ödeme</b><small>Bir kartla ödenecek tutarı yazın; kart ve taksiti alttaki tablodan seçersiniz</small></div></div>'
+      + '<label class="dis-form-et" for="pk-tut">Bu karta ayrılacak tutar</label><div class="dis-form-para"><input id="pk-tut" class="dis-form-in" type="text" inputmode="decimal" autocomplete="off" placeholder="0"><span>₺</span></div>'
+      + '<div class="tah-komnot">Ödenecek kalan tutar: ' + fmtK(kalan) + '. Vade farkı tabloda eklenir; ikinci kart için kalan tutarı sistem hesaplar.</div><div class="dis-form-hata" id="pk-hata"></div>'
+      + '<div class="dis-form-btn"><button type="button" class="dis-form-vaz">Vazgeç</button><button type="button" class="dis-form-kay">Devam</button></div></div>';
+    const g = s => ov.querySelector(s), tut = g('#pk-tut'), hata = g('#pk-hata');
+    const oku = () => parseFloat(String(tut.value || '').replace(/\./g, '').replace(',', '.'));
+    const kapat = v => { ov.remove(); document.removeEventListener('keydown', esc); resolve(v); };
+    const esc = e => { if (e.key === 'Escape') kapat(null); };
+    tut.addEventListener('input', () => { tut.value = _disTutarBicim(tut.value); hata.textContent = ''; });
+    const tamam = () => { const v = oku(); if (!(v > 0)) { hata.textContent = 'Geçerli bir tutar yazın.'; return; } if (v >= kalan - 0.5) { hata.textContent = 'Tutar kalan tutardan (' + fmtK(kalan) + ') küçük olmalı; ikinci kart için tutar kalsın.'; return; } kapat(_abKurus(v)); };
+    tut.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); tamam(); } });
+    g('.dis-form-kay').onclick = tamam; g('.dis-form-vaz').onclick = () => kapat(null);
+    ov.addEventListener('click', e => { if (e.target === ov) kapat(null); });
+    document.addEventListener('keydown', esc); document.body.appendChild(ov);
+    if (ilk > 0) tut.value = _disTutarBicim(String(ilk).replace('.', ',')); setTimeout(() => tut.focus(), 50);
+  });
+}
+// Tablodan seçilen satır → Tahsilat'a 'Kart' satırı olarak eklenir (nakit değeri = girilen tutar, müşteri tutarı = tablodaki kart tutarı)
+function parcaliEkle(d) {
+  const P = window._abParcali; if (!P) return;
+  (window._abTah = window._abTah || []).push({ id: _tahId(), tip: 'Kart', tutar: _abKurus(P.x), kart: d.kart, zincir: d.zincir || '', taksit: Math.max(1, parseInt(d.taksit) || 1), komOran: Number(d.oran) || 0, musteri: _abKurus(d.kartTutar), gerekce: '' });
+  window._abParcali = null; abakusSelection = null; haptic(14);
+  _abKaydirKoru(() => calcAbakus());
 }
 function tahPanelYaz(nakitTam, kalan, uyari) {
   try { parcaliBolgeYaz(); } catch (_e) { /* yoksay */ }
@@ -6832,6 +6870,7 @@ function masrafSil(id) { window._abMasraf = (window._abMasraf || []).filter(x =>
 async function tahEkle(tip) { const r = await tahForm(null, tip); if (!r) return; (window._abTah = window._abTah || []).push(r); abakusSelection = null; _abKaydirKoru(() => calcAbakus()); }
 async function tahDuzenle(id) {
   const m = (window._abTah || []).find(r => r.id === id); if (!m) return;
+  if (m.tip === 'Kart') { parcaliBaslat(m); return; }   // V12.94: parçalı ödeme tutarı yeniden sorulur, kart/taksit tablodan seçilir
   const r = await tahForm(m); if (!r) return;
   window._abTah = window._abTah.map(x => x.id === id ? { ...r, id } : x); abakusSelection = null; _abKaydirKoru(() => calcAbakus());
 }
@@ -6992,6 +7031,7 @@ function calcAbakus() {
   const _asimUyari = !_anlasTam && pesin > 0 && kalanNakit < -0.5 ? 'Tahsilat toplamı (' + fmtK(pesin) + ') sepet tutarını (' + fmtK(nakitTam) + ') aşıyor. Satırları düzeltin.' : '';
   tahPanelYaz(nakitTam, _anlasTam ? 0 : kalanNakit, _asimUyari);
   if (pesin > 0) nakit = nakitTam - pesin;
+  if (window._abParcali) { const _x = Number(window._abParcali.x) || 0; if (_x > 0 && kalanNakit > 0.5 && _x < kalanNakit - 0.5 && aktifTab !== 'kredi') nakit = _x; else if (aktifTab !== 'kredi') window._abParcali = null; }   // V12.94: parçalı ödeme — tablo yalnız girilen tutar için hesaplanır
   window._abX = _abAnlasX(_tv, _dh, nakit);
 
   const resEl = document.getElementById('ab-result');
@@ -7000,8 +7040,9 @@ function calcAbakus() {
   // V12.93: parçalı kart — ikinci kart için kalan tutar bırakılmalı; tüketici kredisiyle karışmaz
   if ((_tv.pesinRows || []).some(r => r.tip === 'Kart') && !_asimUyari) {
     if (kalanNakit <= 0.5) { resEl.innerHTML = '<div class="ab-no-data">Parçalı kart: ikinci kart için kalan tutar kalmadı. İlk kartın tutarını azaltın ya da tek kart olarak seçin.</div>'; return; }
-    if (aktifTab === 'kredi') { resEl.innerHTML = '<div class="ab-no-data">Parçalı kart ile tüketici kredisi birlikte kullanılmaz. Kartlar sekmesine geçin.</div>'; return; }
+    if (aktifTab === 'kredi' && ((_tv.pesinRows || []).some(r => r.tip === 'Kart'))) { resEl.innerHTML = '<div class="ab-no-data">Parçalı kart ile tüketici kredisi birlikte kullanılmaz. Kartlar sekmesine geçin.</div>'; return; }
   }
+  if (window._abParcali && aktifTab === 'kredi') { resEl.innerHTML = '<div class="ab-no-data">Parçalı ödeme yalnız Kartlar sekmesinde yapılır. Kartlar sekmesine geçin ya da Vazgeç\'e basın.</div>'; return; }
   // V11.88: tahsilat sepeti aşıyor → seçim yok
   if (_asimUyari) { resEl.innerHTML = '<div class="ab-no-data">' + _bEsc(_asimUyari) + '</div>'; return; }
   // V11.69: mağazaya ödenecek tutar yok (hepsi firmaya) → ödeme sekmeleri yerine bilgi kartı
@@ -7061,7 +7102,7 @@ function calcAbakus() {
         if (td.n > maxT) return;
         const oran = parseFloat(satir[td.key]);
         if (isNaN(oran) || oran <= 0) return;
-        const _od = typeof odemeIndirimHesapla === 'function' ? odemeIndirimHesapla(secKart, td.n) : { toplam: 0, kalem: [] }, nkT = Math.max(0, nakit - _od.toplam);   // V12.78: önce ödeme indirimi düşer, SONRA taksit hesaplanır
+        const _od = typeof odemeIndirimHesapla === 'function' && !window._abParcali ? odemeIndirimHesapla(secKart, td.n) : { toplam: 0, kalem: [] }, nkT = Math.max(0, nakit - _od.toplam);   // V12.78: önce ödeme indirimi düşer, SONRA taksit hesaplanır
         const h = _abKartHesap(nkT, oran, td.n, ek);
         const _yuv = _abYuvarlamaPayi(_X0, nkT, oran, td.n, h.std, h.ek);
         if (!enKarliMap[td.n] || oran < enKarliMap[td.n].oran) {
@@ -7234,6 +7275,9 @@ function krediElleSec() {
   setTimeout(() => { const r = document.querySelector('.ab-destek-elle-row'); if (r) abSatirTikla(r); }, 60);
 }
 function abSatirTikla(el) {
+  if (window._abParcali && el && el.dataset && el.dataset.abrow) {   // V12.94: parçalı ödeme — satır seçimi Tahsilat'a eklenir
+    try { const d = JSON.parse(el.dataset.abrow); if (d.type === 'nakit') { showToast('Parçalı ödemede kart ve taksit satırını seçin', 'warning'); return; } if (d.type !== 'nakit' && d.kart && Number(d.kartTutar) > 0 && !el.classList.contains('ab-kredi-row')) { parcaliEkle(d); return; } } catch (_e) { /* yoksay */ }
+  }
   window._abKaydirIzin = true;
   if (el && el.id === 'ab-row-nakit-tr') window._abNakitOnay = true;   // V11.71: Nakit/EFT tutarı onaylandı → panel açılır
   try { selectAbakusRow(el); } finally { window._abKaydirIzin = false; }
@@ -16197,7 +16241,7 @@ Object.assign(window, {
 
   // Sepet işlemleri
   addToBasket, removeFromBasket, sigortaSec, fiyatGoster, _fyGos, abAnlasMod, abAnlasDeger, abAnlasTip, abAnlasAcKapa,
-  siparisPanelAl, siparisGoruldu, siparisOlustur, siparisYanitEkle, adminKodAc, tahEkle, masrafEkle, masrafDuzenle, masrafSil, tahHizli, tahDuzenle, tahSil, tahForm, krediElleSec, renderKampanyaKontrol, kkFiltre,   // V11.71: app.js modül → onclick için window'a açılmalı
+  siparisPanelAl, siparisGoruldu, siparisOlustur, siparisYanitEkle, adminKodAc, tahEkle, parcaliBaslat, parcaliVazgec, masrafEkle, masrafDuzenle, masrafSil, tahHizli, tahDuzenle, tahSil, tahForm, krediElleSec, renderKampanyaKontrol, kkFiltre,   // V11.71: app.js modül → onclick için window'a açılmalı
   addToBasketPrim, openSiparisNotSafe, _initStockFilterBtn,
   deleteSelectedItems,   // Toplu silme fonksiyonu
   
