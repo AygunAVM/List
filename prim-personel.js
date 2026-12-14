@@ -6,7 +6,7 @@
 //   · Satışa damga (window.Prim.damga) — app.js yalnız bunu çağırır
 //  CSS'ini kendi içine enjekte eder. Dil: personelin anlayacağı sade Türkçe.
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.91-20261214-0802';
+import * as P from './prim.js?v=V12.92-20261214-0812';
 export { P };
 
 const W = window;
@@ -484,6 +484,7 @@ function seritCss() {
     + '.pm-serit .ps-bar u{position:absolute;top:-3px;width:2px;height:13px;background:#fff;border-radius:2px;opacity:.9}'
     + '.pm-serit .ps-a{display:flex;justify-content:space-between;gap:8px;font-size:.7rem;opacity:.85;font-variant-numeric:tabular-nums}'
     + '.pm-serit .ps-f{margin-top:9px;padding-top:9px;border-top:1px dashed rgba(217,178,76,.35);font-size:.8rem;line-height:1.4;display:flex;gap:8px;align-items:flex-start;position:relative}'
+    + '.pm-serit .ps-g{display:flex;gap:6px;margin-top:10px;position:relative}.pm-serit .ps-g div{flex:1;min-width:0;text-align:center;background:rgba(255,255,255,.07);border-radius:10px;padding:6px 2px}.pm-serit .ps-g b{display:block;font:800 1rem system-ui,sans-serif;font-variant-numeric:tabular-nums}.pm-serit .ps-g small{display:block;font-size:.56rem;opacity:.65;margin-top:1px}'
     + '.pm-serit .ps-f b{color:#f3dc8c}.pm-serit .ps-f em{margin-left:auto;font-style:normal;font-size:.64rem;opacity:.6;white-space:nowrap;padding-top:2px}';
   document.head.appendChild(s);
 }
@@ -499,6 +500,12 @@ function seritFikirleri(o, t) {
   f.push('🤝 Mağazadan çıkan müşteriye ertesi gün ara: "Aklınıza takılan oldu mu?" Takip satışları en kolay hedeftir.');
   return f;
 }
+function seritGunluk() {
+  let bz = null; try { bz = W.bugunOzetVer ? W.bugunOzetVer() : null; } catch (_e) { /* yoksay */ }
+  if (!bz) return '';
+  const k = (v, t, c) => '<div><b' + (c ? ' style="color:' + c + '"' : '') + '>' + v + '</b><small>' + t + '</small></div>';
+  return '<div class="ps-g">' + k(bz.teklifBugun, 'bugün teklif') + k(bz.satisBugun, 'bugün satış', '#4ade80') + k(bz.tutarBugun ? Math.round(bz.tutarBugun / 1000) + 'k₺' : '—', 'bugün ciro') + k(bz.bekleyen, 'bekleyen', bz.bekleyen7 ? '#fbbf24' : '') + '</div>';
+}
 export function seritYenile() {
   try {
     const var_ = !!kullanici() && personelMi() && AYAR.personelEkran === true;
@@ -512,18 +519,18 @@ export function seritYenile() {
     // her açılışta farklı bir fikirle başlar; dokununca sıradaki gelir
     const sira = ((seritFikir % fk.length) + fk.length) % fk.length;
     el.style.display = 'block';
-    try { const ob = document.getElementById('siparis-bildirim-bar'); if (ob) ob.style.display = 'none'; window._seritAcik = true; } catch (_e) { /* yoksay */ }
+    try { const ob = document.getElementById('siparis-bildirim-bar'); if (ob) ob.style.display = 'none'; window._seritAcik = true; const bk = document.getElementById('bugun-karti'); if (bk) bk.remove(); } catch (_e) { /* yoksay */ }
     if (!hedefli) {   // hedef girilmemiş / özet henüz yayınlanmamış: şerit yine görünür, fikirler çalışır
       el.innerHTML = '<div class="ps-ust"><span class="ps-b">🎯 Bu ay hedefin</span><span class="ps-y" style="font-size:.8rem;opacity:.8">' + (o.ay ? 'girilmemiş' : 'hazırlanıyor') + '</span></div>'
         + '<div class="ps-a" style="margin-top:6px"><span>' + (o.ay ? 'Bu dönem için hedefin tanımlanmamış; yöneticine sor.' : 'Hedef bilgin henüz yayınlanmadı.') + '</span></div>'
-        + '<div class="ps-f"><span>' + fk[sira] + '</span><em>dokun: başka fikir ›</em></div>';
+        + seritGunluk() + '<div class="ps-f"><span>' + fk[sira] + '</span><em>dokun: başka fikir ›</em></div>';
       return;
     }
     const yz = Math.min(100, o.hedefYuzde), bek = Math.min(100, o.beklenenKdvsiz / o.hedef * 100), onde = o.konumFark >= 0;
     el.innerHTML = '<div class="ps-ust"><span class="ps-b">🎯 Bu ay hedefin</span><span class="ps-y">' + PY(o.hedefYuzde) + '</span></div>'
       + '<div class="ps-bar"><i style="width:' + yz + '%"></i><u style="left:calc(' + bek + '% - 1px)"></u></div>'
       + '<div class="ps-a"><span>' + (onde ? TL(o.konumFark) + ' önde 👏' : TL(Math.abs(o.konumFark)) + ' geride') + '</span><span>Bugün olman gereken ' + TL(o.beklenenKdvsiz) + ' · ' + o.kalanGun + ' gün kaldı</span></div>'
-      + '<div class="ps-f"><span>' + fk[sira] + '</span><em>dokun: başka fikir ›</em></div>';
+      + seritGunluk() + '<div class="ps-f"><span>' + fk[sira] + '</span><em>dokun: başka fikir ›</em></div>';
   } catch (e) { console.warn('hedef şeridi:', e && e.message); }
 }
 // ── Sepet canlı koçluğu ──

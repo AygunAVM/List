@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.91-20261214-0802';
+const APP_BUILD_VERSION = 'V12.92-20261214-0812';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -12314,6 +12314,7 @@ window._destekPerfYukle = _destekPerfYukle;
 function renderBugunKarti() {
   try {
     if (!currentUser || isAdmin()) return;
+    if (window._seritAcik && !isDestek()) { const eski = document.getElementById('bugun-karti'); if (eski) eski.remove(); return; }
     const host = document.getElementById('app-content'), hdr = host && host.querySelector('.sticky-header'); if (!host || !hdr) return;
     const bugun = _bugunIstanbul(); let kapali = ''; try { kapali = localStorage.getItem('aygun_bugun_kapat') || ''; } catch (_e) { /* yoksay */ }
     let el = document.getElementById('bugun-karti');
@@ -12345,6 +12346,7 @@ function renderBugunKarti() {
   } catch (e) { console.warn('renderBugunKarti:', e); }
 }
 function kapatBugunKarti() { try { localStorage.setItem('aygun_bugun_kapat', _bugunIstanbul()); } catch (_e) { /* yoksay */ } const el = document.getElementById('bugun-karti'); if (el) el.remove(); }
+window.bugunOzetVer = function () { try { return (currentUser && !isAdmin()) ? analizBugunOzet(currentUser.Email, proposals, sales, _bugunIstanbul()) : null; } catch (_e) { return null; } };
 window.renderBugunKarti = renderBugunKarti; window.kapatBugunKarti = kapatBugunKarti;
 function analizSaatBarHTML(d) {
   const mx = Math.max(1, ...d.satis.map((v, h) => v + d.kacti[h]));
