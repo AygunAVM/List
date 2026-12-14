@@ -6,7 +6,7 @@
 //   · Satışa damga (window.Prim.damga) — app.js yalnız bunu çağırır
 //  CSS'ini kendi içine enjekte eder. Dil: personelin anlayacağı sade Türkçe.
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.90-20261213-2259';
+import * as P from './prim.js?v=V12.91-20261214-0802';
 export { P };
 
 const W = window;
@@ -501,16 +501,25 @@ function seritFikirleri(o, t) {
 }
 export function seritYenile() {
   try {
-    const var_ = !!kullanici() && personelMi() && AYAR.personelEkran === true, o = ozetSenkron();
-    let el = $('pm-serit');
-    if (!var_ || !o || !(o.hedef > 0) || o.destek) { if (el) el.style.display = 'none'; return; }
+    const var_ = !!kullanici() && personelMi() && AYAR.personelEkran === true;
+    let el = $('pm-serit'), o = ozetSenkron();
+    if (!var_ || (o && o.destek)) { window._seritAcik = false; if (el) el.style.display = 'none'; return; }
+    const hedefli = !!(o && o.hedef > 0); if (!o) o = {};
     seritCss();
     if (!el) { const ref = document.querySelector('.search-container'); if (!ref) return; el = document.createElement('div'); el.id = 'pm-serit'; el.className = 'pm-serit'; ref.parentNode.insertBefore(el, ref);
       el.onclick = () => { seritFikir++; seritYenile(); }; }
     const t = W.teklifSureOzet ? W.teklifSureOzet() : null, fk = seritFikirleri(o, t);
     // her açılışta farklı bir fikirle başlar; dokununca sıradaki gelir
-    const sira = ((seritFikir % fk.length) + fk.length) % fk.length, yz = Math.min(100, o.hedefYuzde), bek = Math.min(100, o.beklenenKdvsiz / o.hedef * 100), onde = o.konumFark >= 0;
+    const sira = ((seritFikir % fk.length) + fk.length) % fk.length;
     el.style.display = 'block';
+    try { const ob = document.getElementById('siparis-bildirim-bar'); if (ob) ob.style.display = 'none'; window._seritAcik = true; } catch (_e) { /* yoksay */ }
+    if (!hedefli) {   // hedef girilmemiş / özet henüz yayınlanmamış: şerit yine görünür, fikirler çalışır
+      el.innerHTML = '<div class="ps-ust"><span class="ps-b">🎯 Bu ay hedefin</span><span class="ps-y" style="font-size:.8rem;opacity:.8">' + (o.ay ? 'girilmemiş' : 'hazırlanıyor') + '</span></div>'
+        + '<div class="ps-a" style="margin-top:6px"><span>' + (o.ay ? 'Bu dönem için hedefin tanımlanmamış; yöneticine sor.' : 'Hedef bilgin henüz yayınlanmadı.') + '</span></div>'
+        + '<div class="ps-f"><span>' + fk[sira] + '</span><em>dokun: başka fikir ›</em></div>';
+      return;
+    }
+    const yz = Math.min(100, o.hedefYuzde), bek = Math.min(100, o.beklenenKdvsiz / o.hedef * 100), onde = o.konumFark >= 0;
     el.innerHTML = '<div class="ps-ust"><span class="ps-b">🎯 Bu ay hedefin</span><span class="ps-y">' + PY(o.hedefYuzde) + '</span></div>'
       + '<div class="ps-bar"><i style="width:' + yz + '%"></i><u style="left:calc(' + bek + '% - 1px)"></u></div>'
       + '<div class="ps-a"><span>' + (onde ? TL(o.konumFark) + ' önde 👏' : TL(Math.abs(o.konumFark)) + ' geride') + '</span><span>Bugün olman gereken ' + TL(o.beklenenKdvsiz) + ' · ' + o.kalanGun + ' gün kaldı</span></div>'

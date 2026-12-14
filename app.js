@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.90-20261213-2259';
+const APP_BUILD_VERSION = 'V12.91-20261214-0802';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -17340,7 +17340,7 @@ function renderSiparisBildirimBar() {
   }
 
   // Admin için gizle — admin paneli zaten yeterli
-  if (isAdmin()) { bar.style.display = 'none'; return; }
+  if (isAdmin() || window._seritAcik) { bar.style.display = 'none'; return; }
 
   // Hafif hesaplama — sadece mevcut proposals array kullanılır, ağ isteği yok
   try {
