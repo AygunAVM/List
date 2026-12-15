@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.101-20261215-1222';
+const APP_BUILD_VERSION = 'V12.102-20261215-1300';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -7061,7 +7061,7 @@ function calcAbakus() {
 
   // V12.93: parçalı kart — ikinci kart için kalan tutar bırakılmalı; tüketici kredisiyle karışmaz
   if ((_tv.pesinRows || []).some(r => r.tip === 'Kart') && !_asimUyari) {
-    if (kalanNakit <= 0.5) { resEl.innerHTML = '<div class="ab-no-data">Parçalı kart: ikinci kart için kalan tutar kalmadı. İlk kartın tutarını azaltın ya da tek kart olarak seçin.</div>'; return; }
+    // V12.102: Kart satırı varken tutar tamamsa (kalan 0 / uyarla sonrası) satış tamamlanır; ikinci kart zorunlu değil
     if (aktifTab === 'kredi' && ((_tv.pesinRows || []).some(r => r.tip === 'Kart'))) { resEl.innerHTML = '<div class="ab-no-data">Parçalı kart ile tüketici kredisi birlikte kullanılmaz. Kartlar sekmesine geçin.</div>'; return; }
   }
   if (window._abParcali) {
