@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.102-20261215-1300';
+const APP_BUILD_VERSION = 'V12.104-20261217-0249';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -2699,6 +2699,7 @@ document.addEventListener('click', function _activityListener(e) {
 let _searchDebounce;
 
 function filterData() {
+  etiketBarYenile();
   // Arama kaydı (session takibi için) — debounce öncesi hemen yap
   const val = document.getElementById('search').value.trim();
 
@@ -2980,7 +2981,7 @@ function renderTable(searchVal) {
     const tr = document.createElement('tr');
     tr.innerHTML = 
       '<td class="td-add-cell">' + btnHtml + '</td>' +
-      '<td>' + sigortaRozetHtml(u, isSahaPersonel() || isDestek()) + '<span class="product-name">' + (u[urunKey]||'') + '</span>' + (window.Prim ? window.Prim.rozet(u.Kod) : '') + destekRozetHtml(u) + odemeRozetHtml(u) + (u._campAraRol ? _rolRozetHTML(u._campAraRol) : '') + (_acikGoster(u, descKey) ? _campRozetHtml(_acikGoster(u, descKey)) : '') + '</td>' +
+      '<td>' + sigortaRozetHtml(u, isSahaPersonel() || isDestek()) + '<span class="product-name">' + (u[urunKey]||'') + '</span>' + etiketRozetHtml(u.Kod) + (window.Prim ? window.Prim.rozet(u.Kod) : '') + destekRozetHtml(u) + odemeRozetHtml(u) + (u._campAraRol ? _rolRozetHTML(u._campAraRol) : '') + (_acikGoster(u, descKey) ? _campRozetHtml(_acikGoster(u, descKey)) : '') + '</td>' +
       '<td class="' + sc + '">' + stok + '</td>' +
       (isSahaPersonel() || isDestek()
         ? ('<td class="td-price price-blur td-nakit-wrap" data-urun="' + (u[urunKey]||'').replace(/"/g,'&quot;') + '" data-fiyat="' + (u.Nakit||0) + '" onclick="_fyGos(this)">Göster</td>' +
@@ -3239,6 +3240,7 @@ function addToBasket(idx) {
 
   logAnalytics('addToBasket', p[urunKey] || '');
   Basket.add(newItem, idx); // ✅ Basket Manager üzerinden
+  etiketSepetUyari(p);
 
   // Sepeti live_baskets'e kaydet
   if (currentUser && _db) {
@@ -10558,6 +10560,62 @@ function _parseCampSegments(oldAc, newAc) {
   return { eklendi, kaldirildi, degisti };
 }
 
+// ── V12.103: ETİKET TAKİBİ — fiyatı değişen ürünün etiketi değişmeli; personel "Değiştirdim" diyene kadar listede kalır (en çok 14 gün) ──
+const ETIKET_KEY = 'aygun_etiket_';   // + email
+function _etiketOku(ham) { if (!ham && typeof isAdmin === 'function' && isAdmin()) return {}; try { return JSON.parse(localStorage.getItem(ETIKET_KEY + (currentUser?.Email || 'guest')) || '{}') || {}; } catch (_e) { return {}; } }
+function _etiketYaz(o) { try { localStorage.setItem(ETIKET_KEY + (currentUser?.Email || 'guest'), JSON.stringify(o)); } catch (_e) { /* yoksay */ } }
+function _etiketKaydet(changes) {
+  try {
+    const o = _etiketOku(true), now = Date.now();
+    (changes || []).forEach(c => {
+      if (c.type !== 'price' || !c.kod) return;
+      const e = o[c.kod];
+      if (!e) o[c.kod] = { urun: c.urun, eski: c.old, yeni: c.new, marka: c.marka || '', ts: now };
+      else { e.yeni = c.new; e.urun = c.urun; e.ts = now; if (e.yeni === e.eski) delete o[c.kod]; }
+    });
+    _etiketYaz(o);
+  } catch (_e) { /* yoksay */ }
+}
+function _istisnaMarka(mk) {
+  if (isAdmin()) return false;
+  const list = String(currentUser?.Istisna || '').split(',').map(x => norm(x.trim())).filter(Boolean);
+  const m = norm(String(mk || '').trim());
+  return !!m && list.includes(m);
+}
+function etiketBekleyen() {
+  const o = _etiketOku(), lim = Date.now() - 14 * 86400000, out = [];
+  let temiz = false;
+  Object.keys(o).forEach(k => { const e = o[k]; if (!e || e.ts < lim) { delete o[k]; temiz = true; return; } if (_istisnaMarka(e.marka)) return; out.push({ kod: k, ...e }); });
+  if (temiz) _etiketYaz(o);
+  return out.sort((a, b) => Math.abs((b.yeni - b.eski) / (b.eski || 1)) - Math.abs((a.yeni - a.eski) / (a.eski || 1)));
+}
+function etiketRozetHtml(kod) { const o = _etiketOku(); const e = o[String(kod ?? '')]; return e && !_istisnaMarka(e.marka) ? '<span class="etk-roz">🏷️ Etiket</span>' : ''; }
+function etiketBarYenile() {
+  const b = document.getElementById('etk-bar'); if (!b) return;
+  const n = (currentUser ? etiketBekleyen().length : 0);
+  b.style.display = n > 0 ? 'block' : 'none';
+  const c = document.getElementById('etk-say'); if (c) c.textContent = n;
+}
+function etiketSepetUyari(p) {
+  try { const e = p && _etiketOku()[String(p.Kod ?? '')]; if (e && !_istisnaMarka(e.marka)) showToast('🏷️ Bu ürünün fiyatı değişti — etiketini değiştirin', 'info'); } catch (_e) { /* yoksay */ }
+}
+function etiketPanelAc() {
+  document.getElementById('etk-panel')?.remove();
+  const liste = etiketBekleyen();
+  const ov = document.createElement('div'); ov.id = 'etk-panel';
+  const satir = e => { const up = e.yeni > e.eski; return '<div class="etk-sat" data-k="' + _bEsc(e.kod) + '"><div class="etk-ad">' + _bEsc(e.urun) + '</div><div class="etk-fy ' + (up ? 'up' : 'dn') + '">' + (up ? '▲ ' : '▼ ') + fmt(e.eski) + ' → <b>' + fmt(e.yeni) + '</b></div><button type="button" class="etk-btn" onclick="etiketTamam(this)">Değiştirdim ✓</button></div>'; };
+  ov.innerHTML = '<div class="etk-kutu"><div class="etk-bas"><b>🏷️ Etiketi değişecek ürünler</b><button type="button" class="etk-x" onclick="document.getElementById(\'etk-panel\').remove();etiketBarYenile()" aria-label="Kapat">✕</button></div><div class="etk-alt">Etiketi değiştirince “Değiştirdim”e dokunun.</div><div class="etk-liste">' + (liste.length ? liste.map(satir).join('') : '<div class="etk-bos">Tüm etiketler güncel ✓</div>') + '</div></div>';
+  ov.addEventListener('click', ev => { if (ev.target === ov) { ov.remove(); etiketBarYenile(); } });
+  document.body.appendChild(ov);
+}
+function etiketTamam(btn) {
+  const row = btn.closest('.etk-sat'); if (!row) return;
+  const o = _etiketOku(); delete o[row.dataset.k]; _etiketYaz(o); haptic(12);
+  row.classList.add('etk-bitti'); setTimeout(() => { row.remove(); const l = document.querySelector('#etk-panel .etk-liste'); if (l && !l.querySelector('.etk-sat')) l.innerHTML = '<div class="etk-bos">Tüm etiketler güncel ✓</div>'; }, 220);
+  etiketBarYenile(); if (allProducts && allProducts.length) filterData();
+}
+window.etiketBarYenile = etiketBarYenile; window.etiketPanelAc = etiketPanelAc; window.etiketTamam = etiketTamam;
+
 function _diffJson(oldJson, newJson) {
   // İki JSON snapshot arasındaki farkları döndür
   const changes = [];
@@ -10575,7 +10633,7 @@ function _diffJson(oldJson, newJson) {
     const nv=parseFloat(p['Nakit']), ov=parseFloat(old['Nakit']);
     if(!isNaN(nv)&&!isNaN(ov)&&nv!==ov) {
       const diff=nv-ov, pct=((diff/ov)*100).toFixed(1);
-      changes.push({type:'price',urun:urunAdi,field:'Nakit',old:ov,new:nv,diff,pct,marka});
+      changes.push({type:'price',urun:urunAdi,kod:String(p.Kod??''),field:'Nakit',old:ov,new:nv,diff,pct,marka});
     }
     const ns=Number(p.Stok), os=Number(old.Stok);
     if(!isNaN(ns)&&!isNaN(os)&&ns!==os)
@@ -10656,7 +10714,7 @@ function checkChanges(json) {
 
       // Mevcut versiyon için gerçek diff
       if(lastJson) {
-        const changes = _diffJson(lastJson, json);
+        const changes = _diffJson(lastJson, json); _etiketKaydet(changes);
         if(changes.length > 0) {
           const prevV = lastJson.metadata?.v || serverChangelog[1]?.v || '?';
           localLog.push({
@@ -10674,7 +10732,7 @@ function checkChanges(json) {
 
     } else if(lastJson) {
       // Changelog yok — eski yöntem: direkt diff
-      const changes = _diffJson(lastJson, json);
+      const changes = _diffJson(lastJson, json); _etiketKaydet(changes);
       if(changes.length > 0) {
         const localLog = JSON.parse(localStorage.getItem(logKey)||'[]');
         localLog.push({
@@ -10794,19 +10852,11 @@ function showChangePopup(changes, logKey) {
   const isSatisUser = !isAdmin();
 
   // ── Istisna (marka) filtresi ──────────────────────────────
-  const istisnalar = (!isAdmin() ? (currentUser?.Istisna||'') : '')
-    .split(',').map(s=>s.trim().toLowerCase()).filter(Boolean);
-  function _markaGizli(c) {
-    if(!istisnalar.length) return false;
-    const mk=(c.marka||'').trim().toLowerCase();
-    if(!mk) return false;
-    // Tam eşleşme VEYA marka adı istisna kelimesini içeriyor mu
-    // (örn: ist="samsung", mk="samsung" → true)
-    return istisnalar.some(ist => mk === ist || mk.includes(ist) || ist.includes(mk));
-  }
+  // V12.103: marka istisnası tam eşleşme (norm) — tüm bölümlere (önemli + stok) uygulanır
+  const _markaGizli = c => _istisnaMarka(c.marka);
 
   const verItems  = changes.filter(c=>c.type==='versiyon'&&!c.isOld);
-  const stokTumu  = changes.filter(c=>c.type==='stok'&&!c.isOld);
+  const stokTumu  = changes.filter(c=>c.type==='stok'&&!c.isOld&&!_markaGizli(c));
   const mandItems = changes.filter(c=>c.type!=='versiyon'&&!c.isOld&&_isMandatory(c.type)&&!_markaGizli(c));
 
   let html = '';
@@ -10863,25 +10913,26 @@ function showChangePopup(changes, logKey) {
       if(c.type==='kamp_degisti')    m.kamp_degisti.push(c);
     });
     const mergedItems = Array.from(mergedMap.values());
+    // V12.103: önce fiyatı değişenler (en çok değişen en üstte), sonra kampanya, sonra kalanı
+    const _sira = m => m.price ? 0 : (m.kamp_eklendi.length + m.kamp_kaldirildi.length + m.kamp_degisti.length ? 1 : 2);
+    mergedItems.sort((a, b) => _sira(a) - _sira(b) || Math.abs(b.price ? parseFloat(b.price.pct) : 0) - Math.abs(a.price ? parseFloat(a.price.pct) : 0));
 
-    // %5 seçim (satış kullanıcısı) — en az 1, her zaman EN SON eleman zorunlu
+    // Satış kullanıcısı: en çok değişen ilk 5 ürüne dokunur (sabit, rastgele yok); diğerleri "okumak yeterli".
+    // Fiyatı değişen HER ürün ayrıca 🏷️ Etiket listesinde ve ürün listesinde rozetle kalır.
     let randomSelected = null;
     let requiredCount  = mergedItems.length;
-    if(isSatisUser && mergedItems.length > 1) {
-      requiredCount = Math.max(1, Math.ceil(mergedItems.length * 0.05));
-      // En son ürünü her zaman zorunlu yap (en alta inmeden geçemesin)
-      const idxs = [...Array(mergedItems.length - 1).keys()].sort(() => Math.random() - 0.5);
-      const selected = new Set(idxs.slice(0, requiredCount - 1));
-      selected.add(mergedItems.length - 1); // son eleman her zaman zorunlu
-      randomSelected = selected;
+    if(isSatisUser) {
+      requiredCount = Math.min(5, mergedItems.length);
+      randomSelected = new Set(Array.from({length: requiredCount}, (_, i) => i));
     } else if(isAdmin()) {
       // Admin: hiçbir satır tek tek zorunlu değil — "Tümünü Onayla" yeterli
-      randomSelected = new Set(); // boş set → hiç satır zorunlu değil
+      randomSelected = new Set();
     }
+    window._chgReq = requiredCount;
 
     const subLabel = isAdmin()
       ? `${mergedItems.length} değişim — Tümünü Onayla ile geçin`
-      : `${requiredCount} tanesini onaylayın (en az %5)`;
+      : (mergedItems.length > requiredCount ? `En çok değişen ${requiredCount} ürüne dokunun · diğerlerini okumanız yeterli` : `${requiredCount} ürüne dokunun`) + (mergedItems.some(m=>m.price) ? ' · 🏷️ Fiyatı değişenlerin etiketi değişecek' : '');
 
     html += `<div class="section-block section-high">
       <div class="section-header section-header-high">
@@ -10925,8 +10976,8 @@ function _updateChangeBanner(totalMand, uniqueUrun) {
   const sub = document.getElementById('change-header-sub');
   if(!sub) return;
   if(!isAdmin() && uniqueUrun > 0) {
-    const req = Math.max(1, Math.ceil(uniqueUrun * 0.10));
-    sub.textContent = uniqueUrun + ' önemli değişim — ' + req + ' tanesini onaylayın';
+    const req = window._chgReq || Math.min(5, uniqueUrun);
+    sub.textContent = uniqueUrun + ' önemli değişim — ' + req + ' ürüne dokunun';
   } else if(isAdmin() && uniqueUrun > 0) {
     sub.textContent = uniqueUrun + ' önemli değişim · Tümünü işaretle ile geç';
   } else {
@@ -11040,6 +11091,7 @@ function closeChangePopup() {
   _fbSavePopupSeen();
   p.style.display = 'none';
   p.classList.remove('open');
+  etiketBarYenile();
   if(allProducts && allProducts.length) filterData();
 }
 
