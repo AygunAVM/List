@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.104-20261217-0249';
+const APP_BUILD_VERSION = 'V12.105-20261217-1331';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -6749,7 +6749,7 @@ function tahPanelYaz(nakitTam, kalan, uyari) {
       + '<div class="sk-giris"><span class="sk-pre">TR</span><input id="sk-kod" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="17" placeholder="261116-55397249" value="' + _bEsc(kod.replace(/^TR/, '')) + '" oninput="skKodGir(this)"></div>'
       + '<div class="sk-alt">Örnek: TR261116-55397249 · Numara girilirse satış <b>Samsung faturalı</b> olarak işaretlenir ve sevkiyat/PDF\'te görünür.</div></div>';
   }
-  { const kl = Math.max(0, Math.round(Number(window._abKalanNakit) || 0)), kt = kl > 0 ? '<small>' + fmtK(kl) + '</small>' : '';
+  { const kl = _abHizliKalan(), kt = kl > 0 ? '<small>' + fmtK(kl) + '</small>' : '';
     h += '<div class="tah-hizli"><button type="button" class="n" onclick="tahHizli(\'Nakit\')">Nakit' + kt + '</button><button type="button" onclick="tahHizli(\'EFT\')">EFT' + kt + '</button><button type="button" onclick="tahEkle(\'3P\')">3P<small>formlu</small></button><button type="button" onclick="tahHizli(\'Teslimde\')">Teslimde' + kt + '</button>' + '</div>'; }
   { const ms = window._abMasraf || [];
     h += '<div class="tah-masraf">' + ms.map(m => '<div class="tah-sat"><span class="tah-tip" style="background:#7c3aed">HİZMET</span><div class="tah-ad" onclick="masrafDuzenle(\'' + m.id + '\')"><span>' + _bEsc(m.tur) + (m.saglayici ? ' · ' + _bEsc(m.saglayici) : '') + '</span><small>' + (m.mod === 'ayri' ? 'müşteriden ayrıca alınır · sağlayıcıya verilecek · prime girmez' : 'faturada dahil · prim tabanından düşer') + (m.not ? ' · ' + _bEsc(m.not) : '') + '</small></div><div class="tah-tut"><b>' + fmtK(m.tutar) + '</b></div><button type="button" class="tah-sil" aria-label="Sil" onclick="masrafSil(\'' + m.id + '\')">✕</button></div>').join('')
@@ -6832,8 +6832,20 @@ function _abKartChipSenk() {
   const ks = document.getElementById('ab-kart'), c = document.getElementById('ab-kart-chips'); if (!ks || !c) return;
   c.querySelectorAll('.ab-kc').forEach(b => b.classList.toggle('on', b.dataset.k === ks.value));
 }
-function tahHizli(tip) {
+// V12.105: Anlaşılan genel toplam girildiyse tek dokunuş "kalan" = anlaşılan tutar − girilmiş tahsilatlar (sepet tutarı değil)
+function _abHizliKalan() {
   const kl = Math.max(0, Math.round(Number(window._abKalanNakit) || 0));
+  try {
+    const A = window._abAnlas, v = A ? parseFloat(String(A.deger || '').replace(/\s/g, '').replace(',', '.')) : 0, h = window._abHedef || '';
+    if (A && A.mod === 'toplam' && A.tip !== 'PCT' && v > 0 && (h === '' || h === 'nakit')) {
+      const tv = tahTurev(), dh = disHesap(), eff = Math.round(_abKurus(v - (tv.pesin + (tv.kartVade || 0) + dh.disToplam)));
+      if (eff > 0) return eff;
+    }
+  } catch (_e) { /* yoksay */ }
+  return kl;
+}
+function tahHizli(tip) {
+  const kl = _abHizliKalan();
   let banka = null;
   if (tip === 'EFT') { const b = _abBankaVarsayilan(); if (b) banka = { id: b.id, ad: b.ad, iban: b.iban }; }
   if (!(kl > 0) || (tip === 'EFT' && !banka)) { tahEkle(tip); return; }
@@ -6905,7 +6917,7 @@ function tahForm(mevcut, ilkTip) {
   return new Promise(resolve => {
     document.getElementById('dis-form-ov')?.remove();
     const ov = document.createElement('div'); ov.id = 'dis-form-ov';
-    const kalanOner = Math.max(0, Math.round(Number(window._abKalanNakit) || 0));
+    const kalanOner = _abHizliKalan();
     const S = { tip: (mevcut && mevcut.tip) || ilkTip || 'Nakit', komisyonlu: !!(mevcut && mevcut.komisyonlu), kart: (mevcut && mevcut.kart) || '', komOran: (mevcut && mevcut.komOran) || 0, taksit: (mevcut && parseInt(mevcut.taksit)) || 1, bankaId: (mevcut && mevcut.banka && mevcut.banka.id) || '', pkKart: (mevcut && mevcut.tip === 'Kart' && mevcut.kart) || '', pkTaksit: (mevcut && mevcut.tip === 'Kart' && parseInt(mevcut.taksit)) || 0 };
     const kalanEff = Math.max(0, Number(window._abKalanNakit) || 0) + (mevcut && mevcut.tip === '3P' ? Number(mevcut.tutar) || 0 : 0);   // V12.101: 3P komisyonlu — tutar elle yazılmazsa sepette kalan tutar baz alınır
     const okuTut = s => { const x = parseFloat(String(s || '').replace(/\./g, '').replace(',', '.')); return x > 0 ? x : 0; };
