@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════
 //  AYGÜN AVM — sevkiyat-belge.js  (Rev 11.0 — yazdırılabilir belgeler + WhatsApp)
 // ═══════════════════════════════════════════════════════════════
-import { B, svkNo, esc, tarihTR, kalemListe, tl, teslimTuru, kalemSerisiz, saatSira, kalemTur, gruplar, grupTeslim, grupPartileri, servisAdlari, TUR_KISA } from './sevkiyat-veri.js?v=V12.107-20261217-1505';
+import { B, svkNo, esc, tarihTR, kalemListe, tl, teslimTuru, kalemSerisiz, saatSira, kalemTur, gruplar, grupTeslim, grupPartileri, servisAdlari, TUR_KISA } from './sevkiyat-veri.js?v=V12.108-20261217-1843';
 
 const IMZA_OK = u => typeof u === 'string' && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(u) && u.length < 60000;
 
@@ -142,8 +142,14 @@ export function urunOdemeSatirlari(f, aktif) {   // V11.80: aktif = [bool…] (s
   const ak = i => !aktif || aktif[i] !== false;
   let hedef = -1; pay.forEach((p, i) => { if (ak(i) && !dk[i] && (hedef < 0 || p > pay[hedef])) hedef = i; }); if (hedef < 0) hedef = K.map((k, i) => i).filter(ak).pop();
   const elleTop = elle.reduce((a, d) => a + Math.round(Number(d.tutar) || 0), 0);
+  // V12.108: ödemenin TAMAMI elle 3P ise (mağazaya ödenen 0) tutar tek ürüne yığılmaz → ❖ dışı ürünlere net oranında (50'nin katı, son ürün farkı alır) dağıtılır
+  const idxM = K.map((k, i) => i).filter(i => !dk[i]), tamElle = toplam <= 0 && elleTop > 0 && idxM.length > 0, elleP = K.map(() => 0);
+  if (tamElle) {
+    const dagit = yuvarla => { let k2 = elleTop; idxM.forEach((i, j) => { if (j === idxM.length - 1) elleP[i] = k2; else { const ham = elleTop * (agToplam > 0 ? agirlik[i] / agToplam : 1 / nM), v = yuvarla ? Math.round(ham / 50) * 50 : Math.round(ham); elleP[i] = v; k2 -= v; } }); };
+    dagit(true); if (idxM.some(i => elleP[i] < 0)) dagit(false);
+  }
   // V11.95: ❖ dışı ürün tutarları (elle 3P dahil gösterilen tutar) 50'nin katı; son ❖ dışı ürün farkı alır → toplam korunur
-  if (sonM !== undefined && hedef >= 0 && !dk[hedef]) {
+  if (!tamElle && sonM !== undefined && hedef >= 0 && !dk[hedef]) {
     const T = toplam + elleTop, D = pay.slice(); let k2 = T, ok = true;
     const ham = i => (i === hedef ? pay[i] + elleTop : pay[i]);
     K.forEach((k, i) => { if (dk[i]) return; if (i === sonM) { D[i] = k2; } else { D[i] = Math.round(ham(i) / 50) * 50; k2 -= D[i]; } });
@@ -168,7 +174,10 @@ export function urunOdemeSatirlari(f, aktif) {   // V11.80: aktif = [bool…] (s
     else if (o.tip === 'proje') { odeme = (pp[i] > 0 ? (th.length ? tahParca(pp[i]) : pesinAdi(o.pesinSekli) + ' ' + tl(pp[i])) + ' + ' : '') + (o.kart || 'Kartlı Ödeme') + ': ' + tl(kart); if (!th.length) pesinPar(pp[i]); par(1, BUYUK(o.kart || 'Kartlı Ödeme'), kart); }
     else { odeme = (pp[i] > 0 ? (th.length ? tahParca(pp[i]) : pesinAdi(o.pesinSekli) + ' ' + tl(pp[i])) + ' + ' : '') + (o.taksit > 1 ? o.taksit + ' Taksit' : 'Tek Çekim') + ' / ' + pos + ': ' + tl(kart); if (!th.length) pesinPar(pp[i]); par(1, BUYUK(kartEt), kart); }
     let top = pay[i];
-    if (i === hedef && elle.length) { odeme += elle.map(d => ' + 3P·' + d.ad + ': ' + tl(Math.round(Number(d.tutar) || 0))).join(''); elle.forEach(d => par(5, '3P·' + BUYUK(d.ad), Math.round(Number(d.tutar) || 0))); top += elleTop; }
+    if (tamElle && !dk[i]) {
+      cp = []; let kl = elleP[i]; const pr = elle.map((d, di) => { const v = di === elle.length - 1 ? kl : Math.round((Number(d.tutar) || 0) * elleP[i] / elleTop); kl -= v; return { d, v }; }).filter(x => x.v > 0);
+      pr.forEach(x => par(5, '3P·' + BUYUK(x.d.ad), x.v)); odeme = pr.map(x => '3P·' + x.d.ad + ': ' + tl(x.v)).join(' + '); top = elleP[i];
+    } else     if (i === hedef && elle.length) { odeme += elle.map(d => ' + 3P·' + d.ad + ': ' + tl(Math.round(Number(d.tutar) || 0))).join(''); elle.forEach(d => par(5, '3P·' + BUYUK(d.ad), Math.round(Number(d.tutar) || 0))); top += elleTop; }
     return { i, urun: k.urun, kod: k.kod, kampanya: dk[i] ? '' : k.kampanya, pay: top, odeme, parts: cp };
   }).filter(Boolean);
 }
