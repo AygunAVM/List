@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.106-20261217-1351';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.106-20261217-1351';
+import * as P from './prim.js?v=V12.107-20261217-1505';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.107-20261217-1505';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -889,7 +889,7 @@ function noktaKartHtml() {
 //   Samsung : Samsung'a faturalı satışta (faturaKesen = samsung / cari Samsung) fiyat farkı HATA sayılmaz; seri+ürün+tarih yine denetlenir
 //   Ters yön: PWA'da teslim edilmiş ama raporda olmayan seriler listelenir
 // ═══════════════════════════════════════════════════════════════
-let mutSatirlar = null, mutDosyaAd = '', mutSonuc = null, mutFiltre = 'hepsi', mutCalisiyor = false, mutTol = 1, mutSamsung = true;
+let mutSatirlar = null, mutDosyaAd = '', mutSonuc = null, mutFiltre = 'hepsi', mutCalisiyor = false, mutTol = 1, mutSamsung = true, mutToplu = false;
 const mAd = s => String(s == null ? '' : s).toLocaleLowerCase('tr').replace(/[^a-z0-9ğüşıöç]/g, '');
 const mSeri = s => String(s == null ? '' : s).trim().replace(/^'+/, '').replace(/\s+/g, '').toUpperCase();
 const mKodAnahtar = kod => { const x = String(kod == null ? '' : kod).trim(); if (x.includes('✦')) return x; if (x.slice(0, 2).toUpperCase() === 'SM') return x.slice(0, 7) + '✦' + x.slice(10, 11); return x.slice(0, 9); };   // sevkiyat-veri.js kodAnahtar ile aynı kural
@@ -984,7 +984,21 @@ function mKalem(sale, n) { const fk = sale && sale.fiyat && sale.fiyat.kalemler;
 const mSira = { yok: 0, iptal: 1, urun: 2, tutar: 3, zayif: 4, samsung: 5, tamam: 6 };
 function mIsim(a) { return String(a || '').toLocaleUpperCase('tr-TR').replace(/İ/g, 'I').replace(/Ş/g, 'S').replace(/Ğ/g, 'G').replace(/Ü/g, 'U').replace(/Ö/g, 'O').replace(/Ç/g, 'C').replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter(x => x.length > 1).join(' '); }
 function mIsimEs(a, b) { if (!a || !b) return false; if (a === b) return true; const A = a.split(' '), B = b.split(' '), ort = A.filter(x => B.includes(x)).length; return ort >= 2 && ort >= Math.min(A.length, B.length) * 0.66 || (Math.min(A.length, B.length) === 1 && ort === 1 && Math.max(A.length, B.length) <= 2); }
-async function mutKarsilastir(satirlar, tol, samsungHata) {
+// V12.107: "son hâl" karşılaştırma — sevkiyatta değişen ürün + pazarlık sonrası net (prim.kalemler) esas alınır
+function mSvkKalem(sv, n) { const k = sv && sv.kalemler; return k ? (k[n] || k[String(n)] || null) : null; }
+function mSatirNet(s, n) {
+  const k = mKalem(s, n), pl = s && s.prim && Array.isArray(s.prim.kalemler) ? s.prim.kalemler : [];
+  const pk = pl[n] && (!k || !pl[n].kod || mKodEs(pl[n].kod, k.kod)) ? pl[n] : (k ? pl.find(x => x && x.kod && mKodEs(x.kod, k.kod)) : null);
+  const ham = k ? Number(k.net) : null, son = pk && pk.net != null && isFinite(Number(pk.net)) ? Number(pk.net) : ham;
+  return { ham, son, adet: k ? Number(k.adet) || 1 : 1 };
+}
+function mPwaToplam(s, satirlar) {   // sigortasız / sigortalı, pazarlık sonrası / pazarlıksız
+  const ks = s && s.fiyat && s.fiyat.kalemler || [], r = { sonS: 0, sonSG: 0, hamS: 0, hamSG: 0 };
+  ks.forEach((k, i) => { const nt = mSatirNet(s, i), ad = nt.adet, carp = ad > 1 && satirlar.some(o => o.bizKod && mKodEs(o.bizKod, k.kod) && Math.abs(o.toplam - (nt.son || 0) * ad) < Math.abs(o.toplam - (nt.son || 0))) ? ad : 1, sig = /^SIG-/i.test(String(k.kod || ''));
+    const a = (nt.son || 0) * carp, b = (nt.ham || 0) * carp; r.sonSG += a; r.hamSG += b; if (!sig) { r.sonS += a; r.hamS += b; } });
+  Object.keys(r).forEach(x => { r[x] = Math.round(r[x] * 100) / 100; }); return r;
+}
+async function mutKarsilastir(satirlar, tol, samsungHata, toplu) {
   const seriler = new Set(satirlar.filter(r => r.seri).map(r => r.seri)), bulunan = await mutSeriBul(seriler);
   const idler = Array.from(new Set(Array.from(bulunan.values()).map(x => x.saleNo).filter(Boolean)));
   const satislar = await izinliCalistir(() => satisGetir(idler)), saleMap = new Map(satislar.map(s => [s.id, s]));
@@ -995,14 +1009,16 @@ async function mutKarsilastir(satirlar, tol, samsungHata) {
   const sonuc = satirlar.map(r => {
     const o = { ...r, durum: 'yok', notlar: [], saleNo: '', bizAd: '', bizKod: '', bizTutar: null, fark: null, eslesme: '', samsung: /samsung\s*electronics/i.test(r.cari) };
     const bu = r.seri && bulunan.get(r.seri), s = bu && saleMap.get(bu.saleNo);
-    if (bu && s) { const n = Number(bu.n), k = mKalem(s, n); o.eslesme = 'seri'; o.saleNo = s.id; o.musteri = s.custName || ''; o.bizAd = (k && k.urun) || ''; o.bizKod = (k && k.kod) || bu.kod || ''; o.samsung = o.samsung || s.faturaKesen === 'samsung'; o.ts = s.ts; o.bizPersonel = s.userAd || s.user || '';
+    if (bu && s) { const n = Number(bu.n), k = mKalem(s, n), sv0 = svkOnbellek.get(s.id), svK = mSvkKalem(sv0, n), nt = mSatirNet(s, n); const sonKod = (svK && svK.kod) || bu.kod || (k && k.kod) || '';
+      o.eslesme = 'seri'; o.saleNo = s.id; o.musteri = s.custName || ''; o.bizAd = (svK && svK.urun) || (k && k.urun) || ''; o.bizKod = sonKod; o.samsung = o.samsung || s.faturaKesen === 'samsung'; o.ts = s.ts; o.bizPersonel = s.userAd || s.user || '';
       kullanilan.add(s.id + '#' + n);
-      if (k) { const net = Number(k.net), adet = Number(k.adet) || 1; o.bizTutar = net; const fa = Math.abs(r.toplam - net), fb = Math.abs(r.toplam - net * adet); o.fark = Math.round((r.toplam - (fb < fa ? net * adet : net)) * 100) / 100; }
+      if (k) { const f1 = v => { const a = Math.abs(r.toplam - v), c = Math.abs(r.toplam - v * nt.adet); return Math.round((r.toplam - (c < a ? v * nt.adet : v)) * 100) / 100; }; o.bizTutar = nt.son; o.fark = f1(nt.son); o._farkHam = nt.ham != null ? f1(nt.ham) : null; o._ind = Math.round(((nt.ham || 0) - (nt.son || 0)) * 100) / 100; }
       o.durum = 'tamam';
-      const sv = svkOnbellek.get(s.id); if (sv && (sv.iptal || sv.iade || sv.silindi)) { o.durum = 'iptal'; o.notlar.push('PWA\'da sevkiyat ' + (sv.iade ? 'İADE' : sv.silindi ? 'SİLİNMİŞ' : 'İPTAL') + ' görünüyor'); }
+      if (svK && k && svK.kod && k.kod && !mKodEs(svK.kod, k.kod)) o.notlar.push('Ürün sevkiyatta değiştirilmiş: satış ' + k.kod + ' → teslim ' + svK.kod);
+      const sv = sv0; if (sv && (sv.iptal || sv.iade || sv.silindi)) { o.durum = 'iptal'; o.notlar.push('PWA\'da sevkiyat ' + (sv.iade ? 'İADE' : sv.silindi ? 'SİLİNMİŞ' : 'İPTAL') + ' görünüyor'); }
       else if (o.durum === 'tamam') {
-        if (r.kod && o.bizKod && !mKodEs(r.kod, o.bizKod)) { o.durum = 'urun'; o.notlar.push('Ürün kodu farklı: raporda ' + r.kod + ' · PWA ' + o.bizKod); }
-        if (o.fark != null && Math.abs(o.fark) > tol) { if (o.samsung && !samsungHata) { if (o.durum === 'tamam') o.durum = 'samsung'; o.notlar.push('Samsung faturalı: fiyat farkı beklenen durum (' + (o.fark > 0 ? '+' : '') + o.fark.toLocaleString('tr-TR') + ' ₺)'); } else { if (mSira.tutar < mSira[o.durum]) o.durum = 'tutar'; o.notlar.push('Tutar farkı ' + (o.fark > 0 ? '+' : '') + o.fark.toLocaleString('tr-TR') + ' ₺'); } }
+        if (r.kod && sonKod && !mKodEs(r.kod, sonKod) && !(bu.kod && mKodEs(r.kod, bu.kod))) { o.durum = 'urun'; o.notlar.push('Ürün kodu farklı: raporda ' + r.kod + ' · PWA (son hâl) ' + sonKod + (k && k.kod && mKodEs(r.kod, k.kod) ? ' — rapor ilk satıştaki ürünü gösteriyor' : '')); }
+        if (o.fark != null && Math.abs(o.fark) > tol) { if (o.samsung && !samsungHata) { if (o.durum === 'tamam') o.durum = 'samsung'; o.notlar.push('Samsung faturalı: fiyat farkı beklenen durum (' + (o.fark > 0 ? '+' : '') + o.fark.toLocaleString('tr-TR') + ' ₺)'); } else { if (mSira.tutar < mSira[o.durum]) o.durum = 'tutar'; o.notlar.push('Tutar farkı ' + (o.fark > 0 ? '+' : '') + o.fark.toLocaleString('tr-TR') + ' ₺' + (o._ind > 0.5 ? ' · satışta pazarlık/indirim ' + o._ind.toLocaleString('tr-TR') + ' ₺ uygulanmış' + (o._farkHam != null && Math.abs(o._farkHam) <= tol ? ' (rapor indirimsiz tutarla aynı)' : '') : '')); } }
         else if (o.samsung && o.durum === 'tamam') { o.durum = 'samsung'; o.notlar.push('Samsung faturalı: seri, ürün ve tutar tutuyor'); }
       }
     } else if (r.seri) o.notlar.push(bu ? 'Seri kayıtlı ama satış kaydı okunamadı' : 'Bu seri PWA\'da hiçbir satışa bağlı değil');
@@ -1021,7 +1037,7 @@ async function mutKarsilastir(satirlar, tol, samsungHata) {
       satisListesi.forEach(s => { const st = Date.parse(s.ts);
         (s.fiyat && s.fiyat.kalemler || []).forEach((k, n) => { if (kullanilan.has(s.id + '#' + n) || !mKodEs(o.kod, k.kod)) return; const net = Number(k.net), ad = Number(k.adet) || 1; const fk = Math.min(Math.abs(o.toplam - net), Math.abs(o.toplam - net * ad)); if (tutarSart && fk > tol) return; const sk = fk + (t != null && st ? Math.abs(st - t) / 86400000 : 0); if (!en || sk < en.sk) en = { s, n, k, sk }; }); });
       return en; };
-    const bagla = (o, en, tur, not) => { kullanilan.add(en.s.id + '#' + en.n); o.eslesme = tur; o.saleNo = en.s.id; o.musteri = en.s.custName || ''; o.bizAd = en.k.urun || ''; o.bizKod = en.k.kod || ''; o.bizTutar = Number(en.k.net); o.ts = en.s.ts; o.bizPersonel = en.s.userAd || en.s.user || '';
+    const bagla = (o, en, tur, not) => { kullanilan.add(en.s.id + '#' + en.n); o.eslesme = tur; o.saleNo = en.s.id; o.musteri = en.s.custName || ''; o.bizAd = en.k.urun || ''; o.bizKod = en.k.kod || ''; const ntb = mSatirNet(en.s, en.n); o.bizTutar = ntb.son; o.ts = en.s.ts; o.bizPersonel = en.s.userAd || en.s.user || '';
       const net = o.bizTutar, ad = Number(en.k.adet) || 1; o.fark = Math.round((o.toplam - (Math.abs(o.toplam - net * ad) < Math.abs(o.toplam - net) ? net * ad : net)) * 100) / 100; o.notlar = [not];
       if (o.samsung && !samsungHata) o.durum = 'samsung';
       else if (Math.abs(o.fark) > tol) { o.durum = tur === 'aynı satış' ? 'tutar' : 'zayif'; o.notlar.push('Tutar farkı ' + (o.fark > 0 ? '+' : '') + o.fark.toLocaleString('tr-TR') + ' ₺'); }
@@ -1040,13 +1056,28 @@ async function mutKarsilastir(satirlar, tol, samsungHata) {
   }
   // satış bazında toplam: raporda bu satışa bağlanan satırların toplamı ↔ PWA satışının tüm kalemleri
   const satisToplam = []; { const g = new Map(); sonuc.forEach(o => { if (o.saleNo) { if (!g.has(o.saleNo)) g.set(o.saleNo, { saleNo: o.saleNo, musteri: o.musteri || '', cari: o.cari, rapor: 0, satir: 0, samsung: !!o.samsung }); const x = g.get(o.saleNo); x.rapor += Number(o.toplam) || 0; x.satir++; } });
-    g.forEach((x, id) => { const s = aday.get(id), ks = s && s.fiyat && s.fiyat.kalemler || [], sat = sonuc.filter(o => o.saleNo === id); x.pwaKalem = ks.length;
-      x.pwa = Math.round(ks.reduce((a, k) => { const net = Number(k.net) || 0, ad = Number(k.adet) || 1; return a + (ad > 1 && sat.some(o => o.bizKod === k.kod && Math.abs(o.toplam - net * ad) < Math.abs(o.toplam - net)) ? net * ad : net); }, 0) * 100) / 100;
+    g.forEach((x, id) => { const s = aday.get(id), sat = sonuc.filter(o => o.saleNo === id), t = mPwaToplam(s, sat); x.pwaKalem = s && s.fiyat && s.fiyat.kalemler ? s.fiyat.kalemler.length : 0; x.pwa = t.sonS; x.pwaHam = t.hamS; x.pwaSig = t.sonSG; x.rapor = Math.round(x.rapor * 100) / 100;
       x.fark = Math.round((x.rapor - x.pwa) * 100) / 100; satisToplam.push(x); }); }
+  // belge bazında (toplu) karşılaştırma: aynı belge no'lu tüm rapor satırlarının toplamı ↔ bağlı PWA satış(lar)ının son hâl toplamı
+  if (toplu) {
+    const gb = new Map(); sonuc.forEach(o => { const key = String(o.belge || '').trim(); if (!key) return; if (!gb.has(key)) gb.set(key, []); gb.get(key).push(o); });
+    gb.forEach((rows, belge) => {
+      const idler2 = Array.from(new Set(rows.map(o => o.saleNo).filter(Boolean))); if (!idler2.length || rows.every(o => o.samsung)) return;
+      const R = Math.round(rows.reduce((a, o) => a + (Number(o.toplam) || 0), 0) * 100) / 100, T = { sonS: 0, sonSG: 0, hamS: 0, hamSG: 0 };
+      idler2.forEach(id => { const t = mPwaToplam(aday.get(id), rows.filter(o => o.saleNo === id)); Object.keys(T).forEach(k => { T[k] += t[k]; }); });
+      const tl = tol * Math.max(1, rows.length), tut = x => Math.abs(R - x) <= tl, ana = tut(T.sonS) || tut(T.sonSG), ham = !ana && (tut(T.hamS) || tut(T.hamSG)), fk = Math.round((R - T.sonS) * 100) / 100;
+      rows.forEach(o => { if (o.samsung && !samsungHata) return;
+        if (['tamam', 'tutar'].includes(o.durum) || (o.durum === 'yok' && ana && idler2.length)) {
+          o.notlar = o.notlar.filter(x => !/^Tutar farkı/.test(x)); o.fark = null;
+          if (o.durum === 'yok') { o.durum = 'zayif'; o.eslesme = 'belge'; o.saleNo = idler2[0]; o.notlar = ['Seri yok; belge toplamı tuttuğu için belge içinde değerlendirildi']; }
+          else if (ana) { o.durum = 'tamam'; o.notlar.push('Belge toplamı tutuyor (' + R.toLocaleString('tr-TR') + ' ₺)'); }
+          else { o.durum = 'tutar'; o.notlar.push('Belge toplamı farklı: rapor ' + R.toLocaleString('tr-TR') + ' ₺ · PWA ' + T.sonS.toLocaleString('tr-TR') + ' ₺ (fark ' + (fk > 0 ? '+' : '') + fk.toLocaleString('tr-TR') + ')' + (ham ? ' — rapor pazarlıksız tutarla aynı' : '')); } } });
+    });
+  }
   // ters yön: PWA'da teslim edilmiş, raporda olmayan seriler
   let fazla = [];
   if (t0) {
-    const sv = await izinliCalistir(() => teslimAraligi(mGunBas(t0), mGunBas(t1) + 86400000)), raporSeri = new Set(sonuc.map(o => o.seri).filter(Boolean)), eslenen = new Set(sonuc.filter(o => o.saleNo).map(o => o.saleNo));
+    const sv = await izinliCalistir(() => teslimAraligi(mGunBas(t0), mGunBas(t1) + 86400000)), raporSeri = new Set(sonuc.map(o => o.seri).filter(Boolean));
     sv.forEach(x => Object.keys(x.kalemler || {}).forEach(n => { const k = x.kalemler[n]; const se = mSeri(k.seriNo); if (!se || raporSeri.has(se) || /^SIG-/i.test(String(k.kod || ''))) return; fazla.push({ saleNo: x.saleNo || x.id, musteri: x.musteri || '', urun: k.urun || '', kod: k.kod || '', seri: se, teslim: x.teslimEdildi && x.teslimEdildi.t ? gunTr(x.teslimEdildi.t) : '' }); }));
   }
   const ozet = { toplam: sonuc.length, fazla: fazla.length }; Object.keys(mSira).forEach(k => { ozet[k] = sonuc.filter(o => o.durum === k).length; });
@@ -1058,7 +1089,7 @@ function mutHtml() {
   const o = mutSonuc && mutSonuc.ozet, S = mutSonuc && mutSonuc.satirlar;
   let h = '<div class="pm-k"><h4>🔎 Diğer program ile karşılaştır</h4><p>Diğer programdan aldığınız satış raporunu (Excel) yükleyin. Sistem her satırı <b>seri numarasından</b> bulur: ürün adı farklı olsa da aynı ürün eşleşir. Seri yoksa ürün kodu + tutar + tarih ile arar.</p>'
     + '<div class="pm-sat"><input type="file" id="pa-mut-dosya" accept=".xls,.xlsx,.csv,.xml"><span class="pm-n">' + esc(mutDosyaAd ? mutDosyaAd + ' · ' + (mutSatirlar ? mutSatirlar.length : 0) + ' satır okundu' : 'Dosya seçilmedi') + '</span></div>'
-    + '<div class="pm-sat"><label>Tutar toleransı <input type="number" id="pa-mut-tol" min="0" step="0.5" value="' + esc(mutTol) + '"> ₺</label><label><input type="checkbox" id="pa-mut-sam"' + (mutSamsung ? '' : ' checked') + '> Samsung faturalı satışlarda da fiyat farkını hata say</label></div>'
+    + '<div class="pm-sat"><label>Tutar toleransı <input type="number" id="pa-mut-tol" min="0" step="0.5" value="' + esc(mutTol) + '"> ₺</label><label><input type="checkbox" id="pa-mut-sam"' + (mutSamsung ? '' : ' checked') + '> Samsung faturalı satışlarda da fiyat farkını hata say</label><label><input type="checkbox" id="pa-mut-top"' + (mutToplu ? ' checked' : '') + '> Belge bazında (toplu) karşılaştır</label></div>'
     + '<button type="button" class="pa2-btn" data-pa-mut="calis"' + (mutSatirlar && !mutCalisiyor ? '' : ' disabled') + '>' + (mutCalisiyor ? 'Karşılaştırılıyor…' : 'Karşılaştır') + '</button></div>';
   if (o) {
     h += '<div class="pm-k"><h4>Sonuç · ' + o.toplam + ' satır' + (mutSonuc.aralik[0] ? ' · ' + mutSonuc.aralik[0] + ' → ' + mutSonuc.aralik[1] : '') + '</h4><div class="pm-chip"><button type="button" data-pa-mutf="hepsi" class="' + (mutFiltre === 'hepsi' ? 'on' : '') + '">Tümü ' + o.toplam + '</button>'
@@ -1081,7 +1112,7 @@ function mutExcel() {
   const K = [['Durum', 'Tarih', 'Belge No', 'Cari Ünvanı', 'Stok Kodu (rapor)', 'PWA ürün', 'PWA kod', 'Seri', 'Rapor tutarı', 'PWA tutarı', 'Fark', 'Eşleşme', 'PWA satış no', 'Müşteri (PWA)', 'Personel (rapor)', 'Personel (PWA)', 'Not']];
   mutSonuc.satirlar.forEach(r => K.push([MUT_AD[r.durum][1], r.tarih, r.belge, r.cari, r.kod, r.bizAd, r.bizKod, r.seri, r.toplam, r.bizTutar == null ? '' : r.bizTutar, r.fark == null ? '' : r.fark, r.eslesme, r.saleNo, r.musteri || '', r.personel, r.bizPersonel || '', r.notlar.join(' | ')]));
   const F = [['Teslim', 'Satış no', 'Müşteri', 'Ürün', 'Kod', 'Seri']]; mutSonuc.fazla.forEach(x => F.push([x.teslim, x.saleNo, x.musteri, x.urun, x.kod, x.seri]));
-  const T = [['PWA satış no', 'Müşteri (PWA)', 'Cari (rapor)', 'Rapor satır', 'PWA kalem', 'Rapor toplamı', 'PWA toplamı', 'Fark', 'Samsung faturalı']]; (mutSonuc.satisToplam || []).slice().sort((a, b) => Math.abs(b.fark) - Math.abs(a.fark)).forEach(x => T.push([x.saleNo, x.musteri, x.cari, x.satir, x.pwaKalem, x.rapor, x.pwa, x.fark, x.samsung ? 'evet' : '']));
+  const T = [['PWA satış no', 'Müşteri (PWA)', 'Cari (rapor)', 'Rapor satır', 'PWA kalem', 'Rapor toplamı', 'PWA toplamı (son hâl, sigortasız)', 'Fark', 'Samsung faturalı', 'PWA pazarlıksız', 'PWA sigorta dahil']]; (mutSonuc.satisToplam || []).slice().sort((a, b) => Math.abs(b.fark) - Math.abs(a.fark)).forEach(x => T.push([x.saleNo, x.musteri, x.cari, x.satir, x.pwaKalem, x.rapor, x.pwa, x.fark, x.samsung ? 'evet' : '', x.pwaHam, x.pwaSig]));
   xlsxIndir('mutabakat-' + (mutSonuc.aralik[0] || 'rapor') + '.xlsx', [{ ad: 'Karsilastirma', satirlar: K }, { ad: 'Satis toplamlari', satirlar: T }, { ad: 'PWA da var raporda yok', satirlar: F }]);
 }
 async function mutDosyaSec(f) {
@@ -1090,9 +1121,9 @@ async function mutDosyaSec(f) {
   yeniden();
 }
 async function mutCalistir() {
-  if (!mutSatirlar || mutCalisiyor) return; const te = $('pa-mut-tol'), sa = $('pa-mut-sam'); if (te) mutTol = Math.max(0, Number(te.value) || 0); if (sa) mutSamsung = !sa.checked;
+  if (!mutSatirlar || mutCalisiyor) return; const te = $('pa-mut-tol'), sa = $('pa-mut-sam'), tp = $('pa-mut-top'); if (tp) mutToplu = !!tp.checked; if (te) mutTol = Math.max(0, Number(te.value) || 0); if (sa) mutSamsung = !sa.checked;
   mutCalisiyor = true; mutSonuc = null; yeniden();
-  try { mutSonuc = await mutKarsilastir(mutSatirlar, mutTol, !mutSamsung); mutFiltre = 'hepsi'; mesaj = 'Karşılaştırma tamamlandı: ' + mutSonuc.ozet.toplam + ' satır.'; }
+  try { mutSonuc = await mutKarsilastir(mutSatirlar, mutTol, !mutSamsung, mutToplu); mutFiltre = 'hepsi'; mesaj = 'Karşılaştırma tamamlandı: ' + mutSonuc.ozet.toplam + ' satır.'; }
   catch (e) { hata = hataYaz('Karşılaştırma yapılamadı', e); }
   mutCalisiyor = false; yeniden();
 }
