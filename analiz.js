@@ -228,7 +228,7 @@ function urunHtml(H) {
 function personelHtml(H) {
   if (!H.kisi.length) return kart('👤 Personel', bos('Bu aralıkta satış yok'));
   const mx = Math.max(1, ...H.kisi.map(k => k.ciro)), toplam = H.A.ciro || 1;
-  let h = '<div class="an-grid">';
+  let h = '<div class="an-row" style="margin:0 0 8px"><button class="an-chip" data-an-gorsel="1">🖼️ Toplantı görseli (PNG)</button></div><div class="an-grid">';
   H.kisi.forEach((k, i) => {
     let tl = 0, tn = 0; k.liste.forEach(s => kalemler(s).forEach(x => { tl += x.liste; tn += x.net; }));
     const ind = tl ? Math.max(0, (tl - tn) / tl * 100) : 0;
@@ -297,6 +297,133 @@ async function otoYayin() {
 
 
 // ═══ ÖZET SEKMESİ — "Bugün" kartı (gerçek satış; dün ile karşılaştırma) ═══
+// ── V12.109: TOPLANTI GÖRSELİ — personel tablosunu cihazda PNG'ye çizer (ücretsiz: ek okuma yok, dış servis yok; ekrandaki hesaplanmış veriyi kullanır) ──
+function gorselKisiler(H) {
+  const toplam = H.A.ciro || 1;
+  return H.kisi.map(k => { let tl = 0, tn = 0; k.liste.forEach(s => kalemler(s).forEach(x => { tl += x.liste; tn += x.net; }));
+    const pp = H.pers[k.eposta] || H.pers[String(k.gorunen || '').trim()] || null, temas = pp && pp.temas ? pp.temas : 0, sat = pp ? Math.min(pp.satis || 0, temas) : 0;
+    return { ad: String(k.gorunen || ''), ciro: k.ciro, adet: k.adet, ind: tl ? Math.max(0, (tl - tn) / tl * 100) : 0, pay: Math.round(k.ciro / toplam * 100), temas, donus: temas ? Math.round(sat / temas * 100) : null, ham: pp && pp.ham ? pp.ham : 0 }; });
+}
+function gorselCiz(H, gizle) {
+  const K = gorselKisiler(H), W2 = 1600, SH = 86, ust = 190, H2 = ust + 70 + K.length * SH + 90, cv = document.createElement('canvas'), sc = 2;
+  cv.width = W2 * sc; cv.height = H2 * sc; const c = cv.getContext('2d'); c.scale(sc, sc);
+  const F = (px, w) => { c.font = (w || 600) + ' ' + px + 'px system-ui,-apple-system,Segoe UI,Roboto,sans-serif'; };
+  c.fillStyle = '#f8fafc'; c.fillRect(0, 0, W2, H2);
+  c.fillStyle = '#0f172a'; c.fillRect(0, 0, W2, 150);
+  c.fillStyle = '#fff'; F(46, 800); c.textBaseline = 'alphabetic'; c.fillText('Aygün AVM · Personel Değerlendirme', 60, 72);
+  c.fillStyle = '#94a3b8'; F(26, 500); c.fillText(tarihGoster(D.bas) + ' – ' + tarihGoster(D.bit) + ' · ' + K.length + ' kişi · Toplam ciro ' + TL(H.A.ciro), 60, 118);
+  const kol = [['#', 60, 'l'], ['Personel', 120, 'l'], ['Ciro', 760, 'r'], ['Satış', 880, 'r'], ['İndirim', 1010, 'r'], ['Temas', 1130, 'r'], ['Dönüşüm', 1270, 'r'], ['Fiyat bakışı', 1430, 'r'], ['Pay', 1540, 'r']];
+  c.fillStyle = '#64748b'; F(22, 700); kol.forEach(([t, x, a]) => { c.textAlign = a === 'r' ? 'right' : 'left'; c.fillText(t.toLocaleUpperCase('tr-TR'), x, ust + 30); });
+  const mx = Math.max(1, ...K.map(k => k.ciro));
+  K.forEach((k, i) => { const y = ust + 56 + i * SH;
+    c.fillStyle = i % 2 ? '#f1f5f9' : '#ffffff'; c.fillRect(40, y, W2 - 80, SH - 8);
+    c.fillStyle = '#2563eb'; c.fillRect(40, y + SH - 14, Math.max(6, (W2 - 80) * k.ciro / mx), 6);
+    const ad = gizle ? 'Personel ' + String.fromCharCode(65 + (i % 26)) : k.ad;
+    c.textAlign = 'left'; c.fillStyle = '#64748b'; F(28, 800); c.fillText(String(i + 1), 60, y + 48);
+    c.fillStyle = '#0f172a'; F(32, 700); c.fillText(ad.length > 21 ? ad.slice(0, 20) + '…' : ad, 120, y + 48);
+    c.textAlign = 'right'; F(30, 700);
+    [[TL(k.ciro), 760], [String(k.adet), 880], ['%' + r1(k.ind), 1010], [k.temas ? String(k.temas) : '–', 1130], [k.donus == null ? '–' : '%' + k.donus, 1270], [k.ham ? String(k.ham) : '–', 1430], ['%' + k.pay, 1540]].forEach(([t, x]) => { c.fillStyle = '#0f172a'; c.fillText(t, x, y + 48); });
+  });
+  c.textAlign = 'left'; c.fillStyle = '#64748b'; F(21, 500);
+  c.fillText('İndirim = liste fiyatına göre verilen ortalama indirim · Temas = sepeti açılan müşteri · Dönüşüm = temasın satışa dönme oranı', 60, H2 - 52);
+  c.fillText('Fiyat bakışı = fiyatı açıp sepet oluşturmayan bakış sayısı (müşteri sayılmaz) · Gerçek satış kayıtlarından; iptal/iade dahil değil', 60, H2 - 24);
+  return cv;
+}
+
+// V12.110: kişi kartları — her kişi için ekip ortalamasıyla karşılaştırmalı çubuklar + günlük ciro grafiği
+function gorselKartVeri(H) {
+  const ks = gorselKisiler(H), n = ks.length || 1, topTemas = ks.reduce((a, k) => a + k.temas, 0);
+  const ort = { ind: ks.reduce((a, k) => a + k.ind, 0) / n, donus: topTemas ? ks.reduce((a, k) => a + (k.donus || 0) * k.temas, 0) / topTemas : null, sepet: H.A.adet ? H.A.ciro / H.A.adet : 0, urun: H.kisi.reduce((a, k) => a + (k.kalemOrt || 0), 0) / n };
+  const gunler = []; for (let t = D.bas, g = 0; t <= D.bit && g < 400; t = tarihEkle(t, 1), g++) gunler.push(t);
+  const grup = gunler.length > 31 ? 7 : 1, kovalar = []; for (let i = 0; i < gunler.length; i += grup) kovalar.push(gunler.slice(i, i + grup));
+  const liste = H.kisi.map((k, i) => { const gm = {}; k.liste.forEach(s => { const t = tsTarih(s.ts); gm[t] = (gm[t] || 0) + satisTutar(s); });
+    return { ...ks[i], sira: i + 1, sepet: k.sepet, urun: k.kalemOrt || 0, seri: kovalar.map(b => b.reduce((a, t) => a + (gm[t] || 0), 0)), etiket: [kovalar[0] ? kovalar[0][0] : '', kovalar.length ? kovalar[kovalar.length - 1].slice(-1)[0] : ''] }; });
+  return { liste, ort, grup };
+}
+const GR = { iyi: '#059669', dikkat: '#d97706', kotu: '#e11d48', yok: '#94a3b8', ana: '#4f46e5' };
+function gorselDurum(m) {   // metrik durumu: iyi / dikkat / kötü / veri yok + sade açıklama
+  const { v, o, ters, ad } = m; if (v == null || o == null) return { d: 'yok', not: 'Bu dönemde veri yok' };
+  const fark = v - o;
+  if (ters) {   // düşük olan iyi (indirim)
+    if (v > o * 1.25 && fark >= 1.5) return { d: 'kotu', not: 'Ekipten fazla indirim veriyor' };
+    if (v > o * 1.05) return { d: 'dikkat', not: 'Ekipten biraz yüksek' };
+    return { d: 'iyi', not: 'Ekipten düşük: iyi' };
+  }
+  if (v < o * 0.7) return { d: 'kotu', not: ad === 'Dönüşüm' ? 'Müşterilerin çoğu satışa dönmüyor' : ad === 'Ort. sepet' ? 'Sepet ekipten çok düşük' : 'Ekipten çok düşük' };
+  if (v < o * 0.9) return { d: 'dikkat', not: 'Ekipten biraz düşük' };
+  return { d: 'iyi', not: 'Ekip düzeyinde ya da üstü' };
+}
+function gorselRR(c, x, y, w, h, r) { c.beginPath(); c.roundRect(x, y, Math.max(0.1, w), h, Math.min(r, Math.max(0.1, w) / 2, h / 2)); }
+function gorselKartCiz(c, x, y, w, h, k, V, gizle) {
+  const F = (px, wt) => { c.font = (wt || 600) + ' ' + px + 'px system-ui,-apple-system,Segoe UI,Roboto,sans-serif'; };
+  c.save(); c.shadowColor = 'rgba(15,23,42,.14)'; c.shadowBlur = 28; c.shadowOffsetY = 10; c.fillStyle = '#ffffff'; gorselRR(c, x, y, w, h, 26); c.fill(); c.restore();
+  c.strokeStyle = '#e5e9f2'; c.lineWidth = 1.5; gorselRR(c, x, y, w, h, 26); c.stroke();
+  const gb = c.createLinearGradient(x, y, x + w, y); gb.addColorStop(0, '#4f46e5'); gb.addColorStop(1, '#2563eb'); c.fillStyle = gb; c.save(); gorselRR(c, x, y, w, h, 26); c.clip(); c.fillRect(x, y, w, 8); c.restore();
+  const ad = gizle ? 'Personel ' + String.fromCharCode(64 + (k.sira % 26 || 26)) : k.ad;
+  const g2 = c.createLinearGradient(x + 22, y + 26, x + 74, y + 78); g2.addColorStop(0, '#4f46e5'); g2.addColorStop(1, '#2563eb'); c.fillStyle = g2; c.beginPath(); c.arc(x + 48, y + 56, 26, 0, 7); c.fill();
+  c.fillStyle = '#fff'; c.textAlign = 'center'; F(26, 800); c.fillText(String(k.sira), x + 48, y + 65);
+  c.textAlign = 'left'; c.fillStyle = '#0f172a'; F(32, 800); c.fillText(ad.length > 18 ? ad.slice(0, 17) + '…' : ad, x + 90, y + 54);
+  c.fillStyle = '#64748b'; F(20, 500); c.fillText(k.adet + ' satış · ekibin %' + k.pay + '’i', x + 90, y + 84);
+  c.textAlign = 'right'; c.fillStyle = '#0f172a'; F(42, 800); c.fillText(TL(k.ciro), x + w - 30, y + 62); c.fillStyle = '#94a3b8'; F(16, 600); c.fillText('TOPLAM CİRO', x + w - 30, y + 84);
+  const M = [{ ad: 'İndirim', v: k.ind, o: V.ort.ind, fm: v => '%' + r1(v), ters: true }, { ad: 'Dönüşüm', v: k.donus, o: V.ort.donus, fm: v => '%' + Math.round(v) }, { ad: 'Ort. sepet', v: k.sepet, o: V.ort.sepet, fm: v => TL(Math.round(v)) }, { ad: 'Ürün / satış', v: k.urun, o: V.ort.urun, fm: v => r1(v) }];
+  const lx = x + 30, lw = Math.round((w - 90) * 0.52), bw = lw; let yy = y + 154; const sorunlar = [];
+  c.textAlign = 'left'; c.fillStyle = '#94a3b8'; F(15, 700); c.fillText('EKİP ORTALAMASINA GÖRE', lx, y + 128);
+  M.forEach(m => { const st = gorselDurum(m), col = GR[st.d], vv = m.v == null ? 0 : m.v, mx = Math.max(vv, m.o || 0, 1) * 1.3;
+    if (st.d === 'kotu' || st.d === 'dikkat') sorunlar.push({ d: st.d, t: m.ad + ': ' + st.not });
+    c.textAlign = 'left'; c.fillStyle = '#334155'; F(20, 600); c.fillText(m.ad, lx, yy);
+    c.textAlign = 'right'; c.fillStyle = '#0f172a'; F(22, 800); c.fillText(m.v == null ? '–' : m.fm(vv), lx + lw, yy);
+    c.fillStyle = '#eef1f7'; gorselRR(c, lx, yy + 10, bw, 14, 7); c.fill();
+    if (m.v != null) { const gg = c.createLinearGradient(lx, 0, lx + bw, 0); gg.addColorStop(0, col + 'aa'); gg.addColorStop(1, col); c.fillStyle = gg; gorselRR(c, lx, yy + 10, bw * vv / mx, 14, 7); c.fill(); }
+    if (m.o != null) { const mxp = lx + bw * m.o / mx; c.fillStyle = '#0f172a'; c.fillRect(mxp - 1.5, yy + 5, 3, 24); }
+    c.textAlign = 'left'; c.fillStyle = col; F(15, 700); c.fillText((st.d === 'iyi' ? '● ' : st.d === 'yok' ? '' : '▲ ') + st.not + (m.o != null && st.d !== 'yok' ? ' (ekip ' + m.fm(m.o) + ')' : ''), lx, yy + 46);
+    yy += 70; });
+  const gx = lx + lw + 34, gw = x + w - 30 - gx, gy = y + 128, gh = 262, mxs = Math.max(1, ...k.seri), n = Math.max(1, k.seri.length), bwid = gw / n, ort = k.seri.reduce((a, v) => a + v, 0) / n, bos = k.seri.filter(v => v <= 0).length;
+  c.textAlign = 'left'; c.fillStyle = '#94a3b8'; F(15, 700); c.fillText(V.grup > 1 ? 'HAFTALIK CİRO' : 'GÜNLÜK CİRO', gx, y + 128);
+  const taban = gy + gh - 22, yuk = gh - 62;
+  c.strokeStyle = '#eef1f7'; c.lineWidth = 1; [0.5, 1].forEach(f => { c.beginPath(); c.moveTo(gx, taban - yuk * f); c.lineTo(gx + gw, taban - yuk * f); c.stroke(); });
+  const tepe = k.seri.indexOf(mxs);
+  k.seri.forEach((v, i) => { const bh = v > 0 ? Math.max(4, yuk * v / mxs) : 0, bx = gx + i * bwid + bwid * 0.14, ww = bwid * 0.72;
+    if (v > 0) { const gg = c.createLinearGradient(0, taban - bh, 0, taban); gg.addColorStop(0, i === tepe ? '#4f46e5' : '#6d8bf5'); gg.addColorStop(1, i === tepe ? '#2563eb' : '#a9bcfa'); c.fillStyle = gg; gorselRR(c, bx, taban - bh, ww, bh, Math.min(6, ww / 2)); c.fill(); }
+    else { c.fillStyle = '#fbcfd8'; gorselRR(c, bx, taban - 5, ww, 5, 2.5); c.fill(); } });
+  if (ort > 0) { const ya = taban - yuk * ort / mxs; c.setLineDash([6, 5]); c.strokeStyle = '#d97706'; c.lineWidth = 2; c.beginPath(); c.moveTo(gx, ya); c.lineTo(gx + gw, ya); c.stroke(); c.setLineDash([]); const tx = 'ort. ' + TL(Math.round(ort)); F(14, 700); const tw = c.measureText(tx).width + 12; c.fillStyle = '#fff7e6'; gorselRR(c, gx, ya - 22, tw, 18, 8); c.fill(); c.fillStyle = '#b45309'; c.textAlign = 'left'; c.fillText(tx, gx + 6, ya - 8); }
+  if (tepe >= 0 && mxs > 0) { c.textAlign = 'center'; c.fillStyle = '#4f46e5'; F(14, 700); c.fillText('en iyi ' + TL(Math.round(mxs)), Math.min(gx + gw - 50, Math.max(gx + 50, gx + tepe * bwid + bwid / 2)), taban - yuk - 8); }
+  c.fillStyle = '#64748b'; F(15, 500); c.textAlign = 'left'; c.fillText(tarihGoster(k.etiket[0]), gx, gy + gh); c.textAlign = 'right'; c.fillText(tarihGoster(k.etiket[1]), gx + gw, gy + gh);
+  if (bos > 0) { c.textAlign = 'left'; c.fillStyle = bos > n / 2 ? GR.kotu : '#64748b'; F(15, 700); c.fillText('Satışsız ' + (V.grup > 1 ? 'hafta' : 'gün') + ': ' + bos + ' / ' + n + '  (pembe çizgi)', gx, gy + gh + 20); }
+  // sorun özeti: olumsuz noktalar sade cümleyle
+  const sy = y + 436; c.fillStyle = sorunlar.some(z => z.d === 'kotu') ? '#fff1f2' : sorunlar.length ? '#fffbeb' : '#ecfdf5'; gorselRR(c, x + 20, sy, w - 40, 52, 14); c.fill();
+  c.textAlign = 'left'; F(17, 700); const ilk = sorunlar.sort((a, b) => (a.d === 'kotu' ? 0 : 1) - (b.d === 'kotu' ? 0 : 1))[0];
+  c.fillStyle = sorunlar.some(z => z.d === 'kotu') ? GR.kotu : sorunlar.length ? '#b45309' : GR.iyi;
+  const oz = sorunlar.length ? (sorunlar.some(z => z.d === 'kotu') ? 'Dikkat: ' : 'Gelişim alanı: ') + ilk.t + (sorunlar.length > 1 ? '  (+' + (sorunlar.length - 1) + ' konu daha)' : '') : 'Tüm göstergeler ekip ortalamasında ya da daha iyi';
+  c.fillText(oz.length > 78 ? oz.slice(0, 77) + '…' : oz, x + 38, sy + 32);
+  const al = [['Temas', k.temas ? k.temas : '–'], ['Satışa dönen', k.temas ? Math.round((k.donus || 0) * k.temas / 100) : '–'], ['Fiyat bakışı', k.ham ? k.ham : '–']], cw = (w - 40) / 3, ay = y + h - 62;
+  al.forEach(([t, v], i) => { c.textAlign = 'center'; c.fillStyle = '#64748b'; F(15, 600); c.fillText(t, x + 20 + cw * i + cw / 2, ay + 8); c.fillStyle = '#0f172a'; F(24, 800); c.fillText(String(v), x + 20 + cw * i + cw / 2, ay + 38); });
+}
+function gorselKartlar(H, gizle, sec) {
+  const V = gorselKartVeri(H), liste = sec == null || sec === '' ? V.liste : V.liste.filter(k => String(k.sira) === String(sec)), tek = liste.length === 1, kw = 820, kh = 580, kol = tek ? 1 : 2, g = 30, ust = 150, sat = Math.ceil(liste.length / kol);
+  const W2 = kol * kw + (kol + 1) * g, H2 = ust + sat * (kh + g) + 70, cv = document.createElement('canvas'), sc = 2; cv.width = W2 * sc; cv.height = H2 * sc;
+  const c = cv.getContext('2d'); c.scale(sc, sc); c.fillStyle = '#f3f5fa'; c.fillRect(0, 0, W2, H2); { const hg = c.createLinearGradient(0, 0, W2, 0); hg.addColorStop(0, '#0b1220'); hg.addColorStop(1, '#1e1b4b'); c.fillStyle = hg; c.fillRect(0, 0, W2, 120); }
+  c.textAlign = 'left'; c.fillStyle = '#fff'; c.font = '800 40px system-ui,-apple-system,Segoe UI,Roboto,sans-serif'; c.fillText('Aygün AVM · Kişi Kartları', g + 10, 56);
+  c.fillStyle = '#94a3b8'; c.font = '500 23px system-ui,-apple-system,Segoe UI,Roboto,sans-serif'; c.fillText(tarihGoster(D.bas) + ' – ' + tarihGoster(D.bit) + ' · siyah çizgi: ekip ortalaması · yeşil iyi, turuncu dikkat, kırmızı sorun', g + 10, 96);
+  liste.forEach((k, i) => gorselKartCiz(c, g + (i % kol) * (kw + g), ust + Math.floor(i / kol) * (kh + g), kw, kh, k, V, gizle));
+  c.textAlign = 'left'; c.fillStyle = '#64748b'; c.font = '500 19px system-ui,-apple-system,Segoe UI,Roboto,sans-serif'; c.fillText('İndirim = liste fiyatına göre ortalama · Dönüşüm = temasın satışa dönme oranı · Fiyat bakışı = sepet oluşturmayan fiyat bakışı · iptal/iade dahil değil', g + 10, H2 - 28);
+  return cv;
+}
+function gorselAc(gizle, mod, sec) {
+  if (!veri) return; let H; try { H = hesapla(veri); } catch (_e) { return; }
+  const kisiler = gorselKisiler(H), cv = mod === 'kart' ? gorselKartlar(H, !!gizle, sec) : gorselCiz(H, !!gizle), url = cv.toDataURL('image/png'), ad = (mod === 'kart' ? 'kisi-kartlari-' : 'personel-') + D.bas + '_' + D.bit + '.png';
+  let ov = $('an-gorsel'); if (ov) ov.remove();
+  ov = document.createElement('div'); ov.id = 'an-gorsel'; ov.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.92);display:flex;flex-direction:column;align-items:center;padding:12px;gap:10px;overflow:auto';
+  const sel = '<select id="an-gr-kisi" class="an-chip"><option value="">Hepsi (kartlar)</option>' + kisiler.map((k, i) => '<option value="' + (i + 1) + '"' + (String(sec) === String(i + 1) ? ' selected' : '') + '>' + esc(gizle ? 'Personel ' + String.fromCharCode(65 + (i % 26)) : k.ad) + '</option>').join('') + '</select>';
+  ov.innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="an-chip" id="an-gr-m1"' + (mod === 'kart' ? '' : ' style="background:#2563eb;color:#fff"') + '>📋 Tablo</button><button class="an-chip" id="an-gr-m2"' + (mod === 'kart' ? ' style="background:#2563eb;color:#fff"' : '') + '>📊 Kişi kartları</button>' + (mod === 'kart' ? sel : '') + '</div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><a class="an-chip" id="an-gr-indir" download="' + ad + '" href="' + url + '" style="text-decoration:none">⬇️ İndir (PNG)</a><button class="an-chip" id="an-gr-paylas">📤 Paylaş</button><label class="an-chip" style="color:#fff;background:transparent"><input type="checkbox" id="an-gr-gizle"' + (gizle ? ' checked' : '') + '> İsimleri gizle</label><button class="an-chip" id="an-gr-kapat">✕ Kapat</button></div><img src="' + url + '" alt="Personel değerlendirme görseli" style="max-width:100%;height:auto;border-radius:10px;background:#fff">';
+  document.body.appendChild(ov);
+  $('an-gr-kapat').onclick = () => ov.remove();
+  $('an-gr-gizle').onchange = e => gorselAc(e.target.checked, mod, sec);
+  $('an-gr-m1').onclick = () => gorselAc(!!gizle, 'tablo');
+  $('an-gr-m2').onclick = () => gorselAc(!!gizle, 'kart', sec);
+  if ($('an-gr-kisi')) $('an-gr-kisi').onchange = e => gorselAc(!!gizle, 'kart', e.target.value);
+  $('an-gr-paylas').onclick = () => { cv.toBlob(b => { try { const f = new W.File([b], ad, { type: 'image/png' }); if (W.navigator.canShare && W.navigator.canShare({ files: [f] })) W.navigator.share({ files: [f], title: 'Personel değerlendirme' }).catch(() => {}); else $('an-gr-indir').click(); } catch (_e) { $('an-gr-indir').click(); } }, 'image/png'); };
+}
+
 async function bugunKart(elId) {
   const el = $(elId), b = kopru(); if (!el || !b) return;
   stil();
@@ -394,9 +521,10 @@ async function yenile(force) {
 }
 
 function olay(e) {
-  const t = e.target.closest('[data-an-tip],[data-an-nk],[data-an-sk],[data-an-gun],[data-an-ac],[data-an-ozel],[data-an-yenile],[data-an-kopya],[data-an-yayin],[data-an-okgun],[data-an-okxl]'); if (!t) return;
+  const t = e.target.closest('[data-an-tip],[data-an-nk],[data-an-sk],[data-an-gun],[data-an-ac],[data-an-ozel],[data-an-yenile],[data-an-kopya],[data-an-yayin],[data-an-okgun],[data-an-okxl],[data-an-gorsel]'); if (!t) return;
   const d = t.dataset;
   if (d.anOkxl !== undefined) { okumaExcel(t); return; }
+  if (d.anGorsel !== undefined) { gorselAc(false); return; }
   if (d.anTip) { aralikAyarla(d.anTip); D.nokta = 'hepsi'; yenile(false); }
   else if (d.anNk) { D.nokta = d.anNk; cizim(); }
   else if (d.anSk) { D.sekme = d.anSk; cizim(); }
