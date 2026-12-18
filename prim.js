@@ -1075,10 +1075,13 @@ export function ozelSablonSatirlari(ekstra, bugun) {
   if (!act.length) return OZEL_SABLON;
   return [OZEL_SABLON[0]].concat(act.map(e => [e.kod, e.ad || '', isoGG(e.bas), isoGG(e.bit), Number(e.tutar) || 0, e.mod === 'tekil' ? 'Tekil' : 'Üstüne']));
 }
-export function destekSablonSatirlari(destekler, bugun) {
+export function destekSablonSatirlari(destekler, bugun, sayac) {
   const act = (destekler || []).filter(d => !bitmisMi(d, bugun));
   if (!act.length) return [DESTEK_BASLIK, ['AYGOZEL', 'Yıl bitişine özel', 'Aygun', '20263718', 2500, 3, '03.12.2026', '14.12.2026'], ['EOLSM', 'EOL ürün bitirme', 'marka', '20264845', 10500, 2, '03.12.2026', '14.12.2026']];
-  return [DESTEK_BASLIK].concat(act.map(d => [d.id, d.ad || '', d.tur === 'marka' ? 'marka' : 'Aygun', d.kod, Number(d.tutar) || 0, d.limit || '', isoGG(d.bas), isoGG(d.bit)]));
+  const bilgi = sayac !== undefined && sayac !== null;   // V12.112: kullanılan / kalan adet (yalnız bilgi; yüklemede okunmaz)
+  const satir = d => { const r = [d.id, d.ad || '', d.tur === 'marka' ? 'marka' : 'Aygun', d.kod, Number(d.tutar) || 0, d.limit || '', isoGG(d.bas), isoGG(d.bit)];
+    if (bilgi) { const h = sayac[destekHavuz(d.id, d.kod)], ku = Number((h && h.kullanilan) || 0), lim = Number(d.limit) || 0; r.push(ku, lim > 0 ? Math.max(0, lim - ku) : ''); } return r; };
+  return [bilgi ? DESTEK_BASLIK.concat(['Kullanılan (bilgi)', 'Kalan (bilgi)']) : DESTEK_BASLIK].concat(act.map(satir));
 }
 export function destekYuklemeHazirla(rows, mevcut, bugun) {
   const out = { liste: [], ozet: { yeni: 0, guncelle: 0, ayni: 0, hata: 0 }, hata: '', eksik: [] };
