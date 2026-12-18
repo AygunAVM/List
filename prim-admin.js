@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.113-20261218-1026';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.113-20261218-1026';
+import * as P from './prim.js?v=V12.114-20261218-1309';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.114-20261218-1309';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -275,6 +275,7 @@ function sorunSatiri(it) {
     + '<div class="pa2-alt" style="margin-top:6px">' + indirimMetni(d) + '</div>'
     + (u.length ? '<div class="pa2-rozetler">' + u.map(rozetHtml).join('') + '</div>' : '')
     + (dz ? '<div class="pa2-dznot">✏️ <b>' + esc(dz.neden || 'Neden yazılmadı') + '</b> — ' + esc(String(dz.u || '').split('@')[0]) + (dz.t ? ' · ' + new Date(dz.t).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '') + '</div>' : '');
+  if (anlikSatisDa(x.saleNo)) h += anlikBtn(x.saleNo);
   if (!acik) return h + '<div class="pa2-satbtn"><button type="button" class="pa2-btn ikincil" data-pa-dzac="' + esc(x.saleNo) + '">' + (dz ? '✏️ Düzeltmeyi değiştir' : '✏️ Primi düzelt') + '</button>' + '' + '</div></div>';
   const tk = dzTaslak && dzTaslak.id === x.saleNo ? dzTaslak : null;   // V12.7: kayıt hatasında yazılanlar korunur
   const mod = tk ? tk.mod : dz ? dz.mod : 'brut', neden0 = tk ? tk.neden : dz ? dz.neden : '', tutar0 = tk ? tk.tutar : String(dz ? dz.prim : sistem).replace('.', ',');
@@ -298,7 +299,7 @@ function sorunSatiri(it) {
     + '<p class="pa-not" style="margin-top:8px">Kaydedince ay yeniden hesaplanır. Personelin ekranına <b>Personele yayınla</b> dediğinizde yansır. Değişiklik kim/ne zaman ile kayıt altında tutulur.</p></div></div>';
   return h;
 }
-function sorunHtml() { return anlikHtml() + sorunHtml0(); }
+function sorunHtml() { return anlikHtml() + (sonuc ? '' : bekleyenHtml('')) + sorunHtml0(); }
 function sorunHtml0() {
   if (!sonuc) return '<div class="pa2-bos"><div class="pa2-bos-i">🛠</div><b>Önce ayı hesaplayın</b><p>"Hesap" sekmesinde ay seçip <b>Hesapla</b>ya basın; sorunlu satışlar burada listelenir.</p><button type="button" class="pa2-btn" data-pa-alt="hesap">Hesap sekmesine git</button></div>';
   const hepsi = satisListesi(), sor = hepsi.filter(i => i.u.some(z => z[2] >= 2)), dzl = hepsi.filter(i => i.d.duzeltme), q = P.norm(sorunAra || '');
@@ -306,7 +307,7 @@ function sorunHtml0() {
   const vr = (i, simge) => i.u.some(z => z[0] === simge);
   const yeni = f => i => f(i) && !islenmis(i);   // görülen/düzeltilen satırlar türlerden düşer
   const turler = [['yeni', '🔴 Yeni', i => !islenmis(i) && yeniMi(i) && i.u.some(z => z[2] >= 2)], ['devam', '🟠 Devam eden', i => !islenmis(i) && !yeniMi(i) && i.u.some(z => z[2] >= 2)], ['cekilen', '🛠 Fiyat elle çekilen', yeni(i => vr(i, '🛠'))], ['primsiz', '⚪ Prim çıkmayan', yeni(i => vr(i, '⚪'))],
-    ['gam', '❓ Gamı tanımsız', yeni(i => vr(i, '❓'))], ['indirim', '📉 Yüksek indirim', yeni(i => vr(i, '📉'))], ['dis', '🧾 Dış ödeme', yeni(i => vr(i, '🧾'))], ['duzeltilen', '✏️ Düzeltilen', i => !!i.d.duzeltme], ['tumu', 'Tümü', () => true]];
+    ['gam', '❓ Gamı tanımsız', yeni(i => vr(i, '❓'))], ['indirim', '📉 Yüksek indirim', yeni(i => vr(i, '📉'))], ['dis', '🧾 Dış ödeme', yeni(i => vr(i, '🧾'))], ['anlik', '🔔 Satış anı uyarısı', i => !i.d.duzeltme && i.u.some(z => z[0] === '🔔')], ['duzeltilen', '✏️ Düzeltilen', i => !!i.d.duzeltme], ['tumu', 'Tümü', () => true]];
   const tur = turler.find(t => t[0] === sorunFiltre) || turler[0];
   let l = hepsi.filter(tur[2]);
   if (sorunKisi) l = l.filter(i => i.k.email === sorunKisi);
@@ -325,6 +326,8 @@ function sorunHtml0() {
     + '<select class="pa-giris" id="pa-sorun-sira" aria-label="Sıralama">' + [['onerilen', 'Sıralama: önerilen (çekilenler üstte)'], ['cekme', 'Çekilen tutar (çoktan aza)'], ['tarih', 'Tarih (yeni → eski)'], ['prim', 'Prim tutarı (çoktan aza)'], ['kisi', 'Personel adı']].map(o => opt(o[0], o[1], sorunSira === o[0])).join('') + '</select></div>'
     + '<input class="pa-giris pa2-ara" id="pa-sorun-ara" placeholder="🔎 Belge no, müşteri, personel veya ürün ara…" value="' + esc(sorunAra) + '">'
     + '<div class="pa-not" style="margin:6px 2px">' + l.length + ' satış' + (topCek > 0 ? ' · toplam elle çekilen <b>' + TL(topCek) + '</b>' : '') + (sorunKisi || q ? ' · <button type="button" class="pa2-cip" data-pa-filtretemizle="1">Filtreyi temizle</button>' : '') + '</div>';
+  const bek = ['yeni', 'devam', 'anlik', 'tumu'].includes(sorunFiltre) ? bekleyenHtml(q) : '';
+  h += bek;
   if (!l.length) return h + '<div class="pa2-bos"><div class="pa2-bos-i">✅</div><b>' + (q || sorunKisi ? 'Filtreye uyan satış yok' : sorunFiltre === 'duzeltilen' ? 'Henüz düzeltilmiş satış yok' : 'Bu türde satış yok') + '</b><p>' + (q || sorunKisi ? '' : 'Tüm satışlar için "Tümü"nü seçip istediğiniz satırı düzeltebilirsiniz.') + '</p></div>';
   h += '<div class="pa2-liste">' + l.slice(0, 120).map(sorunSatiri).join('') + '</div>' + (l.length > 120 ? '<p class="pa-not">İlk 120 satır gösterildi; aramayı daraltın.</p>' : '');
   h += '<details class="pa2-det"><summary>İşaretler ne anlama geliyor?</summary><p class="pa-not">🛠 satırın fiyatı elle düşürülmüş · 🧾 Samsung/3P dış ödeme sepete eklenmiş · ⚪ satıştan prim çıkmamış · ❓ ürün gamı Ayarlar\'da yok · 📉 şirketin karşıladığı indirim (satır/alt indirim, pazarlık) ekip ortalamasından çok yüksek · 🏷 kampanya indirimi (marka karşılar) sorun sayılmaz · ✏️ yönetici primi düzeltmiş. İşaretsiz satışlar da "Tümü" ile düzeltilebilir.</p></details>';
@@ -480,16 +483,23 @@ async function anlikTara(sessiz) {
   } catch (e) { console.warn('anlık sorun taraması:', e && e.message); }
 }
 function anlikBaslat() { if (anlikTimer) return; anlikTara(false); anlikTimer = setInterval(() => anlikTara(true), 120000); }
-function anlikHtml() {
-  const l = anlikAcik(); let h = '<div class="pa2-anlik" style="border:1px solid #f0d9a8;background:linear-gradient(180deg,#fffaf0,#fff);border-radius:18px;padding:14px;margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><div style="font-weight:800;font-size:1rem">⚡ Anlık uyarılar</div><div class="pa-not" style="margin:2px 0 0">Satış kaydedilir kaydedilmez tespit edilir (son 14 gün) · ay hesabı beklenmez.</div></div><button type="button" class="pa2-btn ikincil kucuk" id="pa-anlik-yenile">↻ Tara</button></div>';
-  if (anlikMesaj) h += '<div class="pa-not" style="margin-top:6px">' + esc(anlikMesaj) + '</div>';
-  if (!l.length) return h + '<div class="pa-not" style="margin-top:8px">✅ Açık uyarı yok.</div></div>';
-  h += l.slice(0, 40).map(x => { const sl = x.sale, s = x.s, ts = sl.ts ? new Date(sl.ts).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
-    return '<div style="border:1px solid #eadfc4;border-radius:14px;padding:11px 12px;margin-top:10px;background:#fff"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(x.id) + '</b><span class="pa-not" style="margin:0">' + esc(ts) + ' · ' + esc(sl.userAd || String(sl.user || '').split('@')[0]) + '</span></div>'
-      + '<div class="pa-not" style="margin:2px 0 6px">' + esc(musteriAd(sl)) + (s.ind > 0 ? ' · indirim <b>' + TL(s.ind) + '</b>' + (s.yuzde ? ' (%' + String(s.yuzde).replace('.', ',') + ')' : '') : '') + '</div>'
-      + '<div class="pa2-rozetler">' + s.k.map(q => '<span class="pa2-roz r2"><i>🔔</i>' + esc(q.metin) + ' −' + TL(q.tutar) + '</span>').join('') + '</div>'
-      + '<div class="pa2-satbtn" style="gap:6px;flex-wrap:wrap"><button type="button" class="pa2-btn kucuk" data-pa-anl-wa="' + esc(x.id) + '">📲 Personeli WhatsApp ile uyar</button><button type="button" class="pa2-btn ikincil kucuk" data-pa-anl-kop="' + esc(x.id) + '">📋 Kopyala</button><button type="button" class="pa2-btn ikincil kucuk" data-pa-anl-ok="' + esc(x.id) + '">✓ İşlendi</button></div></div>'; }).join('');
-  return h + '</div>';
+const anlikBekleyen = () => { const var_ = new Set(satisListesi().map(i => i.x.saleNo)); return anlikAcik().filter(x => !var_.has(x.id)); };   // V12.113: prim ayında henüz görünmeyen (teslim edilmemiş) uyarılı satışlar
+const anlikSatisDa = id => anlikAcik().some(x => x.id === id);
+function anlikBtn(id) { return '<div class="pa2-uy-btn"><button type="button" class="pa2-btn kucuk" data-pa-anl-wa="' + esc(id) + '">📲 Personeli uyar</button><button type="button" class="pa2-btn ikincil kucuk" data-pa-anl-kop="' + esc(id) + '">📋 Kopyala</button><button type="button" class="pa2-btn ikincil kucuk" data-pa-anl-ok="' + esc(id) + '">✓ İşlendi</button></div>'; }
+function anlikHtml() {   // üst özet şeridi: uyarılar artık aşağıdaki Sorunlu satışlar listesinin içinde
+  const l = anlikAcik(), b = anlikBekleyen();
+  let h = '<div class="pa2-anlik"><div><div class="pa2-anlik-b">⚡ Anlık uyarılar <i class="pa2-say">' + l.length + '</i></div><div class="pa-not" style="margin:2px 0 0">' + (l.length ? (l.length - b.length) + ' satış aşağıdaki listede · ' + b.length + ' satış teslim bekliyor (prim henüz hesaplanmadı)' : 'Açık uyarı yok ✅') + ' · son 14 gün</div></div><button type="button" class="pa2-btn ikincil kucuk" id="pa-anlik-yenile">↻ Tara</button></div>';
+  if (anlikMesaj) h += '<div class="pa-not" style="margin:-4px 2px 10px">' + esc(anlikMesaj) + '</div>';
+  return h;
+}
+function bekleyenHtml(q) {
+  let l = anlikBekleyen(); if (sorunKisi) l = l.filter(x => String((x.sale && x.sale.user) || '').toLowerCase() === String(sorunKisi).toLowerCase()); if (q) l = l.filter(x => P.norm([x.id, musteriAd(x.sale), x.sale.userAd].join(' ')).includes(q));
+  if (!l.length) return '';
+  return '<div class="pa2-bek"><div class="pa2-bek-b">🕓 Teslim bekleyen uyarılı satışlar · ' + l.length + '<small>Satış anında tespit edildi. Teslim edilince prim hesaplanır ve bu satırlar listeye normal satır olarak düşer.</small></div>'
+    + l.slice(0, 40).map(x => { const sl = x.sale, s = x.s, ts = sl.ts ? new Date(sl.ts).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+      return '<div class="pa2-sat bek"><div class="pa2-sat-ust"><div><div class="pa2-bno">' + esc(x.id) + ' <span class="pa2-yn b">Teslim bekliyor</span></div><div class="pa2-alt">' + esc(musteriAd(sl) || '—') + ' · ' + esc(sl.userAd || String(sl.user || '').split('@')[0]) + ' · ' + esc(ts) + '</div></div>'
+        + '<div class="pa2-sag"><div class="pa2-para">' + (s.ind > 0 ? '−' + TL(s.ind) : '') + '</div><div class="pa2-alt">' + (s.ind > 0 ? 'indirim' + (s.yuzde ? ' (%' + String(s.yuzde).replace('.', ',') + ')' : '') : '') + '</div></div></div>'
+        + '<div class="pa2-rozetler">' + s.k.map(q2 => '<span class="pa2-roz r2"><i>🔔</i>' + esc(q2.metin) + ' −' + TL(q2.tutar) + '</span>').join('') + '</div>' + anlikBtn(x.id) + '</div>'; }).join('') + '</div>';
 }
 async function anlikIslem(d) {
   const x = anlikSorun.find(z => z.id === (d.paAnlWa || d.paAnlKop || d.paAnlOk)); if (!x) return;
@@ -675,13 +685,14 @@ function kisiDetay(k) {
       + '<div class="pa2-sag"><b>' + TL(d.listeToplam) + ' → ' + TL(d.odenenToplam) + '</b><small>' + '' + 'prim ' + (d.duzeltme ? '<s>' + TL2(d.duzeltme.once) + '</s> ' : '') + TL2(d.duzeltme ? d.duzeltme.prim : d.brutPrim) + '</small><button type="button" class="pa2-lnk" data-pa-dzgit="' + esc(x.saleNo) + '">✏️ Primi düzelt</button><button type="button" class="pa2-lnk" data-pa-kisiac="' + esc(x.saleNo) + '">👤 Personeli değiştir</button></div></div>'; }).join('');
   return h;
 }
+let sonHesapT = 0;
 async function hesapla() {
   const d = $('pa-hesapla'); if (d) { d.disabled = true; d.textContent = 'Hesaplanıyor…'; }
   try {
     const ad = aktifDonem(); hesapDonem = ad; if (ad) ay = ad.bas.slice(0, 7);
     sonKayitlar = await izinliCalistir(() => ayKayitlari(ay, ad ? P.donemBilgi(ay, ad) : null)); let ek = 0; bekleyenKayitlar = [];
     if (ayar().sevkiyatsizSay && !ad) { const dn = await izinliCalistir(() => ayDenetim(ay)); dn.filter(x => x.durum === 'sevkiyatsiz').forEach(x => { sonKayitlar.push({ sale: x.sale, damga: P.damgaGecerli(x.sale.prim), teslimT: Date.parse(x.sale.ts) }); ek++; }); }
-    sonuc = sonucHesapla(); dzAcik = ''; destekVeri = null; if (!kapSade) { try { await destekYukle(); } catch (_e) { /* */ } }
+    sonuc = sonucHesapla(); sonHesapT = Date.now(); dzAcik = ''; destekVeri = null; if (!kapSade) { try { await destekYukle(); } catch (_e) { /* */ } }
     mesaj = (sonKayitlar.length - ek) + ' teslim edilmiş satış okundu' + (ek ? ' + ' + ek + ' sevkiyatsız satış (satış tarihiyle)' : '') + '.';
   } catch (e) { hata = hataYaz('Hesap yapılamadı', e); sonuc = null; }
   yeniden();
@@ -1908,6 +1919,7 @@ W.PrimAdmin = { xlsxIndir, otoYayin, arkaPlan, ac, yenile: () => { taslak = null
 #admin-modal .pa2-fil-ara{display:flex;gap:8px;margin:8px 0}#admin-modal .pa2-fil-ara select{flex:1;min-width:0}
 #admin-modal .pa2-oner{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}#admin-modal .pa2-oner button{font-size:.72rem}#admin-modal .pa2-dzhata{background:#fee2e2;color:#991b1b;border-radius:12px;padding:9px 12px;margin-top:10px;font-size:.78rem;font-weight:600}
 #admin-modal .pa2-sat{position:relative;background:var(--pr-card);border:1px solid var(--pr-line);border-radius:18px;box-shadow:var(--pr-sh);padding:14px 14px 12px 18px;overflow:hidden;margin-bottom:10px}
+#admin-modal .pa2-anlik{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid #f0d9a8;background:linear-gradient(135deg,#fffaf0,#fff);border-radius:18px;padding:12px 14px;margin-bottom:12px}#admin-modal .pa2-anlik-b{font-weight:800;font-size:1rem}#admin-modal .pa2-bek{margin:12px 0}#admin-modal .pa2-bek-b{font-weight:800;margin:0 2px 8px}#admin-modal .pa2-bek-b small{display:block;font-weight:500;color:#64748b;font-size:.74rem;margin-top:2px}#admin-modal .pa2-sat.bek::before{background:linear-gradient(#94a3b8,#64748b)}#admin-modal .pa2-sat.bek{margin-bottom:10px}#admin-modal .pa2-yn.b{background:#e2e8f0;color:#334155}#admin-modal .pa2-uy-btn{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 #admin-modal .pa2-sat::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(var(--pr-gold2),var(--pr-gold))}
 #admin-modal .pa2-sat.dz::before{background:linear-gradient(#a78bfa,#7c3aed)}
 #admin-modal .pa2-bno{font-weight:800;letter-spacing:.02em;font-size:.95rem;color:var(--pr-ink)}
