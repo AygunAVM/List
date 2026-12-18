@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.114-20261218-1309';
+const APP_BUILD_VERSION = 'V12.115-20261218-1729';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -4190,7 +4190,11 @@ function _campToast(msg, tip) {
 //   2. recalculateAllGroupCampaigns() → tüm sepeti tara, gruplara göre indirim hesapla
 //   3. Her ürünün itemDisc'ini güncelle → updateCartUI
 function toggleCampaign(idx, campIdx) {
-  if (basket[idx] && basket[idx]._sigorta) { try { showToast('🛡 SC+ paket fiyatı kesindir; kampanya / destek ile birleşmez. Kampanya için önce SC+ "Yok" seçin.', 'warning'); } catch (_e) { /* */ } return; }   // V12.79
+  if (basket[idx] && basket[idx]._sigorta) {   // V12.115: SC+ paketinde yalnız ⌗ (firma desteği / bağımsız kampanya) seçilebilir, tutarı paket fiyatından düşer
+    const it0 = basket[idx]; if (!it0._campaigns) it0._campaigns = parseCampaigns(it0.aciklama);
+    const c0 = it0._campaigns[campIdx];
+    if (!c0 || c0.tip !== 'bagimsiz') { try { showToast('🛡 SC+ paketinde yalnız ⌗ (firma desteği) uygulanır. Diğer kampanyalar için önce SC+ "Yok" seçin.', 'warning'); } catch (_e) { /* */ } return; }
+  }
   haptic(12);
   const item = basket[idx];
   if (!item) return;
@@ -4373,7 +4377,15 @@ let _sigUid = 0;
 function sigortaSenkron() {
   let degisti = false;
   // 0) V12.79: SC+ paketli üründe hiçbir kampanya/destek seçili kalmaz (paket fiyatı 3P'den gelir, birleşmez)
-  basket.forEach(it => { if (!it._hizmet && it._sigorta && it._selectedCamps && Object.keys(it._selectedCamps).length) { it._selectedCamps = {}; it._pendingGroups = {}; degisti = true; } });
+  // V12.115: yalnız ⌗ (bağımsız) seçimler kalır (firma desteği SC+ fiyatından da düşer); ⎇ 🔒 ❖ temizlenir
+  basket.forEach(it => {
+    if (it._hizmet || !it._sigorta || !it._selectedCamps) return;
+    const ks = Object.keys(it._selectedCamps).filter(k => it._selectedCamps[k]);
+    if (!ks.length) return;
+    if (!it._campaigns) it._campaigns = parseCampaigns(it.aciklama);
+    const yeni = {}; ks.forEach(k => { const c = it._campaigns[parseInt(k)]; if (c && c.tip === 'bagimsiz') yeni[k] = it._selectedCamps[k]; });
+    if (Object.keys(yeni).length !== Object.keys(it._selectedCamps).length) { it._selectedCamps = yeni; it._pendingGroups = {}; degisti = true; }
+  });
   // 1) geçersiz seçimleri temizle
   basket.forEach(it => {
     if (it._hizmet || !it._sigorta) return;
@@ -4404,6 +4416,12 @@ function sigortaSenkron() {
   return degisti;
 }
 // İndirim aşaması (recalculateAllGroupCampaigns içinde, kampanyalardan SONRA): paket fiyatı kesindir
+// V12.115: SC+ paketli üründe seçili ⌗ (bağımsız) kampanya / firma desteği toplamı (telefon payını aşmaz)
+function sigBagimsizTutar(it, o) {
+  if (!it || !it._campaigns || !it._selectedCamps) return 0;
+  let t = 0; Object.keys(it._selectedCamps).forEach(k => { const c = it._selectedCamps[k] && it._campaigns[parseInt(k)]; if (c && c.tip === 'bagimsiz') t += Number(c.tutar) || 0; });
+  return Math.max(0, Math.min(t, o ? o.telefon : t));
+}
 function sigortaFiyatUygula() {
   basket.forEach(it => {
     if (it._hizmet) {
@@ -4416,7 +4434,8 @@ function sigortaFiyatUygula() {
     if (it._projeNakit !== undefined) { delete it._sigorta; return; }   // ❖ kampanyalı ürüne sigorta paketi uygulanmaz
     const taban = it._nakitOverride !== undefined ? it._nakitOverride : (it.nakit || 0);
     const manuel = Math.max(0, (it.itemDisc || 0) - (it._campDisc || 0));
-    it._campDisc = Math.max(0, taban - o.telefon);                      // kampanya (⌗/⎇) indirimi yerine paket indirimi
+    const bag = sigBagimsizTutar(it, o);                                // V12.115: ⌗ / firma desteği paket fiyatından da düşer
+    it._campDisc = Math.max(0, taban - o.telefon) + bag;                // paket indirimi + ⌗
     it.itemDisc = manuel + it._campDisc;
   });
 }
@@ -4433,7 +4452,7 @@ function sigortaSecimHtml(item, idx) {
   // V11.90: premium görünüm — "🛡 SC+ 1Y · 17.500 ₺" / "🛡 SC+ 2Y · 18.500 ₺" (ayrıntı: dokununca / title)
   const btn = (y, t, sel, ipucu) => `<button type="button" class="sig-btn${sel ? ' sig-sec' : ''}${y ? '' : ' sig-yok'}" aria-pressed="${sel ? 'true' : 'false'}"${ipucu ? ` title="${ipucu}"` : ''} onclick="sigortaSec(${idx},${y})">${t}</button>`;
   return `<div class="sig-sec-kutu">` + btn(0, 'Yok', !item._sigorta, '')
-    + ops.map(o => btn(o.yil, '🛡 SC+ ' + o.yil + 'Y <i>·</i> <b>' + fmt(o.paket) + '</b>', item._sigorta === o.yil, (o.yil === 1 ? 'Ekran Koruma (1 Yıl)' : 'Kazaen Kırılma (2 Yıl)'))).join('') + '</div>';
+    + ops.map(o => btn(o.yil, '🛡 SC+ ' + o.yil + 'Y <i>·</i> <b>' + fmt(o.paket - sigBagimsizTutar(item, o)) + '</b>', item._sigorta === o.yil, (o.yil === 1 ? 'Ekran Koruma (1 Yıl)' : 'Kazaen Kırılma (2 Yıl)'))).join('') + '</div>';
 }
 // V11.90: ana ürün listesinde sigortası olan (geçerli Bitiş + paket) cihaz için küçük 🛡 rozeti
 function sigortaRozetHtml(p, gizli) {
@@ -4790,7 +4809,7 @@ function _rolRozetHTML(rol) {
 }
 
 function renderCampaignPills(item, idx) {
-  if (item._sigorta && !item._hizmet && item.aciklama && item.aciklama !== '-') return '<div class="sig-not">🛡 SC+ paket fiyatı kesindir — kampanya / destek birleşmez</div>';   // V12.79
+  const sigNot = (item._sigorta && !item._hizmet && item.aciklama && item.aciklama !== '-') ? '<div class="sig-not">🛡 SC+ paketinde yalnız ⌗ firma desteği uygulanır</div>' : '';   // V12.79 / V12.115
   if (!item.aciklama || item.aciklama === '-') return '';
   if (!item._campaigns)     item._campaigns    = parseCampaigns(item.aciklama);
   if (!item._campaigns.length) return '';
@@ -4847,6 +4866,7 @@ function renderCampaignPills(item, idx) {
       (itemHasProje    && camp.tip !== 'proje')    ||   // proje seçiliyken diğerleri devre dışı
       (!itemHasProje   && camp.tip === 'proje' && (itemHasKilitli || itemHasBirlesen)) ||
       (itemHasBagimsiz && camp.tip === 'bagimsiz') ||   // aynı üründe 2. ⌗ engelle
+      (item._sigorta && camp.tip !== 'bagimsiz') ||     // V12.115: SC+ paketinde yalnız ⌗
       ayniProjeGrupVar                                   // aynı proje grubundan 2. seçim engelle
       // NOT: ⌗ 🔒 ve ⎇ ile birlikte seçilebilir — onları disable etmez
     );
@@ -5037,7 +5057,7 @@ function renderCampaignPills(item, idx) {
       + `</div>`
     : '';
 
-  return `<div style="margin-top:4px;line-height:2">${pills}${summaryRow}</div>`;
+  return sigNot + `<div style="margin-top:4px;line-height:2">${pills}${summaryRow}</div>`;
 }
 
 function setItemDisc(idx, val) {
