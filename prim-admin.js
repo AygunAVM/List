@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.117-20261218-2337';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.117-20261218-2337';
+import * as P from './prim.js?v=V12.119-20261220-1412';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.119-20261220-1412';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -533,7 +533,7 @@ async function anlikTara(sessiz) {
   try {
     if (!yonetici() || (document.hidden && sessiz)) return; const b = kopru(); if (!b) return;
     await ayarYukle(false);
-    const sn = await b.getDocs(b.query(b.collection(b.db, 'sales'), b.where('sorun.t', '>=', Date.now() - 14 * 864e5)));
+    const sn = await b.getDocs(b.query(b.collection(b.db, 'sales'), b.where('sorun.t', '>=', Date.now() - 14 * 864e5), b.orderBy('sorun.t', 'desc'), b.limit(300)));
     const l = sn.docs.map(d => ({ id: d.id, sale: { ...d.data(), id: d.id }, s: d.data().sorun })).filter(x => x.s && Array.isArray(x.s.k) && x.s.k.length && (!x.sale.tip || x.sale.tip === 'satis') && !x.sale.iptal).sort((a, c) => c.s.t - a.s.t);
     const gor = ayar().sorunGorulen || {}, yeni = anlikBilinen ? l.filter(x => !anlikBilinen.has(x.id) && !gor[x.id]) : [];
     const degisti = !anlikBilinen || l.length !== anlikSorun.length || yeni.length > 0;
@@ -542,7 +542,9 @@ async function anlikTara(sessiz) {
     if (degisti && alt === 'hesap') yeniden();
   } catch (e) { console.warn('anlık sorun taraması:', e && e.message); }
 }
-function anlikBaslat() { if (anlikTimer) return; anlikTara(false); anlikTimer = setInterval(() => anlikTara(true), 120000); }
+function anlikBaslat() { if (anlikTimer) return; anlikTara(false); anlikTimer = setInterval(() => anlikTara(true), 300000); }
+function anlikDurdur() { if (anlikTimer) { clearInterval(anlikTimer); anlikTimer = null; } anlikBilinen = null; anlikSorun = []; }   // V12.119: çıkışta zamanlayıcı durur
+W.primAdminDurdur = anlikDurdur;
 const anlikBekleyen = () => { const var_ = new Set(satisListesi().map(i => i.x.saleNo)); return anlikAcik().filter(x => !var_.has(x.id)); };   // V12.113: prim ayında henüz görünmeyen (teslim edilmemiş) uyarılı satışlar
 const anlikSatisDa = id => anlikAcik().some(x => x.id === id);
 function anlikBtn(id) { return '<div class="pa2-uy-btn"><button type="button" class="pa2-btn kucuk" data-pa-anl-wa="' + esc(id) + '">📲 Personeli uyar</button><button type="button" class="pa2-btn ikincil kucuk" data-pa-anl-kop="' + esc(id) + '">📋 Kopyala</button><button type="button" class="pa2-btn ikincil kucuk" data-pa-anl-ok="' + esc(id) + '">✓ İşlendi</button></div>'; }

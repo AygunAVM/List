@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.117-20261218-2337';
+const APP_BUILD_VERSION = 'V12.119-20261220-1412';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -842,7 +842,14 @@ let _sonGorunurlukKontrol = 0;
 // Yerel depolar — Firebase listener gelene kadar localStorage'dan yükle
 // V12.88: ortak cihaz güvenliği — müşteri/teklif/sepet verisi çıkışta ve kullanıcı değişince cihazdan silinir
 const _KISISEL_ANAHTARLAR = ['aygun_proposals', 'aygun_proposals_ts', 'aygun_sales', 'aygun_salepdf', 'aygun_siparis', 'aygun_siparis_seen', 'aygun_siparis_ts', 'aygun_basket', 'aygun_sepet_not', 'aygun_musteri_taslak', 'aygun_duzen', 'analytics_local'];
-function yerelKisiselTemizle() { _KISISEL_ANAHTARLAR.forEach(k => { try { localStorage.removeItem(k); } catch (_e) { /* yoksay */ } }); try { sessionStorage.clear(); } catch (_e) { /* yoksay */ } }
+const _escH = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));   // V12.119: kullanıcı girdisi HTML'e yazılırken
+function yerelKisiselTemizle() {
+  _KISISEL_ANAHTARLAR.forEach(k => { try { localStorage.removeItem(k); } catch (_e) { /* yoksay */ } });
+  // V12.119: prim/puan önbellekleri ('prim-...') ve analiz özetleri de çıkışta silinir (ortak cihazda sonraki kullanıcı görmesin)
+  try { ['aygun_analytics_admin', 'aygun_analytics_self', 'aygun_admin_overrides'].forEach(k => localStorage.removeItem(k)); Object.keys(localStorage).filter(k => k.indexOf('prim-') === 0).forEach(k => localStorage.removeItem(k)); } catch (_e) { /* yoksay */ }
+  try { sessionStorage.clear(); } catch (_e) { /* yoksay */ }
+  try { if (window.primAdminDurdur) window.primAdminDurdur(); } catch (_e) { /* yoksay */ }   // admin uyarı tarayıcısı zamanlayıcısı
+}
 window.yerelKisiselTemizle = yerelKisiselTemizle;
 let proposals = JSON.parse(localStorage.getItem('aygun_proposals')) || [];
 let sales     = JSON.parse(localStorage.getItem('aygun_sales'))     || [];
@@ -2454,7 +2461,14 @@ async function loadData() {
 let _destekListe = [], _destekSayac = {};
 async function destekYukle() {
   try {
-    if (_db && currentUser) { const sn = await getDocs(collection(_db, 'destekSayac')); const o = {}; sn.forEach(d => { o[d.id] = d.data(); }); _destekSayac = o; }
+    // V12.118: tüm koleksiyon yerine yalnız adet limiti olan kampanyaların sayaçları okunur (okuma maliyeti ~%90 düşer)
+    if (_db && currentUser) {
+      const D0 = window.Prim, L0 = D0 && D0.destekListe ? D0.destekListe() : null;
+      if (!L0) { setTimeout(() => { try { destekYukle(); } catch (_e) { /* */ } }, 3000); return; }
+      const ids = [...new Set(L0.filter(d => d && d.id && (d.limit || 0) > 0).map(d => d.id))], o = { ..._destekSayac };
+      await Promise.all(ids.map(async id => { try { const sn = await getDoc(doc(_db, 'destekSayac', id)); o[id] = sn.exists() ? sn.data() : { kullanilan: 0 }; } catch (_e) { /* önbellek kalır */ } }));
+      _destekSayac = o;
+    }
   } catch (e) { console.warn('destekSayac:', e && e.message); }
   destekUygula(0);
 }
@@ -9120,7 +9134,7 @@ function togglePropGroup(grpId) {
 
 // V12.86: kart çizimi teklifler.js'e taşındı; burada yalnızca bağlam (veri + yardımcılar) hazırlanır
 function _renderSingleProp(p) {
-  if (!window.Teklifler) return `<div class="proposal-card" style="padding:10px;color:#dc2626">⚠️ ${p.custName || '?'} — teklifler.js yüklenemedi (dosyayı da yükleyin)</div>`;
+  if (!window.Teklifler) return `<div class="proposal-card" style="padding:10px;color:#dc2626">⚠️ ${_escH(p.custName || '?')} — teklifler.js yüklenemedi (dosyayı da yükleyin)</div>`;
   return window.Teklifler.kart(p, { me: currentUser?.Email || '', isAdmin: isAdmin(), fmt, fmtDate, esc: _esc, _tarih, isExpired, _lazyMarkExpired, _calcHeatScore, _heatBadge, _propStockWarning, _propPriceChange, teklifSureGun });
 }
 
@@ -9342,7 +9356,7 @@ async function _iptalNedenSec(custName) {
         padding-bottom:env(safe-area-inset-bottom,0px);max-height:80vh;overflow-y:auto">
         <div style="padding:16px;border-bottom:1px solid var(--border)">
           <div style="font-weight:700;font-size:.92rem">İptal Nedeni</div>
-          <div style="font-size:.74rem;color:var(--text-2);margin-top:3px">${custName} — lütfen bir neden seçin</div>
+          <div style="font-size:.74rem;color:var(--text-2);margin-top:3px">${_escH(custName)} — lütfen bir neden seçin</div>
         </div>
         ${btns}
         <button id="_iptal-vazgec" style="display:block;width:100%;padding:14px;background:none;border:none;
@@ -9476,7 +9490,7 @@ function bulkPrintProposals() {
     const fullHtml = buildPremiumPDF('TEKLİF FORMU', pdfData);
     // <body>...</body> arasını çıkar
     const bodyMatch = fullHtml.match(/<body[^>]*>([\s\S]*)<\/body>/);
-    combinedHTML += bodyMatch ? bodyMatch[1].replace(/<script[\s\S]*?<\/script>/gi, '') : `<p>${p.custName}</p>`;
+    combinedHTML += bodyMatch ? bodyMatch[1].replace(/<script[\s\S]*?<\/script>/gi, '') : `<p>${_escH(p.custName)}</p>`;
   });
 
   combinedHTML += `<script>window.addEventListener('load',()=>setTimeout(()=>window.print(),400));<\/script></body></html>`;
@@ -13095,7 +13109,7 @@ logs.forEach(l => {
 
         return `
 <div data-personel-id="1"
-  data-personel-ad="${s.ad}"
+  data-personel-ad="${_escH(s.ad)}"
   data-satis-oran="${satisOranPct}"
   data-satis-adet="${s.satis}"
   data-toplam-adet="${s.toplam}"
@@ -13107,10 +13121,10 @@ logs.forEach(l => {
   <div style="background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%);padding:12px 14px;display:flex;align-items:center;justify-content:space-between">
     <div style="display:flex;align-items:center;gap:10px">
       <div style="width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,${r.c},${r.c}cc);display:flex;align-items:center;justify-content:center;font-size:.72rem;font-weight:800;color:#fff;flex-shrink:0;box-shadow:0 2px 8px ${r.c}44">
-        ${s.ad.slice(0,2).toUpperCase()}
+        ${_escH(s.ad.slice(0,2).toUpperCase())}
       </div>
       <div>
-        <div style="font-size:.88rem;font-weight:800;color:#f1f5f9;line-height:1.2">${s.ad}</div>
+        <div style="font-size:.88rem;font-weight:800;color:#f1f5f9;line-height:1.2">${_escH(s.ad)}</div>
         <div style="display:flex;gap:4px;align-items:center;margin-top:3px;flex-wrap:wrap">
           <span style="font-size:.58rem;color:#64748b;font-weight:600">${rolEtiketi}</span>
           ${magazaBadge}
