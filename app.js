@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.121-20261220-1453';
+const APP_BUILD_VERSION = 'V12.123-20261221-1532';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -7121,6 +7121,10 @@ function calcAbakus() {
   if (_asimUyari) { resEl.innerHTML = '<div class="ab-no-data">' + _bEsc(_asimUyari) + '</div>'; return; }
   // V11.69: mağazaya ödenecek tutar yok (hepsi firmaya) → ödeme sekmeleri yerine bilgi kartı
   if (_anlasTam) { _abTahTamam(resEl, nakitTam, _tv, _dh, kalanNakit); return; }   // V12.100: 'Tutarlara göre uyarla' sonrası satış tamamlanır (devam et paneli açılır)
+  // V12.123: yalnız 3P/❖ + Anlaşılan toplam = firmaya ödenen toplam → mağaza kalemleri (ör. aparat) bedelsiz; ödeme seçimi gerekmez
+  if (!(_tv.anlasEk > 0) && A.mod === 'toplam' && A.tip !== 'PCT' && !(_tv.pesinRows || []).length && disVar(_dh) && _vAn > 0 && _dh.magaza > 0.5 && Math.abs(_abKurus(_dh.disToplam) - _vAn) <= 0.5) {
+    _tv.anlasEk = _abKurus(_dh.magaza); _tv.anlasStd = _abKurus(_dh.disToplam + _dh.magaza);
+  }
   if ((_dh.magaza <= 0 || (_tv.anlasEk > 0 && Math.abs(_dh.magaza - _tv.anlasEk) <= 0.5)) && disVar(_dh)) { _abSadeceDis(resEl, _dh, _tv); return; }
   // V11.88: tahsilat satırları tutarın TAMAMINI karşılıyor (kalan 0) → kart/kredi yok; tam Nakit/EFT satışı
   if (_anlasTam) { _abTahTamam(resEl, nakitTam, _tv, _dh, kalanNakit); return; }

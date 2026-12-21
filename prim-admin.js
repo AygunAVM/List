@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.121-20261220-1453';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.121-20261220-1453';
+import * as P from './prim.js?v=V12.123-20261221-1532';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.123-20261221-1532';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -1295,7 +1295,7 @@ function kapanisPanel(metin) {   // pano izni yoksa: metin + Kopyala düğmesi
 }
 W.kapanisRaporuKopyala = kapanisRaporuKopyala;
 const kFmt = v => { const n = Math.round(Number(v || 0) / 1000); return n.toLocaleString('tr-TR') + 'k'; };
-const yuzFark = (b, o) => (o > 0 ? (b >= o ? '▲%' : '▼%') + Math.round(Math.abs(b - o) / o * 100) : '—');
+const yuzFark = (b, o) => { if (!(o > 0)) return '—'; const y = Math.round(Math.abs(b - o) / o * 100); return b >= o ? '▲%' + (y > 100 ? '100+' : y) : '▼%' + y; };   // V12.122: artış %100'ü aşarsa '100+'
 const yuzGoster = r => { const y = Math.round(r * 100); return '%' + (y > 100 ? '100+' : y); };
 const bas2 = ad => { const p = String(ad || '?').trim().split(/\s+/); const bas = s => (s || '').charAt(0).toLocaleUpperCase('tr-TR'); return p.length > 1 ? bas(p[0]) + '.' + bas(p[p.length - 1]) : bas(p[0]); };
 function haftaIzinli(x, ay, g) { const hg = new Date(Date.UTC(Number(ay.slice(0, 4)), Number(ay.slice(5)) - 1, g)).getUTCDay(); return Array.isArray(x && x.haftaIzin) && x.haftaIzin.includes(hg); }
@@ -1334,7 +1334,7 @@ async function kapMesajiUret() {
     m += (nk.length ? nk.map(x => x.nokta + ' *' + kFmt(x.kdvsiz) + '*').join(' · ') + ' = `' + kFmt(S.toplam) + '`' : 'Satış yok') + '\n';
     const teslimTop = (kapRapor.teslim && kapRapor.teslim.toplam) || 0;
     const kiy = [];
-    if (gecenHafta > 0) kiy.push('Geçen hafta aynı gün *' + kFmt(gecenHafta) + '* ' + yuzFark(S.toplam, gecenHafta));
+    if (gecenHafta > 0) kiy.push('Geçen hafta aynı gün ' + (S.toplam >= gecenHafta ? '' : '*' + kFmt(gecenHafta) + '* ') + yuzFark(S.toplam, gecenHafta));   // V12.122: bugün yüksekse yalnız % (rakam yok)
     if (ort7 > 0) kiy.push('son 7 gün ort. *' + kFmt(ort7) + '* ' + yuzFark(S.toplam, ort7));
     if (ort30 > 0) kiy.push('son 1 ay ort. *' + kFmt(ort30) + '* ' + yuzFark(S.toplam, ort30));
     kiy.push('Bugün teslim edilen *' + kFmt(teslimTop) + '* · teslim bekleyen satış *' + kFmt(Math.max(0, S.toplam - teslimTop)) + '*');
@@ -1343,7 +1343,9 @@ async function kapMesajiUret() {
     if (tk.length) m += '* _💸 ' + tk.map(k => (tad[k] || k) + ' *' + kFmt(tah[k]) + '*').join(' · ') + '_\n';
     const bugunKisi = {}; (S.kisiler || []).forEach(k => { bugunKisi[P.norm(k.ad)] = k.kdvsiz; });
     const teslimKisi = {}; ((kapRapor.teslim && kapRapor.teslim.kisiler) || []).forEach(k => { teslimKisi[P.norm(k.ad)] = k.kdvsiz; }); 
-    const kl = sonuc.kisiler.filter(k => k.hedef > 0).map(k => {
+    kisiListesi = null; try { await kisileriYukle(); } catch (_e) { /* */ }   // V12.122: rol değişikliği anında yansısın
+    const satisSet = new Set((kisiListesi || []).map(x => String(x.email).toLowerCase()));   // yalnız ŞU AN rolü 'satis' olanlar
+    const kl = sonuc.kisiler.filter(k => k.hedef > 0 && (!satisSet.size || satisSet.has(String(k.email).toLowerCase()))).map(k => {
       const x = hedefTaslak[String(k.email).toLowerCase()] || hedefTaslak[k.email] || {}, izin = izinGunleri(x.izin && x.izin[ay], n);
       let top = 0, gec = 0, kalanG = 0; for (let g = 1; g <= n; g++) { if (izin.has(g) || haftaIzinli(x, ay, g)) continue; top++; if (g <= dd) gec++; else kalanG++; }
       const ilerleme = k.kdvsiz / k.hedef, beklenen = top ? gec / top : 0, oran = beklenen > 0 ? ilerleme / beklenen : 1, kalan = Math.max(0, k.hedef - k.kdvsiz);
