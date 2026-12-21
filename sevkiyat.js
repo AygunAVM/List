@@ -60,13 +60,13 @@ import {
   eposta, yonetici, depoYetkili, gonderimYetkili, seriYetkili, kodAnahtar, kodEs, kalemListe, kalemTamam, durumHesapla, teslimTuru, gecikmeGun, kalemTur, gruplar, grupTeslim, markaServisleri, tumServisAdlari, kalemMarka, servisAdlari, MARKA_SERVIS, kalemKilitli, kismiTeslim, hepsiTeslim, grupPartileri, TUR_AD, TUR_KISA,
   state, kancalar, seriState, seriYukle, seriDogrula, seriSahibi, kalemSerisiz, bilinenOgren, durumEtiket, normSeri, cikisDurumu, tekYenile,
   yukle, gecmisYukle, aralikYukle, guncelle, olustur as olusturKayit, kayitUret, yeniIsSayisi, yetimSatislar, seriKilitleriniEsitle, maskeKimlik, maskeEposta, saticiAdi, csvAyristir, iceAktarPlan, iceAktarYaz, iceGrupDogrula, iceSunucuDenetim, iceCakisma, iceMevcutSatirlar, belgeNoDegistir, saticiNoktaDegistir, fiyatYaz, kisileriGetir, dosyaSatirlari, iceSayi, iceTarih, ICE_BASLIK, telNorm, dec
-} from './sevkiyat-veri.js?v=V12.123-20261221-1532';
-import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni, bedelsizF, eskiUrunKodlari } from './sevkiyat-belge.js?v=V12.123-20261221-1532';
-import { kameraTara } from './sevkiyat-kamera.js?v=V12.123-20261221-1532';
-import { stilEkle, ic } from './sevkiyat-stil.js?v=V12.123-20261221-1532';
-import * as Magaza from './sevkiyat-magaza.js?v=V12.123-20261221-1532';
-import * as Talep from './sevkiyat-talep.js?v=V12.123-20261221-1532';
-import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V12.123-20261221-1532';
+} from './sevkiyat-veri.js?v=V12.125-20261221-1623';
+import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni, bedelsizF, eskiUrunKodlari } from './sevkiyat-belge.js?v=V12.125-20261221-1623';
+import { kameraTara } from './sevkiyat-kamera.js?v=V12.125-20261221-1623';
+import { stilEkle, ic } from './sevkiyat-stil.js?v=V12.125-20261221-1623';
+import * as Magaza from './sevkiyat-magaza.js?v=V12.125-20261221-1623';
+import * as Talep from './sevkiyat-talep.js?v=V12.125-20261221-1623';
+import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V12.125-20261221-1623';
 
 const $ = id => document.getElementById(id);
 const SAYIM_MS = 4 * 60 * 1000;
@@ -75,7 +75,7 @@ const LOG_AD = {
   olusturuldu: 'Kayıt açıldı', yetim_satistan_olusturuldu: 'Yetim satıştan açıldı', seri_girildi: 'Seri girildi', seri_silindi: 'Seri silindi',
   kilitlendi: 'Depo onayı verildi (eski)', kilit_acildi: 'Depo onayı geri alındı (eski)',
   servise_teslim: 'Teslim edildi', kalem_teslim_sekli: 'Ürünün teslim şekli değişti', kalem_servis: 'Götüren servis seçildi', teslim_edildi: 'Çıkış doğrulandı · tamamlandı', teslim_geri_alindi: 'Teslim geri alındı',
-  kalem_eklendi: 'Ürün eklendi', kalem_degisti: 'Ürün değiştirildi', kalem_cikarildi: 'Ürün satırı çıkarıldı', iade: 'İade / depoya döndü', iade_geri_alindi: 'İade geri alındı', not_degisti: 'Not güncellendi', iptal: 'İptal edildi', iptal_geri_alindi: 'İptal geri alındı',
+  satis_revize: 'Satış revize edildi', kalem_eklendi: 'Ürün eklendi', kalem_degisti: 'Ürün değiştirildi', kalem_cikarildi: 'Ürün satırı çıkarıldı', iade: 'İade / depoya döndü', iade_geri_alindi: 'İade geri alındı', not_degisti: 'Not güncellendi', iptal: 'İptal edildi', iptal_geri_alindi: 'İptal geri alındı',
   silindi: 'Kayıt silindi', fatura_kesen_degisti: 'Fatura bilgisi değişti', tarih_duzeltildi: 'Yönetici: işlem tarihi düzeltildi', servis_atandi: 'Servis atandı', teslim_turu_degisti: 'Teslim şekli değişti', teslimat_degisti: 'Teslimat tarihi değişti',
   tahsilat_alindi: 'Tahsilat alındı', seri_iade: 'Seri iade edildi / stokta yeniden göründü', seri_gerekmez: 'Yönetici: seri gerekmez', depo_degisti: 'Ürün deposu değişti', toplu_depo: 'Yönetici: toplu depo değişimi', toplu_servis: 'Yönetici: toplu servis değişimi', musteri_kopyalandi: 'Müşteri bilgisi kopyalandı', toplu_ice_aktarma: 'Yönetici: toplu içe aktarma (CSV / Excel)', ice_guncellendi: 'Yönetici: içe aktarılmış kayıt güncellendi (fiyat / personel / tarih)', belge_no_degisti: 'Yönetici: Belge No değiştirildi', satici_nokta_degisti: 'Yönetici: satıcı / satış noktası değiştirildi', belge_gonderildi: 'Satış belgesi müşteriye WhatsApp ile gönderildi', musteri_duzeltildi: 'Müşteri bilgisi / onay düzeltildi'
 };
@@ -813,7 +813,7 @@ function fiyatKartHtml(s) {
   const f = bedelsizF(s.fiyat), _eski = f ? eskiUrunKodlari(s) : new Set();
   if (!f) return s.odemeYontemi ? '<div class="svk-card"><div class="svk-ch">' + ic('wallet', 16) + ' Satış / fiyat</div><div class="svk-cb">' + esc(s.odemeYontemi) + '<div class="svk-not" style="margin-top:6px">Bu kayıt eski sürümde açıldı; ürün bazında fiyat ayrıntısı yok.</div></div></div>' : '';
   const sat = (a, b, ek) => '<div class="svk-fr' + (ek ? ' ' + ek : '') + '"><span>' + a + '</span><b>' + b + '</b></div>';
-  const kal = (f.kalemler || []).filter(k => !_eski.has(String(k.kod || ''))).map(k => '<div class="svk-fr"><span>' + esc(k.urun) + (k.kampanya ? '<small>🏷 ' + esc(k.kampanya) + '</small>' : '') + '</span><b>' +
+  const kal = (f.kalemler || []).filter(k => !k.cikarildi && !(_eski.has(String(k.kod || '')) || _eski.has(String(k.urun || '')))).map(k => '<div class="svk-fr"><span>' + esc(k.urun) + (k.kampanya ? '<small>🏷 ' + esc(k.kampanya) + '</small>' : '') + '</span><b>' +
     (k.indirim > 0 ? '<s>' + tl(k.liste) + '</s> ' : '') + tl(k.net) + '</b></div>' + (k.elleFiyat > 0 ? '<div class="svk-not" style="margin:-2px 0 4px;color:#b45309">🛠 Fiyat elle çekildi: ' + tl(k.liste) + ' → ' + tl(k.liste - k.elleFiyat) + ' (−' + tl(k.elleFiyat) + ')' + _gerekceHtml(s) + '</div>' : '')).join('');
   const mFat = Array.isArray(f.masraflar) ? Math.round(f.masraflar.filter(m => m && m.mod !== 'ayri').reduce((a, m) => a + (Number(m.tutar) || 0), 0) * 100) / 100 : 0;
   const ind = (f.altIndirim > 0 ? sat('Ek indirim', '−' + tl(f.altIndirim)) : '') +
@@ -1561,8 +1561,17 @@ function satisRevizePlan(sunucu, yeni, simdi, kim, yon) {
 async function satisRevizeUygula(saleNo, yeni) {
   const s = state.list.get(saleNo); if (!s) return false;
   const yon = yonetici();
+  // V12.124: hareket geçmişine hangi ürünün çıkarıldığı / eklendiği de yazılır
+  let _urunFark = '';
+  try {
+    const say = a => { const m = new Map(); a.forEach(x => { const k = String(x.kod || x.urun); const e = m.get(k) || { ad: x.urun, n: 0 }; e.n++; m.set(k, e); }); return m; };
+    const eskiM = say(kalemListe(s)), yeniM = say(yeni.urunler || []), cik = [], ekl = [];
+    eskiM.forEach((e, k) => { const d = e.n - ((yeniM.get(k) || { n: 0 }).n); for (let i = 0; i < d; i++) cik.push(e.ad); });
+    yeniM.forEach((e, k) => { const d = e.n - ((eskiM.get(k) || { n: 0 }).n); for (let i = 0; i < d; i++) ekl.push(e.ad); });
+    _urunFark = (cik.length ? ' · Çıkarılan: ' + cik.join(', ') : '') + (ekl.length ? ' · Eklenen: ' + ekl.join(', ') : '');
+  } catch (_e) { /* yoksay */ }
   return guncelle(s, sunucu => satisRevizePlan(sunucu, yeni, Date.now(), eposta(), yon), 'satis_revize',
-    'Satış revize: ' + tl(yeni.eskiToplam) + ' → ' + tl(yeni.yeniToplam));
+    'Satış revize: ' + tl(yeni.eskiToplam) + ' → ' + tl(yeni.yeniToplam) + _urunFark);
 }
 async function satisRevizeBaslat(s) {
   if (!B().satisRevizeSepet) return;

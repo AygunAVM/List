@@ -6,7 +6,7 @@
 //   · Satışa damga (window.Prim.damga) — app.js yalnız bunu çağırır
 //  CSS'ini kendi içine enjekte eder. Dil: personelin anlayacağı sade Türkçe.
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.123-20261221-1532';
+import * as P from './prim.js?v=V12.125-20261221-1623';
 export { P };
 
 const W = window;
@@ -20,7 +20,7 @@ export const kullanici = () => { try { const b = kopru(); return b && b.user ? b
 export const rol = () => String((kullanici() || {}).Rol || '').toLowerCase();
 export const yonetici = () => rol() === 'admin';
 const personelMi = () => rol() === 'satis' || rol() === 'destek';
-const LS_AYAR = 'aygun_prim_ayar', LS_OZET = 'aygun_prim_ozet', TTL = 30 * 60 * 1000;
+const LS_AYAR = 'aygun_prim_ayar', LS_OZET = 'aygun_prim_ozet', TTL = 30 * 60 * 1000, AYAR_TTL = 5 * 60 * 1000;   // V12.123: kampanya/destek listesi 5 dk'da bir tazelenir (yavaş cihazlar eski listede kalmasın)
 const lsOku = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (_e) { return null; } };
 const lsYaz = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_e) { /* yoksay */ } };
 
@@ -32,7 +32,7 @@ const noktaDagit = () => { try { if (AYAR.noktaKaynak === 'prim') { window._prim
 export function ayarUygula(a) { AYAR = P.ayarBirlestir(a); ayarZaman = Date.now(); lsYaz(LS_AYAR, { ts: ayarZaman, ayar: a }); noktaDagit(); try { if (W.destekYenile) W.destekYenile(); } catch (_e) { /* destek yenilemesi ayarı engellemez */ } }
 noktaDagit();
 export async function ayarYukle(zorla) {
-  if (!zorla && Date.now() - ayarZaman < TTL) return AYAR;
+  if (!zorla && Date.now() - ayarZaman < AYAR_TTL) return AYAR;
   if (ayarYukleniyor) return ayarYukleniyor;
   const b = kopru(); if (!b || !kullanici()) return AYAR;
   ayarYukleniyor = (async () => {

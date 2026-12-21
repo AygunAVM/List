@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V12.123-20261221-1532';
+const APP_BUILD_VERSION = 'V12.125-20261221-1623';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -2461,12 +2461,15 @@ async function loadData() {
 let _destekListe = [], _destekSayac = {};
 async function destekYukle() {
   try {
+    // V12.123: kampanyalar önce eldeki (önbellek) sayaçlarla HEMEN uygulanır; sayaç okuması yavaşsa/başarısızsa liste boş kalmaz
+    if (window.Prim && window.Prim.destekListe && window.Prim.destekListe()) destekUygula(0);
     // V12.118: tüm koleksiyon yerine yalnız adet limiti olan kampanyaların sayaçları okunur (okuma maliyeti ~%90 düşer)
     if (_db && currentUser) {
       const D0 = window.Prim, L0 = D0 && D0.destekListe ? D0.destekListe() : null;
       if (!L0) { setTimeout(() => { try { destekYukle(); } catch (_e) { /* */ } }, 3000); return; }
       const ids = [...new Set(L0.filter(d => d && d.id && (d.limit || 0) > 0).map(d => d.id))], o = { ..._destekSayac };
-      await Promise.all(ids.map(async id => { try { const sn = await getDoc(doc(_db, 'destekSayac', id)); o[id] = sn.exists() ? sn.data() : { kullanilan: 0 }; } catch (_e) { /* önbellek kalır */ } }));
+      const oku = Promise.all(ids.map(async id => { try { const sn = await getDoc(doc(_db, 'destekSayac', id)); o[id] = sn.exists() ? sn.data() : { kullanilan: 0 }; } catch (_e) { /* önbellek kalır */ } }));
+      await Promise.race([oku, new Promise(r => setTimeout(r, 8000))]);
       _destekSayac = o;
     }
   } catch (e) { console.warn('destekSayac:', e && e.message); }
@@ -2480,7 +2483,7 @@ async function destekTazele(kullanim) {
 }   // prim ayarı (destekler) yüklenince/kaydedilince çağrılır
 function destekUygula(deneme) {
   const D = window.Prim;
-  if (!D || !D.destekListe) { if ((deneme || 0) < 40) setTimeout(() => destekUygula((deneme || 0) + 1), 250); return; }
+  if (!D || !D.destekListe) { if ((deneme || 0) < 120) setTimeout(() => destekUygula((deneme || 0) + 1), 500); return; }
   try {
     _destekListe = D.destekListe(); window._odemeListeGlobal = D.odemeListe ? D.odemeListe() : [];
     window._destekListeGlobal = _destekListe; window._destekSayacGlobal = _destekSayac;
@@ -2596,7 +2599,7 @@ window._destekIade = async (saleNo, iade) => {
     destekYukle();
   } catch (e) { console.warn('destek iade:', e && e.message); }
 };
-setInterval(() => { try { if (currentUser) destekYukle(); } catch (_e) { /* yoksay */ } }, 300000);
+setInterval(() => { try { if (currentUser) { if (window.Prim && window.Prim.ayarYukle) window.Prim.ayarYukle(false).catch(() => {}); destekYukle(); } } catch (_e) { /* yoksay */ } }, 300000);
 
 // ─── TABLO ──────────────────────────────────────────────────────
 

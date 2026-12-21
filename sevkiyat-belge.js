@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════
 //  AYGÜN AVM — sevkiyat-belge.js  (Rev 11.0 — yazdırılabilir belgeler + WhatsApp)
 // ═══════════════════════════════════════════════════════════════
-import { B, svkNo, esc, tarihTR, kalemListe, tl, teslimTuru, kalemSerisiz, saatSira, kalemTur, gruplar, grupTeslim, grupPartileri, servisAdlari, TUR_KISA } from './sevkiyat-veri.js?v=V12.123-20261221-1532';
+import { B, svkNo, esc, tarihTR, kalemListe, tl, teslimTuru, kalemSerisiz, saatSira, kalemTur, gruplar, grupTeslim, grupPartileri, servisAdlari, TUR_KISA } from './sevkiyat-veri.js?v=V12.125-20261221-1623';
 
 const IMZA_OK = u => typeof u === 'string' && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(u) && u.length < 60000;
 
@@ -127,10 +127,11 @@ export function bedelsizF(f) {
     return { ...f, kalemler: ks, pazarlik: paz > 0 ? Math.max(0, Math.round((paz - S) * 100) / 100) : paz };
   } catch (_e) { return f; }
 }
-export function eskiUrunKodlari(s) {
-  const out = new Set(), cur = new Set(kalemListe(s).map(k => String(k.kod || '')));
-  Object.values(s.kalemler || {}).forEach(k => { if (!k) return; if (k.cikarildi && k.kod) out.add(String(k.kod)); if (k.degisti && k.degisti.eski && k.degisti.eski.kod) out.add(String(k.degisti.eski.kod)); });
-  cur.forEach(c => out.delete(c));
+export function eskiUrunKodlari(s) {   // kod VE ad ile eşleşir (fiyat satırında kod boş/farklı olabilir)
+  const out = new Set(), cur = new Set(kalemListe(s).flatMap(k => [String(k.kod || ''), String(k.urun || '')]));
+  const ekle = x => { if (!x) return; if (x.kod) out.add(String(x.kod)); if (x.urun) out.add(String(x.urun)); };
+  Object.values(s.kalemler || {}).forEach(k => { if (!k) return; if (k.cikarildi) ekle(k); if (k.degisti && k.degisti.eski) ekle(k.degisti.eski); });
+  cur.forEach(c => out.delete(c)); out.delete('');
   return out;
 }
 export function urunOdemeSatirlari(f, aktif) {   // V11.80: aktif = [bool…] (sevkiyatta çıkarılan satırlar false); pay hesabı tüm kalemlerle yapılır, çıkarılanın payı düşer
