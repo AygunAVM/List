@@ -8,9 +8,9 @@
 //  Seri kilidi YOK (seri satılmıyor); yoldaki seri satış/sevkiyatta kullanılmaya çalışılırsa kurumsal uyarıyla engellenir (yoldaSeri).
 //  Resmi stok hareketi ana programda kalır; bu modül talep + hazırlık + teslim kanıtıdır. Süzgeç düzen içindir, güvenlik değildir.
 // ═══════════════════════════════════════════════════════════════
-import { B, esc, eposta, rol, yonetici, DEPOLAR, normSeri, seriYukle, seriSahibi, seriDogrula, seriState, seriGerekir, kodEs, zamanTR, yoldaSeri } from './sevkiyat-veri.js?v=V13.4-20261222-2211';
-import { kameraTara } from './sevkiyat-kamera.js?v=V13.4-20261222-2211';
-import * as Magaza from './sevkiyat-magaza.js?v=V13.4-20261222-2211';
+import { B, esc, eposta, rol, yonetici, DEPOLAR, normSeri, seriYukle, seriSahibi, seriDogrula, seriState, seriGerekir, kodEs, zamanTR, yoldaSeri, kisileriGetir } from './sevkiyat-veri.js?v=V13.5-20261223-0153';
+import { kameraTara } from './sevkiyat-kamera.js?v=V13.5-20261223-0153';
+import * as Magaza from './sevkiyat-magaza.js?v=V13.5-20261223-0153';
 
 const COL = 'talepler', TTL = 60 * 1000, YOLDA_TTL = 3 * 60 * 1000, SAYIM_MS = 2 * 60 * 1000;
 const $ = id => document.getElementById(id);
@@ -131,7 +131,7 @@ function siparisCiz(yukleniyor) {
     + '<div class="tl-r3">' + zamanTR(Date.parse(x.ts)) + (adm ? ' · ' + esc(ad(x.user)) : (String(x.user || '').toLowerCase() === ben ? ' · <b>Benim notum</b>' : '')) + '</div>'
     + (x.yanitlar || []).map(y => '<div class="tl-yan"><b>' + (adm ? esc(ad(y.u)) : (y.r === 'a' ? 'Yönetici' : (String(y.u || '').toLowerCase() === ben ? 'Ben' : 'Ekip'))) + ':</b> ' + esc(y.m) + '</div>').join('')
     + '<div class="tl-sb"><button class="svk-btn kucuk" data-a="syanit" data-id="' + esc(x.id) + '">✎ Not ekle</button>'
-    + (adm ? '<button class="svk-btn kucuk" data-a="sdurum" data-id="' + esc(x.id) + '">' + (x.durum === 'tamamlandi' ? '↩ Geri al' : '✓ Tamamlandı') + '</button><button class="svk-btn kucuk tehlike" data-a="ssil" data-id="' + esc(x.id) + '">🗑</button>' : '') + '</div></div>';
+    + (adm ? '<button class="svk-btn kucuk" data-a="skisi" data-id="' + esc(x.id) + '">👤 Kişi</button><button class="svk-btn kucuk" data-a="swa" data-id="' + esc(x.id) + '">📲 WhatsApp</button><button class="svk-btn kucuk" data-a="sdurum" data-id="' + esc(x.id) + '">' + (x.durum === 'tamamlandi' ? '↩ Geri al' : '✓ Tamamlandı') + '</button><button class="svk-btn kucuk tehlike" data-a="ssil" data-id="' + esc(x.id) + '">🗑</button>' : '') + '</div></div>';
   goster(baslikHtml('Talepler', konum()) + segHtml() +
     '<div style="padding:8px 14px 4px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="svk-btn ana" data-a="syeni">＋ Yeni sipariş notu</button>' +
     '<button class="svk-chip' + (state.sfiltre === 'aktif' ? ' on' : '') + '" data-a="sfiltre" data-k="aktif">Açık <i>' + aktif.length + '</i></button><button class="svk-chip' + (state.sfiltre === 'bitti' ? ' on' : '') + '" data-a="sfiltre" data-k="bitti">Tamamlanan</button>' +
@@ -261,7 +261,7 @@ function detayCiz() {
   }
   const ayrac = () => (alt ? '<div style="height:8px"></div>' : '');
   if ((t.durum === 'bekliyor' && (t.olusturan === eposta() || yonetici())) || (t.durum === 'yolda' && yonetici())) alt += ayrac() + '<button class="svk-btn tehlike tam" data-a="iptal">Talebi iptal et</button>';
-  if (yonetici()) alt += ayrac() + '<button class="svk-btn tehlike tam" data-a="sil">Yönetici: sil</button>';
+  if (yonetici()) alt += ayrac() + '<div style="display:flex;gap:8px"><button class="svk-btn tam" data-a="tkisi">👤 Kişileri düzenle</button><button class="svk-btn tam" data-a="twa">📲 WhatsApp</button></div>' + ayrac() + '<button class="svk-btn tehlike tam" data-a="sil">Yönetici: sil</button>';
   const sc = (document.querySelector('#svk-talep .tl-sc') || {}).scrollTop || 0;
   goster(baslikHtml('Talep', konum(), true) + '<div class="tl-sc" style="overflow:auto;flex:1;padding-bottom:12px">' + ust + govde + '</div>' + (alt ? '<div style="padding:12px 14px;border-top:1px solid var(--k-line);background:#fff">' + alt + '</div>' : ''));
   const e = document.querySelector('#svk-talep .tl-sc'); if (e) e.scrollTop = sc;
@@ -316,9 +316,54 @@ async function degisti(e) {
   else if (t.classList.contains('tl-seri')) await seriGirildi(Number(t.dataset.i), Number(t.dataset.j), t.value);
   else if (t.type === 'checkbox' && state.ta) { state.ta.k[Number(t.dataset.i)].sec[Number(t.dataset.j)] = t.checked; }
 }
+
+// ── V13.5: yönetici — kişi değiştirme + WhatsApp ile gönderme ─────────────
+function kisiOverlay(baslik, alanlar, kisiler) {
+  return new Promise(res => {
+    const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px';
+    const sec = (k, eski) => { const e = String(eski || '').toLowerCase(), l = kisiler.some(x => x.email === e) ? kisiler : kisiler.concat([{ email: e, ad: ad(e) }]);
+      return '<select data-k="' + esc(k) + '" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #d6d3cc;border-radius:12px;font-size:.95rem;background:#fff">' + l.map(x => '<option value="' + esc(x.email) + '"' + (x.email === e ? ' selected' : '') + '>' + esc(x.ad) + '</option>').join('') + '</select>'; };
+    ov.innerHTML = '<div style="background:#fff;color:#1c1c1e;border-radius:20px;max-width:380px;width:100%;padding:18px;font-family:inherit"><b style="font-size:1.02rem">' + esc(baslik) + '</b>'
+      + alanlar.map(([k, et, eski]) => '<div style="margin-top:12px"><div style="font-size:.74rem;font-weight:700;color:#6b6558;margin-bottom:5px">' + esc(et) + '</div>' + sec(k, eski) + '</div>').join('')
+      + '<div style="display:flex;gap:8px;margin-top:16px"><button type="button" data-o="vaz" style="flex:1;padding:12px;border:1px solid #d6d3cc;border-radius:12px;background:#fff;font-weight:600">Vazgeç</button><button type="button" data-o="ok" style="flex:1;padding:12px;border:0;border-radius:12px;background:#16151a;color:#fff;font-weight:700">Kaydet</button></div></div>';
+    document.body.appendChild(ov);
+    ov.addEventListener('click', e => { const b = e.target.closest('[data-o]'); if (!b && e.target !== ov) return; const o = {}; ov.querySelectorAll('select').forEach(x => { o[x.dataset.k] = x.value; }); ov.remove(); res(b && b.dataset.o === 'ok' ? o : null); });
+  });
+}
+async function kisiListesi() { try { return (await kisileriGetir()).filter(x => x.rol !== 'musteri'); } catch (_e) { return []; } }
+async function talepKisiDuzenle(id) {
+  const t = state.list.get(id); if (!t || !yonetici()) return;
+  const alanlar = [['olusturan', 'İsteyen', t.olusturan]]; if (t.yolda && t.yolda.u) alanlar.push(['yolda.u', 'Yola çıkaran', t.yolda.u]); if (t.teslim && t.teslim.u) alanlar.push(['teslim.u', 'Teslim alan', t.teslim.u]);
+  const v = await kisiOverlay('Kişileri düzenle', alanlar, await kisiListesi()); if (!v) return;
+  const y = {}; alanlar.forEach(([k, , eski]) => { if (v[k] && v[k] !== String(eski || '').toLowerCase()) y[k] = v[k]; });
+  if (!Object.keys(y).length) return;
+  const r = await degistir(id, () => y, 'kisi_degisti'); if (!r) return;
+  const x = state.list.get(id); Object.keys(y).forEach(k => { delete x[k]; const p = k.split('.'); if (p.length === 1) x[k] = y[k]; else { x[p[0]] = { ...(x[p[0]] || {}), [p[1]]: y[k] }; } });
+  if (dep.toast) dep.toast('Kişi güncellendi.', []); detayCiz();
+}
+const waAc = m => { try { window.open('https://wa.me/?text=' + encodeURIComponent(m), '_blank'); } catch (_e) { hata('WhatsApp açılamadı.'); } };
+function talepWa(id) {
+  const t = state.list.get(id); if (!t) return;
+  const g = (t.kalemler || []).map(k => '▪ ' + k.ad + ' ×' + k.adet).join('\n');
+  waAc('📦 *Ürün talebi*\n*' + t.magaza + ' → ' + t.depo + '* · ' + (DURUM[t.durum] || [t.durum])[0] + '\n\n' + g + '\n\n_İsteyen: ' + ad(t.olusturan) + ' · ' + zamanTR(t.ts) + '_');
+}
+async function sipKisiDuzenle(id) {
+  const x = (window._siparisData || []).find(z => z.id === id); if (!x || !yonetici()) return;
+  const v = await kisiOverlay('Not sahibini değiştir', [['user', 'Notu giren', x.user]], await kisiListesi()); if (!v || !v.user || v.user === String(x.user || '').toLowerCase()) return;
+  try { const b = B(); await b.setDoc(b.doc(b.db, 'siparis', id), { user: v.user }, { merge: true }); x.user = v.user; try { localStorage.setItem('aygun_siparis', JSON.stringify(window._siparisData || [])); } catch (_e) { /* */ } if (dep.toast) dep.toast('Not sahibi güncellendi.', []); } catch (e) { await hata('Kaydedilemedi: ' + ((e && e.message) || e)); }
+  siparisCiz();
+}
+function sipWa(id) {
+  const x = (window._siparisData || []).find(z => z.id === id); if (!x) return;
+  waAc('🛒 *Sipariş notu*\n*' + x.urun + '*' + (x.kod ? ' (' + x.kod + ')' : '') + '\n' + x.not + (x.yanitlar || []).map(y => '\n↳ ' + ad(y.u) + ': ' + y.m).join('') + '\n\n_' + ad(x.user) + ' · ' + zamanTR(Date.parse(x.ts)) + '_');
+}
 async function tikla(e) {
   const el = e.target.closest('[data-a]'); if (!el || el.disabled) return;
   const a = el.dataset.a, i = Number(el.dataset.i), d = Number(el.dataset.d);
+  if (a === 'tkisi') return talepKisiDuzenle(state.acik);
+  if (a === 'twa') return talepWa(state.acik);
+  if (a === 'skisi') return sipKisiDuzenle(el.dataset.id);
+  if (a === 'swa') return sipWa(el.dataset.id);
   if (a === 'kapat') return kapat();
   if (a === 'geri') return geri();
   if (a === 'sekme') { state.sekme = el.dataset.k; if (state.sekme === 'siparis') { siparisCiz(true); try { await window.siparisPanelAl(false); } catch (_e) { /* yoksay */ } if (window.siparisGoruldu) window.siparisGoruldu(); state.sn = 0; rozetYaz(); } return listeCiz(); }
