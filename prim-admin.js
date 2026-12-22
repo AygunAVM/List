@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V13.2-20261222-1205';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V13.2-20261222-1205';
+import * as P from './prim.js?v=V13.3-20261222-2041';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V13.3-20261222-2041';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -537,6 +537,7 @@ function sigRozet() {
   try { const b = document.querySelector('.admin-tab[data-tab="prim"]'); if (!b) return; const n = sigSayi(), kk = sigListe.some(x => x.s === 'k'); b.innerHTML = '💰 Prim' + (n ? ' <i class="pa2-say" style="' + (kk ? '' : 'background:#f59e0b') + '">' + n + '</i>' : ''); } catch (_e) { /* */ }
 }
 // ═══ V12.65: ANLIK SORUNLU SATIŞ UYARISI (satış kaydedilirken tespit edilir; ay hesabı beklenmez) ═══
+const anlikKapali = new Map();
 let anlikSorun = [], anlikBilinen = null, anlikTimer = 0, anlikMesaj = '';
 const anlikAcik = () => anlikSorun.filter(x => !((ayar().sorunGorulen || {})[x.id]));
 async function anlikTara(sessiz) {
@@ -544,7 +545,15 @@ async function anlikTara(sessiz) {
     if (!yonetici() || (document.hidden && sessiz)) return; const b = kopru(); if (!b) return;
     await ayarYukle(false);
     const sn = await b.getDocs(b.query(b.collection(b.db, 'sales'), b.where('sorun.t', '>=', Date.now() - 14 * 864e5), b.orderBy('sorun.t', 'desc'), b.limit(300)));
-    const l = sn.docs.map(d => ({ id: d.id, sale: { ...d.data(), id: d.id }, s: d.data().sorun })).filter(x => x.s && Array.isArray(x.s.k) && x.s.k.length && (!x.sale.tip || x.sale.tip === 'satis') && !x.sale.iptal).sort((a, c) => c.s.t - a.s.t);
+    let l = sn.docs.map(d => ({ id: d.id, sale: { ...d.data(), id: d.id }, s: d.data().sorun })).filter(x => x.s && Array.isArray(x.s.k) && x.s.k.length && (!x.sale.tip || x.sale.tip === 'satis') && !x.sale.iptal).sort((a, c) => c.s.t - a.s.t);
+    try {   // V13.3: sevkiyatı silinmiş / iptal / iade satış uyarı listesinde kalmaz (satış kaydı silinse de sales belgesi durur)
+      const kapaliSet = new Set();
+      await Promise.all(l.map(async x => {
+        const c = anlikKapali.get(x.id); if (c === true || (c && c.t > Date.now() - 18e5)) { if (c === true) kapaliSet.add(x.id); return; }
+        try { const r = await b.getDoc(b.doc(b.db, 'sevkiyatlar', x.id)), v = r.exists() ? r.data() : null, k = !!(v && (v.silindi || v.iptal || v.iade)); anlikKapali.set(x.id, k ? true : { t: Date.now() }); if (k) kapaliSet.add(x.id); } catch (_e) { /* okunamazsa listede kalır */ }
+      }));
+      l = l.filter(x => !kapaliSet.has(x.id));
+    } catch (_e) { /* */ }
     const gor = ayar().sorunGorulen || {}, yeni = anlikBilinen ? l.filter(x => !anlikBilinen.has(x.id) && !gor[x.id]) : [];
     const degisti = !anlikBilinen || l.length !== anlikSorun.length || yeni.length > 0;
     anlikBilinen = new Set(l.map(x => x.id)); anlikSorun = l; sigRozet();
@@ -2061,7 +2070,7 @@ function ozetPano() {
   const d = ozetD, tamam = d && d.v === 2 && d.ay === P.ayStr(Date.now()); let h = ozetKontrol();
   if (tamam) h += ozetHalka(d) + ozetGunluk(d) + ozetKisiler(d) + ozetKampanya(d) + ozetUrunler(d);
   else h += '<div class="oz13-kart oz13-yuk">' + (ozetYukleniyor ? 'Bu ayın verileri yükleniyor…' : 'Aylık pano verisi henüz yok.') + '</div>' + ozetKampanya({ kampanyalar: [] });
-  if (d) h += '<p class="oz13-not">Veri: ' + new Date(d.t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) + ' · <button type="button" class="oz13-lnk" data-oz13-git="yenile">Yenile</button></p>';
+  if (d) h += '<p class="oz13-not">Veri: ' + new Date(d.t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) + ' · <button type="button" class="oz13-lnk" data-oz13-git="yenile">Yenile</button> · <button type="button" class="oz13-lnk" data-oz13-git="onar">Destek adetlerini onar</button></p>';
   return h;
 }
 function ozetHtml() {
@@ -2103,9 +2112,18 @@ function ozetYenile(sessiz) {
     adminNokta();
   } catch (_e) { /* görünüm */ }
 }
+async function destekOnarCalistir() {
+  try {
+    if (!W._destekOnar) return;
+    if (!(await onay('Destek adetleri onarılsın mı?\n\nSilinmiş, iptal veya iade edilmiş satışların tükettiği kampanya adetleri geri açılır. Başka bir değişiklik yapılmaz.'))) return;
+    const r = await W._destekOnar();
+    if (W.showToast) W.showToast(r.hata ? '⚠️ ' + r.hata : (r.serbest.length ? '✓ ' + r.serbest.length + ' satışın destek adedi geri açıldı: ' + r.serbest.slice(0, 6).join(', ') : '✓ Düzeltilecek adet yok'), r.hata ? 'warning' : 'success');
+  } catch (e) { if (W.showToast) W.showToast('⚠️ Onarılamadı: ' + (e && e.message), 'warning'); }
+}
 function ozetGit(g) {
   if (g === 'urun') { ozetKapali = true; ozetGorunum(); return; }
   if (g === 'yenile') { ozetSonucYukle(true); return; }
+  if (g === 'onar') { destekOnarCalistir(); return; }
   if (typeof W.openAdmin !== 'function') return;
   Promise.resolve(W.openAdmin()).then(() => { if (g === 'uyg') { if (typeof W.switchAdminTab === 'function') W.switchAdminTab('uyg'); } else { alt = 'hesap'; sorunKisi = ''; if (typeof W.switchAdminTab === 'function') W.switchAdminTab('prim'); } }).catch(() => {});
 }

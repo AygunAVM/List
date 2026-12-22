@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V13.2-20261222-1205';
+const APP_BUILD_VERSION = 'V13.3-20261222-2041';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -2599,6 +2599,23 @@ window._destekIade = async (saleNo, iade) => {
     }
     destekYukle();
   } catch (e) { console.warn('destek iade:', e && e.message); }
+};
+// V13.3: sevkiyatı silinmiş/iptal/iade satışların destek adedini geri açar (eski silmeler sayacı serbest bırakmıyordu)
+window._destekOnar = async () => {
+  const L0 = window.Prim && window.Prim.destekListe ? window.Prim.destekListe() : null; if (!L0) return { hata: 'Kampanya listesi yüklenmedi', serbest: [] };
+  const ids = [...new Set(L0.filter(d => d && d.id && (d.limit || 0) > 0).map(d => d.id))], serbest = new Set(), durum = {};
+  for (const id of ids) {
+    const sn = await getDoc(doc(_db, 'destekSayac', id)); if (!sn.exists()) continue; const sat = Object.keys(sn.data().satislar || {});
+    for (const no of sat) {
+      if (!(no in durum)) { try { const r = await getDoc(doc(_db, 'sevkiyatlar', no)); const v = r.exists() ? r.data() : null; durum[no] = !!(v && (v.silindi || v.iptal || v.iade)); } catch (_e) { durum[no] = false; } }
+      if (!durum[no]) continue;
+      await runTransaction(_db, async tx => {
+        const ref = doc(_db, 'destekSayac', id), s2 = await tx.get(ref); if (!s2.exists()) return; const v = s2.data(), a = v.satislar && v.satislar[no]; if (a == null) return;
+        const m = { ...v.satislar }; delete m[no]; tx.set(ref, { kullanilan: Math.max(0, (Number(v.kullanilan) || 0) - a), satislar: m, t: Date.now() });
+      }); serbest.add(no);
+    }
+  }
+  destekYukle(); return { serbest: [...serbest] };
 };
 setInterval(() => { try { if (currentUser) { if (window.Prim && window.Prim.ayarYukle) window.Prim.ayarYukle(false).catch(() => {}); destekYukle(); } } catch (_e) { /* yoksay */ } }, 300000);
 

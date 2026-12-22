@@ -60,13 +60,13 @@ import {
   eposta, yonetici, depoYetkili, gonderimYetkili, seriYetkili, kodAnahtar, kodEs, kalemListe, kalemTamam, durumHesapla, teslimTuru, gecikmeGun, kalemTur, gruplar, grupTeslim, markaServisleri, tumServisAdlari, kalemMarka, servisAdlari, MARKA_SERVIS, kalemKilitli, kismiTeslim, hepsiTeslim, grupPartileri, TUR_AD, TUR_KISA,
   state, kancalar, seriState, seriYukle, seriDogrula, seriSahibi, kalemSerisiz, bilinenOgren, durumEtiket, normSeri, cikisDurumu, tekYenile,
   yukle, gecmisYukle, aralikYukle, guncelle, olustur as olusturKayit, kayitUret, yeniIsSayisi, yetimSatislar, seriKilitleriniEsitle, maskeKimlik, maskeEposta, saticiAdi, csvAyristir, iceAktarPlan, iceAktarYaz, iceGrupDogrula, iceSunucuDenetim, iceCakisma, iceMevcutSatirlar, belgeNoDegistir, saticiNoktaDegistir, fiyatYaz, kisileriGetir, dosyaSatirlari, iceSayi, iceTarih, ICE_BASLIK, telNorm, dec
-} from './sevkiyat-veri.js?v=V13.2-20261222-1205';
-import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni, bedelsizF, eskiUrunKodlari } from './sevkiyat-belge.js?v=V13.2-20261222-1205';
-import { kameraTara } from './sevkiyat-kamera.js?v=V13.2-20261222-1205';
-import { stilEkle, ic } from './sevkiyat-stil.js?v=V13.2-20261222-1205';
-import * as Magaza from './sevkiyat-magaza.js?v=V13.2-20261222-1205';
-import * as Talep from './sevkiyat-talep.js?v=V13.2-20261222-1205';
-import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V13.2-20261222-1205';
+} from './sevkiyat-veri.js?v=V13.3-20261222-2041';
+import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni, bedelsizF, eskiUrunKodlari } from './sevkiyat-belge.js?v=V13.3-20261222-2041';
+import { kameraTara } from './sevkiyat-kamera.js?v=V13.3-20261222-2041';
+import { stilEkle, ic } from './sevkiyat-stil.js?v=V13.3-20261222-2041';
+import * as Magaza from './sevkiyat-magaza.js?v=V13.3-20261222-2041';
+import * as Talep from './sevkiyat-talep.js?v=V13.3-20261222-2041';
+import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V13.3-20261222-2041';
 
 const $ = id => document.getElementById(id);
 const SAYIM_MS = 4 * 60 * 1000;
@@ -1811,7 +1811,7 @@ async function kaydiSil(s) {
   if (!v) return;
   const bilgi = { t: Date.now(), u: eposta(), neden: v.neden, not: String(v.not || '').trim() };
   const ok = await guncelle(s, silPlani(bilgi), 'silindi', bilgi.neden + (bilgi.not ? ' — ' + bilgi.not : ''));
-  if (ok) { await kuyrukTemizle(s.saleNo); state.list.delete(s.saleNo); state.acik = null; listeCiz(); toast('Kayıt silindi: <b>' + esc(svkNo(s)) + '</b>', []); }
+  if (ok) { await kuyrukTemizle(s.saleNo); try { if (window._destekIade) await window._destekIade(s.saleNo || s.id, true); } catch (_e) { /* V13.3: silinen kaydın destek adedi geri açılır */ } state.list.delete(s.saleNo); state.acik = null; listeCiz(); toast('Kayıt silindi: <b>' + esc(svkNo(s)) + '</b>', []); }
 }
 async function topluSil() {
   if (!yonetici()) return;
@@ -1829,7 +1829,7 @@ async function topluSil() {
   let basarili = 0; const hatalar = [];
   for (const x of secilen) {
     const ok = await guncelle(x, silPlani(bilgi), 'silindi', bilgi.neden + (bilgi.not ? ' — ' + bilgi.not : ''), { hata: m => hatalar.push(x.saleNo + ': ' + m) });
-    if (ok) { basarili++; state.list.delete(x.saleNo); await kuyrukTemizle(x.saleNo); }
+    if (ok) { basarili++; state.list.delete(x.saleNo); await kuyrukTemizle(x.saleNo); try { if (window._destekIade) await window._destekIade(x.saleNo || x.id, true); } catch (_e) { /* V13.3 */ } }
   }
   state.secim.clear(); state.secimModu = false; listeCiz();
   toast('<b>' + basarili + '</b> kayıt silindi' + (hatalar.length ? ' · <b>' + hatalar.length + '</b> kayıt silinemedi' : '') + '.', []);
