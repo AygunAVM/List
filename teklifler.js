@@ -194,6 +194,9 @@
     if (isActive) btns.push(`<button class="pact-btn pact-edit haptic-btn" onclick="teklifRevizeSepet('${p.id}')" title="Teklifi sepete al: ürün ekle/çıkar; müşteri bilgisi, indirim ve ödeme korunur" style="color:#7c3aed;border-color:#e9d5ff;background:#faf5ff;font-weight:700${priceChg ? ';animation:prop-pulse 1.8s infinite' : ''}">🛒 <span class="pact-label">Düzenle${priceChg ? ' · fiyat değişti' : ''}</span></button>`);
     const canNote = isAdmin() || p.user === me || p.gizlilik === 'acik' || !p.gizlilik;
     if (isAdmin() && isActive) btns.push(`<button class="pact-btn pact-urun haptic-btn" onclick="teklifSepeteEkle('${p.id}')" title="Yalnız ürünleri güncel fiyatla sepete al (müşteri bilgisi ve indirim alınmaz)">🧺 <span class="pact-label">Yalnız ürünler</span></button>`);
+    if (isAdmin() && !isActive) btns.push(`<button class="pact-btn haptic-btn" onclick="propYenidenAc('${p.id}')" title="Teklifi tekrar bekliyor durumuna al (yönetici)" style="color:#0f6b3a;border-color:#bbf7d0;background:#f0fdf4;font-weight:700">↩ <span class="pact-label">Yeniden aç</span></button>`);
+    if (isAdmin() && p.durum === 'sureDoldu') btns.push(`<button class="pact-btn haptic-btn" onclick="propSureUzat('${p.id}')" title="Süreyi uzat ve aç (yönetici)">📅 <span class="pact-label">Süre uzat</span></button>`);
+    if (isAdmin() && p.durum === 'bekliyor') btns.push(`<button class="pact-btn haptic-btn" onclick="propSureUzat('${p.id}')" title="Süreyi uzat (yönetici)">📅 <span class="pact-label">Süre uzat</span></button>`);
     if (canNote) btns.push(`<button class="pact-btn pact-note haptic-btn" onclick="openPropNote('${p.id}')" title="Not ekle">📝 <span class="pact-label">Not${noteCount ? ' (' + noteCount + ')' : ''}</span></button>`);
 
     const userTag = `<span class="proposal-tag prop-user-tag" style="${p.user===me?'background:#dcfce7;color:#15803d':''}">👤 ${p.user.split('@')[0]}</span>`;

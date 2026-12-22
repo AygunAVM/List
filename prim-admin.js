@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V12.125-20261221-1623';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V12.125-20261221-1623';
+import * as P from './prim.js?v=V13.0-20261222-0153';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V13.0-20261222-0153';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -525,7 +525,7 @@ function sigHesapla() {
 const sigSayi = () => sigListe.filter(x => x.s === 'k' || x.s === 's').length + (typeof anlikAcik === 'function' ? anlikAcik().length : 0);
 function adminNokta() {   // V12.114: ana ekrandaki Admin düğmesinde kırmızı nokta — içeride açık sorunlu satış / uyarı varsa yanar
   try {
-    const n = Math.max(sigSayi(), anlikAcik().length + (sonuc ? sorunSayisi() : 0)), ic = document.querySelector('#tab-btn-admin .tab-icon'); if (!ic) return;
+    let oz = 0; try { oz = ozetKurulu ? ozetVeri().acil : 0; } catch (_e) { /* */ } const n = Math.max(sigSayi(), anlikAcik().length + (sonuc ? sorunSayisi() : 0), oz), ic = document.querySelector('#tab-btn-admin .tab-icon'); if (!ic) return;
     let d = document.getElementById('admin-nokta');
     if (!n) { if (d) d.remove(); return; }
     if (!d) { d = document.createElement('span'); d.id = 'admin-nokta'; d.style.cssText = 'position:absolute;top:-5px;right:-9px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#ef4444;color:#fff;font-size:.62rem;font-weight:800;line-height:17px;text-align:center;box-shadow:0 0 0 2px #fff,0 0 10px rgba(239,68,68,.7);animation:paNokta 1.6s ease-in-out infinite'; ic.appendChild(d); if (!document.getElementById('pa-nokta-css')) { const st = document.createElement('style'); st.id = 'pa-nokta-css'; st.textContent = '@keyframes paNokta{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}@media (prefers-reduced-motion:reduce){#admin-nokta{animation:none!important}}'; document.head.appendChild(st); } }
@@ -1575,7 +1575,8 @@ function topluListe(tur) {   // 'p' | 'd'
     + (ars.length ? '<details class="pa2-oz-arsiv" style="margin-top:8px"' + (ars.some(([, i]) => ozSec.has(tur + ':' + i)) ? ' open' : '') + '><summary style="cursor:pointer;font-weight:600">📁 Arşiv / biten (' + ars.length + ')</summary><div class="oz-bar"><span class="oz-bt"><button type="button" class="pa-btn gri" data-pa-ozislem="geri">↩ Yeniden etkinleştir</button><button type="button" class="pa-btn gri" style="color:#c0392b" data-pa-ozislem="sil">🗑 Kalıcı sil</button></span></div>' + ars.map(satir).join('') + '</details>' : '') + '</div>';
 }
 // V12.112: kampanya uyarıları — süresi biten, 3 gün içinde bitecek, adedi tükenen / azalan kampanyalar
-function ozUyarilar() {
+function ozUyarilar(src) {
+  const TT = src || taslak;
   const bg = P.gunStr(Date.now()), y3 = P.gunStr(Date.now() + 3 * 86400000), S = W._destekSayacGlobal || {}, L = [];
   const kontrol = (e, tur, i) => {
     if (!e || e.arsiv || e.aktif === false) return; const ad = tur === 'p' ? String(e.kod || '?') : String(e.id || '?') + ' · ' + String(e.kod || '?'), key = tur + ':' + i, basladi = !(e.bas && e.bas > bg);
@@ -1584,7 +1585,7 @@ function ozUyarilar() {
     if (tur === 'd' && Number(e.limit) > 0 && basladi && !(e.bit && e.bit < bg)) { const h = S[P.destekHavuz(e.id, e.kod)], ku = Number((h && h.kullanilan) || 0), kal = Number(e.limit) - ku;
       if (kal <= 0) L.push({ s: 'tukendi', key, ad, tur, m: 'Adet bitti (' + ku + '/' + e.limit + '), kampanya hâlâ açık' }); else if (kal <= Math.max(1, Math.ceil(Number(e.limit) * 0.2))) L.push({ s: 'az', key, ad, tur, m: 'Az kaldı: ' + kal + ' adet (' + ku + '/' + e.limit + ')' }); }
   };
-  (taslak && taslak.ekstra || []).forEach((e, i) => kontrol(e, 'p', i)); (taslak && taslak.destekler || []).forEach((e, i) => kontrol(e, 'd', i));
+  (TT && TT.ekstra || []).forEach((e, i) => kontrol(e, 'p', i)); (TT && TT.destekler || []).forEach((e, i) => kontrol(e, 'd', i));
   return L;
 }
 function ozUyariRozet() { try { const L = ozUyarilar(), n = L.length, b = document.querySelector('.admin-tab[data-tab="uyg"]'); if (b) b.textContent = '🧩 Uygulamalar' + (n ? ' ⚠' + n : ''); } catch (_e) { /* yoksay */ } }
@@ -1965,7 +1966,90 @@ function olayBagla() {
 let modu = 'prim';   // 'uyg' = Uygulamalar sekmesi (Özel prim ve destekler)
 async function ac(m) { modu = m === 'uyg' ? 'uyg' : 'prim'; alt = modu === 'uyg' ? 'ozel' : (alt === 'ozel' ? 'hesap' : alt); await acIc(); olayBagla(); if (modu === 'uyg' && W.destekYukleSon) Promise.resolve(W.destekYukleSon()).then(() => { if (modu === 'uyg' && !ozDuzen) yeniden(); }).catch(() => {}); if (yonetici() && !sonuc && !otoHesap && alt === 'hesap') { otoHesap = true; hesapla(); }
   setTimeout(() => { otoYayin().then(() => { try { const el = document.querySelector('.pa2-hero-a'); if (el && !otoCalisiyor && typeof yeniden === 'function') yeniden(); } catch (_e) { /* yoksay */ } }); }, 2500); }   // V12.53: Prim sekmesi açılınca da otomatik yayın denenir + durum rozeti yenilenir
-W.PrimAdmin = { xlsxIndir, otoYayin, arkaPlan, ac, yenile: () => { taslak = null; return ac(modu); }, versiyon: 'V12.11' };
+
+// ═══ V13.0: ADMIN ÖZET EKRANI — yönetici açılışta ürün listesi yerine "bugün bakılacaklar"ı görür (arama yazınca ürünler gelir) ═══
+const ozetKucuk = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let ozetKapali = false, ozetKurulu = false, ozetSayi = 0;
+const ozetAd = x => String((x.sale && x.sale.userAd) || (x.sale && x.sale.user) || '?').split('@')[0].split(' ').map((w, i) => i ? w.charAt(0) + '.' : w).join(' ');
+function ozetVeri() {
+  const ay0 = ayar() || {}, kamp = ozUyarilar(ay0), t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  const sor = anlikAcik(), bugun = sor.filter(x => x.s.t >= t0.getTime()), eski = sor.filter(x => x.s.t < t0.getTime());
+  const grupla = l => { const m = {}; l.forEach(x => { const a = ozetAd(x); m[a] = (m[a] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+  const kis = {}; anlikSorun.forEach(x => { const a = ozetAd(x); kis[a] = (kis[a] || 0) + 1; });
+  const cok = Object.entries(kis).filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const bit = kamp.filter(x => x.s === 'bitti'), tuk = kamp.filter(x => x.s === 'tukendi'), yak = kamp.filter(x => x.s === 'yaklasan'), az = kamp.filter(x => x.s === 'az');
+  return { bit, tuk, yak, az, bugun, eski, bugunKisi: grupla(bugun), eskiKisi: grupla(eski), cok, acil: tuk.length + bit.length + bugun.length, yakinda: yak.length + az.length + (eski.length ? 1 : 0) + cok.length };
+}
+function ozetSatir(tur, ik, bas, alt, git, btn) {
+  const ic = { hed: '<path d="M20 12v8H4v-8M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 010-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 000-5C13 2 12 7 12 7z"/>', uy: '<path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/>', sa: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', gr: '<path d="M3 17l6-6 4 4 8-8M21 7v6h-6"/>' }[ik];
+  return '<button type="button" class="oz13-sat oz13-' + tur + '" data-oz13-git="' + git + '"><span class="oz13-ik"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ic + '</svg></span><span class="oz13-tx"><b>' + ozetKucuk(bas) + '</b><small>' + ozetKucuk(alt) + '</small></span><span class="oz13-bt">' + ozetKucuk(btn) + ' ›</span></button>';
+}
+const ozetListe = (l, n) => l.slice(0, n || 2).map(x => x.ad).join(', ') + (l.length > (n || 2) ? ' +' + (l.length - (n || 2)) : '');
+function ozetHtml() {
+  const v = ozetVeri(); ozetSayi = v.acil; const gun = new Date(), ay = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'][gun.getMonth()], gn = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'][gun.getDay()];
+  const ac = [], sa = [];
+  if (v.tuk.length) ac.push(ozetSatir('k', 'hed', 'Kampanya adedi bitti', ozetListe(v.tuk) + ' · kampanya hâlâ açık', 'uyg', 'Yenile'));
+  if (v.bit.length) ac.push(ozetSatir('k', 'sa', 'Süresi biten kampanya', ozetListe(v.bit) + ' · arşive alın', 'uyg', 'Kapat'));
+  if (v.bugun.length) ac.push(ozetSatir('k', 'uy', v.bugun.length + ' yeni sorunlu satış', v.bugunKisi.slice(0, 3).map(([a, n]) => a + ' ' + n).join(' · '), 'sorun', 'Bak'));
+  if (v.yak.length) sa.push(ozetSatir('s', 'sa', v.yak.length + ' kampanya bitiyor', ozetListe(v.yak) + ' · 3 gün içinde', 'uyg', 'Liste'));
+  if (v.az.length) sa.push(ozetSatir('s', 'hed', 'Adedi azalan kampanya', ozetListe(v.az) + ' · son %20', 'uyg', 'Liste'));
+  if (v.eski.length) sa.push(ozetSatir('s', 'uy', v.eski.length + ' açık sorunlu satış', 'Önceki günlerden · ' + v.eskiKisi.slice(0, 3).map(([a, n]) => a + ' ' + n).join(' · '), 'sorun', 'Bak'));
+  if (v.cok.length) sa.push(ozetSatir('s', 'gr', 'Çok sorunlu satış yapanlar', 'Son 14 gün: ' + v.cok.map(([a, n]) => a + ' ' + n).join(' · '), 'sorun', 'Bak'));
+  const sag = !ac.length && !sa.length;
+  const hero = '<div class="oz13-hero ' + (v.acil ? 'k' : v.yakinda ? 's' : 'y') + '"><span class="oz13-no">' + (v.acil || (v.yakinda ? '!' : '✓')) + '</span><span class="oz13-tx"><b>' + (v.acil ? 'Hemen bakmanız gereken ' + v.acil + ' şey var' : v.yakinda ? 'Acil bir şey yok' : 'Bugün her şey yolunda') + '</b><small>' + (v.acil ? v.acil + ' acil' + (v.yakinda ? ' · ' + v.yakinda + ' yakında' : '') : v.yakinda ? v.yakinda + ' konu yakında dikkat istiyor' : 'Kampanyalar ve satışlar sorunsuz') + '</small></span></div>';
+  return '<div class="oz13-ust"><small>' + gn + ' · ' + gun.getDate() + ' ' + ay + '</small><b>Yönetici özeti</b></div>' + hero
+    + (ac.length ? '<div class="oz13-bs k"><i></i>Acil</div>' + ac.join('') : '') + (sa.length ? '<div class="oz13-bs s"><i></i>Yakında</div>' + sa.join('') : '')
+    + (sag ? '' : '') + '<div class="oz13-bs y"><i></i>Genel durum</div><div class="oz13-yol">'
+    + '<div><span>Kampanya adet / süre</span><b class="' + ((v.tuk.length + v.bit.length) ? 'k' : (v.az.length + v.yak.length) ? 's' : 'y') + '">' + ((v.tuk.length + v.bit.length) ? 'Acil' : (v.az.length + v.yak.length) ? 'Dikkat' : 'Sorunsuz') + '</b></div>'
+    + '<div><span>Açık sorunlu satış</span><b class="' + (anlikAcik().length ? 's' : 'y') + '">' + (anlikAcik().length || 'Yok') + '</b></div></div>'
+    + '<button type="button" class="oz13-urun" data-oz13-git="urun">Ürün listesini göster ›</button><p class="oz13-not">Ürün aramak için yukarıdaki kutuya yazmanız yeterli.</p>';
+}
+function ozetCss() {
+  if (document.getElementById('oz13-css')) return; const s = document.createElement('style'); s.id = 'oz13-css';
+  s.textContent = '#admin-ozet{display:none;padding:12px 14px 96px;max-width:640px;margin:0 auto;font-family:inherit}body.oz13-ac #admin-ozet{display:block}body.oz13-ac #tab-urunler .table-wrapper,body.oz13-ac #trend-panel{display:none!important}'
+    + '.oz13-ust{display:flex;flex-direction:column;gap:2px;margin:2px 2px 12px}.oz13-ust small{font-size:.74rem;color:#5d5a63}.oz13-ust b{font-size:1.25rem;letter-spacing:-.01em}'
+    + '.oz13-hero{display:flex;gap:14px;align-items:center;background:#fff;border-radius:20px;padding:16px;box-shadow:0 8px 24px rgba(22,21,26,.10);border:1px solid #ece9e6}'
+    + '.oz13-no{flex:none;width:60px;height:60px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.7rem;font-weight:800}.oz13-hero.k .oz13-no{background:#fde8eb;color:#b00d27}.oz13-hero.s .oz13-no{background:#fdf0d5;color:#8a5200}.oz13-hero.y .oz13-no{background:#dff5e8;color:#0f6b3a}'
+    + '.oz13-tx{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}.oz13-tx b{font-size:.95rem}.oz13-tx small{font-size:.8rem;color:#5d5a63;overflow-wrap:anywhere}'
+    + '.oz13-bs{display:flex;align-items:center;gap:8px;margin:16px 2px 8px;font-size:.72rem;font-weight:800;letter-spacing:.07em;text-transform:uppercase}.oz13-bs i{width:8px;height:8px;border-radius:50%}.oz13-bs.k{color:#b00d27}.oz13-bs.k i{background:#c8102e}.oz13-bs.s{color:#8a5200}.oz13-bs.s i{background:#b86e00}.oz13-bs.y{color:#0f6b3a}.oz13-bs.y i{background:#0f6b3a}'
+    + '.oz13-sat{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:flex;gap:12px;align-items:center;background:#fff;border-radius:16px;padding:13px;margin-bottom:8px;border:1px solid #ece9e6}.oz13-sat.k{border-color:#f3c6cd}.oz13-sat.s{border-color:#f0dcb4}.oz13-sat:active{transform:scale(.99)}'
+    + '.oz13-ik{flex:none;width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center}.oz13-sat.k .oz13-ik{background:#fde8eb;color:#b00d27}.oz13-sat.s .oz13-ik{background:#fdf0d5;color:#8a5200}'
+    + '.oz13-bt{flex:none;font-size:.78rem;font-weight:800}.oz13-sat.k .oz13-bt{color:#b00d27}.oz13-sat.s .oz13-bt{color:#8a5200}'
+    + '.oz13-yol{background:#fff;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:9px;border:1px solid #ece9e6}.oz13-yol div{display:flex;justify-content:space-between;font-size:.82rem}.oz13-yol span{color:#5d5a63}.oz13-yol b.y{color:#0f6b3a}.oz13-yol b.s{color:#8a5200}.oz13-yol b.k{color:#b00d27}'
+    + '.oz13-urun{all:unset;box-sizing:border-box;width:100%;text-align:center;margin-top:14px;padding:12px;border-radius:14px;background:#16151a;color:#fff;font-weight:700;font-size:.85rem;cursor:pointer}.oz13-not{text-align:center;font-size:.72rem;color:#5d5a63;margin:8px 0 0}';
+  document.head.appendChild(s);
+}
+function ozetGorunum() {
+  try {
+    if (!ozetKurulu) return; const s = document.getElementById('search'), ac = yonetici() && !ozetKapali && !(s && s.value.trim()) && (typeof W._aktifMainTab === 'undefined' || W._aktifMainTab === 'urunler') && document.getElementById('app-content') && document.getElementById('app-content').style.display !== 'none';
+    document.body.classList.toggle('oz13-ac', !!ac); if (ac) ozetYenile(true);
+  } catch (_e) { /* görünüm */ }
+}
+let ozetSon = '';
+function ozetYenile(sessiz) {
+  try {
+    const el = document.getElementById('admin-ozet'); if (!el) return; const h = ozetHtml(); if (h !== ozetSon) { ozetSon = h; el.innerHTML = h; }
+    adminNokta();
+  } catch (_e) { /* görünüm */ }
+}
+function ozetGit(g) {
+  if (g === 'urun') { ozetKapali = true; ozetGorunum(); return; }
+  if (typeof W.openAdmin !== 'function') return;
+  Promise.resolve(W.openAdmin()).then(() => { if (g === 'uyg') { if (typeof W.switchAdminTab === 'function') W.switchAdminTab('uyg'); } else { alt = 'hesap'; sorunKisi = ''; if (typeof W.switchAdminTab === 'function') W.switchAdminTab('prim'); } }).catch(() => {});
+}
+function ozetKur() {
+  if (ozetKurulu || !yonetici()) return; const ap = document.getElementById('app-content'); if (!ap || ap.style.display === 'none') return;
+  const tp = document.getElementById('trend-panel'); if (!tp || !tp.parentNode) return;
+  ozetCss(); const d = document.createElement('div'); d.id = 'admin-ozet'; tp.parentNode.insertBefore(d, tp); ozetKurulu = true;
+  d.addEventListener('click', e => { const b = e.target.closest('[data-oz13-git]'); if (b) ozetGit(b.getAttribute('data-oz13-git')); });
+  document.addEventListener('click', e => { const b = e.target.closest('.tab-btn[data-tab]'); if (!b) return; if (b.dataset.tab === 'urunler') { ozetKapali = !!(document.body.classList.contains('oz13-ac')); setTimeout(ozetGorunum, 30); } else setTimeout(ozetGorunum, 30); }, true);
+  document.addEventListener('input', e => { if (e.target && e.target.id === 'search') { if (e.target.value.trim()) ozetKapali = false; ozetGorunum(); } });
+  setInterval(ozetGorunum, 700);
+  anlikBaslat(); ayarYukle(false).then(ozetGorunum).catch(() => {}); ozetGorunum();
+}
+setInterval(() => { try { ozetKur(); } catch (_e) { /* yoksay */ } }, 2000);
+
+W.PrimAdmin = { ozetGit, anlikTara, xlsxIndir, otoYayin, arkaPlan, ac, yenile: () => { taslak = null; return ac(modu); }, versiyon: 'V12.11' };
 
 // ── V12.7: Premium admin teması (tüm admin paneli) ───────────────────────────
 (function premiumTema() {
