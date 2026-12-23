@@ -36,6 +36,7 @@ export function varsayilanAyar() {
     kdv: 20,                                       // varsayılan KDV %
     kategoriler: JSON.parse(JSON.stringify(KATEGORILER)),   // { 'AKSESUAR': { grup, oran(%), kume?, kdv? } }
     gamKategori: { ...GAM_KATEGORI },              // { 'Blender': 'KÜÇÜK EV ALETLERİ' }
+    ozelAdetMetin: 'SCREENSAVER150ML=1',   // V13.7: satış başına, aynı üründen özel puan verilecek en çok adet (kod=adet, virgülle); fazlası normal primle
     indirimLimit: { aktif: false, genel: 5, sureDk: 30, adminDahil: false },   // V12.32: personel indirim sınırı (kampanya sonrası fiyata göre %); aşılırsa yönetici kodu gerekir
     gamlar: {},                                    // gama ÖZEL istisna (kategoriyi ezer): { 'Blender': { grup, oran(%), kdv? } }
     grupOran: { nitelikli: 0.7, verimsiz: 0.2 },   // gamı tanımsız ürünler için
@@ -275,12 +276,19 @@ export function ekstraTutar(ayar, kod, gun) {
 }
 // V12.8: bir satışın (damga) özel ürün primi — adet ile çarpılır, kalem indirimliyse aynı oranda (ozelKat) düşer; tekil modda normal kalem primi düşülür.
 export const ozelAnahtar = e => [String(e.kod || '').trim(), e.bas || '', e.bit || '', e.mod === 'tekil' ? 't' : 'e', sayiya(e.tutar)].join('|');
+export function ozelAdetSiniri(ayar, kod) {
+  const m = String((ayar && ayar.ozelAdetMetin) || '').split(/[,;\n]+/), k = String(kod || '').trim().toLocaleUpperCase('en-US');
+  for (const p of m) { const [a, b] = p.split('='); if (a && b && a.trim().toLocaleUpperCase('en-US') === k && sayiya(b) > 0) return Math.floor(sayiya(b)); }
+  return 0;
+}
 export function ozelHesap(ayar, d, gun) {
-  let ek = 0, ham = 0, dus = 0; const kir = [];
+  let ek = 0, ham = 0, dus = 0; const kir = [], kul = {};
   for (const k of (d && d.kalemler) || []) {
-    const e = ekstraTutar(ayar, k.kod, gun), adet = Number(k.adet) > 0 ? Number(k.adet) : 1, kat = k.ozelKat != null ? Number(k.ozelKat) : 1;
+    const e = ekstraTutar(ayar, k.kod, gun), adet0 = Number(k.adet) > 0 ? Number(k.adet) : 1, kat = k.ozelKat != null ? Number(k.ozelKat) : 1;
+    const lim = ozelAdetSiniri(ayar, k.kod), kk = String(k.kod || '').trim(), adet = lim > 0 ? Math.max(0, Math.min(adet0, lim - (kul[kk] || 0))) : adet0;   // V13.7: satış başına adet sınırı; fazlası normal prim
+    if (lim > 0) kul[kk] = (kul[kk] || 0) + adet;
     const toplam = (e.tutar + e.tekil) * adet; if (!(toplam > 0)) continue;
-    ham += toplam; ek += toplam * kat; if (e.tekil > 0) dus += Number(k.prim) || 0;
+    ham += toplam; ek += toplam * kat; if (e.tekil > 0) dus += (Number(k.prim) || 0) * (adet / adet0);
     e.liste.forEach(x => kir.push({ anahtar: ozelAnahtar(x), adet, tutar: sayiya(x.tutar) * adet * kat }));   // kampanya bazında etki (arşiv/analiz)
   }
   return { ek: r2(ek), ham: r2(ham), dus: r2(dus), kir };
@@ -716,14 +724,16 @@ export const ozetDocId = (ay, email) => ay + '__' + String(email).toLowerCase().
 export function sepetKocluk(sepet, ayar0, ozet, urunBul) {
   const ayar = ayarBirlestir(ayar0), liste = (sepet || []).filter(x => x && x.kod !== undefined);
   if (!liste.length) return null;
-  let ciro = 0, nit = 0, vsz = 0, prim = 0, ekstra = 0; const bugun = gunStr(Date.now());
+  let ciro = 0, nit = 0, vsz = 0, prim = 0, ekstra = 0; const bugun = gunStr(Date.now()), kulS = {};
   for (const u of liste) {
     const pr = urunBul ? urunBul(u.kod) : null, gam = u.gam || (pr && (pr['Ürün Gamı'] || pr['Urun Gami'])) || '';
     const sn = kalemSinifi(ayar, { kod: u.kod, gam, _hizmet: u._hizmet }), l = Number(u.nakit || u.fiyat) || 0;
     const net = u._projeNakit !== undefined ? Number(u._projeNakit) || 0 : Math.max(0, l - (Number(u.itemDisc) || 0));
     const kz = kdvsizYap(net, sn.kdv); ciro += kz; if (sn.grup === 'nitelikli') nit += kz; else vsz += kz;
-    const adetS = Number(u.adet) > 0 ? Number(u.adet) : 1, eS = ekstraTutar(ayar, u.kod, bugun);
-    prim += eS.tekil > 0 ? 0 : (sn.tur === 'sigorta' && sn.sabit > 0 ? sn.sabit : kz * sn.oran / 100); ekstra += (eS.tutar + eS.tekil) * adetS;
+    const adet0S = Number(u.adet) > 0 ? Number(u.adet) : 1, eS = ekstraTutar(ayar, u.kod, bugun), limS = ozelAdetSiniri(ayar, u.kod), kS = String(u.kod || '').trim();
+    const adetS = limS > 0 ? Math.max(0, Math.min(adet0S, limS - (kulS[kS] || 0))) : adet0S; if (limS > 0) kulS[kS] = (kulS[kS] || 0) + adetS;   // V13.7
+    const normal = sn.tur === 'sigorta' && sn.sabit > 0 ? sn.sabit : kz * sn.oran / 100;
+    prim += eS.tekil > 0 ? normal * (adet0S - adetS) / adet0S : normal; ekstra += (eS.tutar + eS.tekil) * adetS;
   }
   const yuzde = ciro > 0 ? nit / ciro * 100 : 0;
   const o = { ciro: r2(ciro), nitelikli: r2(nit), verimsiz: r2(vsz), nitelikliYuzde: r2(yuzde), brutPrim: r2(prim + ekstra), ekstraPrim: r2(ekstra), oneri: null };
