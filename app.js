@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V13.7-20261223-1319';
+const APP_BUILD_VERSION = 'V13.9-20261223-2013';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -2460,8 +2460,10 @@ async function loadData() {
 // firma (⌗, karlılık feragatı) ve marka (⎇, sübvansiyon) destekleri ürün Açıklama'sına kampanya söz dizimiyle eklenir;
 // prim destekleri prim ayarına (AYAR.ekstra, kaynak:'excel') eklenir. Adet limiti MAĞAZA GENELİ: Firestore destekSayac/{ID}.
 let _destekListe = [], _destekSayac = {};
-async function destekYukle() {
+const DESTEK_ONB_MS = 30 * 60000;   // V13.9: sayaç okuması cihaz başına en çok 30 dk'da bir (önceden 5 dk × tüm limitli kampanyalar = günde ~200 bin okuma)
+async function destekYukle(zorla) {
   try {
+    if (zorla !== true && _db && currentUser) { try { const c = JSON.parse(localStorage.getItem('destek-sayac-onb') || 'null'); if (c && c.o && Date.now() - c.t < DESTEK_ONB_MS && Date.now() - c.t >= 0) { _destekSayac = c.o; destekUygula(0); return; } } catch (_e) { /* önbellek yok */ } }
     // V12.123: kampanyalar önce eldeki (önbellek) sayaçlarla HEMEN uygulanır; sayaç okuması yavaşsa/başarısızsa liste boş kalmaz
     if (window.Prim && window.Prim.destekListe && window.Prim.destekListe()) destekUygula(0);
     // V12.118: tüm koleksiyon yerine yalnız adet limiti olan kampanyaların sayaçları okunur (okuma maliyeti ~%90 düşer)
@@ -2472,12 +2474,13 @@ async function destekYukle() {
       const oku = Promise.all(ids.map(async id => { try { const sn = await getDoc(doc(_db, 'destekSayac', id)); o[id] = sn.exists() ? sn.data() : { kullanilan: 0 }; } catch (_e) { /* önbellek kalır */ } }));
       await Promise.race([oku, new Promise(r => setTimeout(r, 8000))]);
       _destekSayac = o;
+      try { localStorage.setItem('destek-sayac-onb', JSON.stringify({ t: Date.now(), o })); } catch (_e) { /* yoksay */ }
     }
   } catch (e) { console.warn('destekSayac:', e && e.message); }
   destekUygula(0);
 }
-window.destekYenile = () => { destekYukle(); };
-window.destekYukleSon = () => destekYukle();   // V12.81: admin 'Uygulamalar' açılırken sayaçlar taze okunur
+window.destekYenile = () => { destekYukle(true); };
+window.destekYukleSon = () => destekYukle(true);   // V12.81: admin 'Uygulamalar' açılırken sayaçlar taze okunur
 // Satış kaydından hemen önce, kullanılan desteklerin sayaçları sunucudan taze okunur (başka cihazda yapılan satış 5 dk beklemeden görünür)
 async function destekTazele(kullanim) {
   try { if (!_db || !kullanim || !kullanim.length) return; for (const id of [...new Set(kullanim.map(x => x.id))]) { const sn = await getDoc(doc(_db, 'destekSayac', id)); _destekSayac[id] = sn.exists() ? sn.data() : { kullanilan: 0 }; } } catch (_e) { /* çevrimdışı: önbellek kalır */ }
@@ -2597,7 +2600,7 @@ window._destekIade = async (saleNo, iade) => {
         tx.set(ref, { kullanilan: Math.max(0, (Number(v.kullanilan) || 0) - a), satislar: yeniMap, t: Date.now() });
       });
     }
-    destekYukle();
+    destekYukle(true);
   } catch (e) { console.warn('destek iade:', e && e.message); }
 };
 // V13.3: sevkiyatı silinmiş/iptal/iade satışların destek adedini geri açar (eski silmeler sayacı serbest bırakmıyordu)
@@ -2615,9 +2618,9 @@ window._destekOnar = async () => {
       }); serbest.add(no);
     }
   }
-  destekYukle(); return { serbest: [...serbest] };
+  destekYukle(true); return { serbest: [...serbest] };
 };
-setInterval(() => { try { if (currentUser) { if (window.Prim && window.Prim.ayarYukle) window.Prim.ayarYukle(false).catch(() => {}); destekYukle(); } } catch (_e) { /* yoksay */ } }, 300000);
+setInterval(() => { try { if (currentUser) { if (window.Prim && window.Prim.ayarYukle) window.Prim.ayarYukle(false).catch(() => {}); if (!document.hidden) destekYukle(); } } catch (_e) { /* yoksay */ } }, 300000);
 
 // ─── TABLO ──────────────────────────────────────────────────────
 
@@ -8412,7 +8415,7 @@ let _finalizeMesgul = false, _finalizeT0 = 0;
 async function finalizeAksiyon() {
   // V11.54: kayıt sürerken basış sessizce yutulmaz (düğme "ölü" görünmesin); 25 sn'den uzun takılı kalan kilit kendiliğinden açılır
   if (_finalizeMesgul) {
-    if (Date.now() - _finalizeT0 < 25000) { try { showToast('Satış kaydediliyor, lütfen bekleyin…', 'info'); } catch (_e) { /* yoksay */ } return; }
+    if (Date.now() - _finalizeT0 < 120000) { try { showToast('Satış kaydediliyor, lütfen bekleyin…', 'info'); } catch (_e) { /* yoksay */ } return; }
     console.warn('finalizeAksiyon: önceki işlem 25 sn’den uzun sürdü, kilit açıldı');
   }
   _finalizeMesgul = true; _finalizeT0 = Date.now();
@@ -8609,6 +8612,7 @@ async function _finalizeAksiyonIc() {
         }
       }
     } catch (_e) { /* V13.6: kontrol satışı ASLA engellemez */ }
+    if (!basket.length) { try { showToast('Bu satış zaten kaydedildi (sepet boş)', 'info'); } catch (_e) { /* yoksay */ } return; }   // V13.7: yavaş cihazda kilit açılıp ikinci çağrı boş sepetle "yalnız isim" satışı yazmasın
     const saleNo = await satisNoUret(_satisNoHarf(abakusSelection, _abOdemeEk(abakusSelection)), _satisNokta);   // V11.65: AYG + mağaza + ödeme + YYMMDD + sıra + kontrol
 
     let odemeTipi = 'nakit',
@@ -8664,6 +8668,7 @@ async function _finalizeAksiyonIc() {
       localStorage.setItem(_k, JSON.stringify(_m));
     } catch (_) {}
 
+    if (!basket.length) { try { showToast('Bu satış zaten kaydedildi (sepet boş)', 'info'); } catch (_e) { /* yoksay */ } return; }   // V13.7: satış no beklerken sepet boşaldıysa boş kayıt yazma
     const saleRecord = {
       id: saleNo,
       satisNo: saleNo,
