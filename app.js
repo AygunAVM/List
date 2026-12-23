@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V13.5-20261223-0153';
+const APP_BUILD_VERSION = 'V13.6-20261223-1306';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -8597,6 +8597,18 @@ async function _finalizeAksiyonIc() {
       if (_ik === false) return;   // personel vazgeçti → indirimi düzenlesin
       _indirimDenetim = _ik;
     } catch (_e) { console.warn('indirim sınırı kontrolü:', _e && _e.message); }
+    try {   // V13.6: kaydetmeden önce destek adetlerini CANLI oku; adet bitmişse personeli uyar (sayaç cihazda eski kalmış olabilir)
+      const _dk0 = destekKullanimHesapla(basket);
+      if (_dk0.length) {
+        await destekTazele(_dk0);
+        const _ds0 = {}; _dk0.forEach(x => { _ds0[x.id] = (_ds0[x.id] || 0) + (Number(x.adet) || 1); });
+        const _as0 = Object.keys(_ds0).filter(id => { const k = window.Prim.destekKalan(_destekListe, id, _destekSayac); return k != null && k < _ds0[id]; });
+        if (_as0.length) {
+          const _ok0 = await ayConfirm('⚠️ Bu desteklerin adedi başka satışla dolmuş:\n\n' + _as0.map(id => '• ' + String(id).replace('~', ' · ')).join('\n') + '\n\nDevam ederseniz satış "sorunlu" olarak kaydedilir ve yönetici fiyat farkını size sorabilir.\n\nYine de kaydedilsin mi?');
+          if (!_ok0) return;
+        }
+      }
+    } catch (_e) { /* V13.6: kontrol satışı ASLA engellemez */ }
     const saleNo = await satisNoUret(_satisNoHarf(abakusSelection, _abOdemeEk(abakusSelection)), _satisNokta);   // V11.65: AYG + mağaza + ödeme + YYMMDD + sıra + kontrol
 
     let odemeTipi = 'nakit',

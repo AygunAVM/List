@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V13.5-20261223-0153';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V13.5-20261223-0153';
+import * as P from './prim.js?v=V13.6-20261223-1306';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V13.6-20261223-1306';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -343,8 +343,8 @@ function sorunBolumu() {
   let h = '<div class="pa2-sh"><div class="pa2-sh-ust"><div><div class="pa2-eyebrow">DİKKAT GEREKENLER</div><h3>' + (top ? top + ' satış sizi bekliyor' : 'Her şey yolunda') + '</h3><p>Primi kontrol edin: <b>✏️ Primi düzelt</b> ya da sorun yoksa <b>✓ Sorun yok</b>.</p></div><div class="pa2-sh-rak"><b>' + top + '</b><span>açık</span></div></div>'
     + '<div class="pa2-sh-alt"><span>🔴 ' + tumAcik.length + ' teslim edilmiş</span><span>🕓 ' + bekT.length + ' teslim bekliyor</span><span>✏️ ' + dzT + ' düzeltilmiş</span></div></div>';
   if (kk.length) h += '<div class="pa2-pkler">' + chip('', '', top) + kk.map(k => chip(k.email, k.ad, kSay[k.email] || kSay[String(k.email).toLowerCase()])).join('') + '</div>';
-  h += bekleyenHtml('');
   h += acikL.length ? acikL.map(sorunSatiri).join('') : (bekT.length ? '' : '<div class="pa2-bos" style="padding:16px"><div class="pa2-bos-i">🎉</div><b>Açık sorunlu satış yok</b></div>');
+  h += bekleyenHtml('');   // V13.6: teslim edilmiş sorunlu satışlar üstte, teslim bekleyenler altta
   if (dzT) h += '<button type="button" class="pa2-dzbtn" data-pa-dzliste="1">✏️ Düzeltilen satışlar <b>' + dzT + '</b><i>' + (dzListeAcik ? '▴' : '▾') + '</i></button>' + (dzListeAcik ? dzL.map(duzeltilenSatiri).join('') : '');
   return h;
 }
@@ -387,9 +387,9 @@ function sorunHtml0() {
     + '<input class="pa-giris pa2-ara" id="pa-sorun-ara" placeholder="Belge no, müşteri, personel veya ürün ara…" value="' + esc(sorunAra) + '"></details>'
     + '<div class="pa-not" style="margin:6px 2px">' + l.length + ' satış' + (topCek > 0 ? ' · toplam elle çekilen <b>' + TL(topCek) + '</b>' : '') + (sorunKisi || q ? ' · <button type="button" class="pa2-cip" data-pa-filtretemizle="1">Filtreyi temizle</button>' : '') + '</div>';
   const bek = ['acik', 'yeni', 'devam', 'anlik', 'tumu'].includes(sorunFiltre) ? bekleyenHtml(q) : '';
-  h += bek;
-  if (!l.length) return h + '<div class="pa2-bos"><div class="pa2-bos-i">✅</div><b>' + (q || sorunKisi ? 'Filtreye uyan satış yok' : sorunFiltre === 'duzeltilen' ? 'Henüz düzeltilmiş satış yok' : (sorunFiltre === 'acik' ? 'Açık sorunlu satış yok 🎉' : 'Bu türde satış yok')) + '</b><p>' + (q || sorunKisi ? '' : 'Tüm satışlar için "Tümü"nü seçip istediğiniz satırı düzeltebilirsiniz.') + '</p></div>';
+  if (!l.length) return h + '<div class="pa2-bos"><div class="pa2-bos-i">✅</div><b>' + (q || sorunKisi ? 'Filtreye uyan satış yok' : sorunFiltre === 'duzeltilen' ? 'Henüz düzeltilmiş satış yok' : (sorunFiltre === 'acik' ? 'Açık sorunlu satış yok 🎉' : 'Bu türde satış yok')) + '</b><p>' + (q || sorunKisi ? '' : 'Tüm satışlar için "Tümü"nü seçip istediğiniz satırı düzeltebilirsiniz.') + '</p></div>' + bek;
   h += '<div class="pa2-liste">' + l.slice(0, 120).map(sorunSatiri).join('') + '</div>' + (l.length > 120 ? '<p class="pa-not">İlk 120 satır gösterildi; aramayı daraltın.</p>' : '');
+  h += bek;   // V13.6: teslim bekleyen uyarılı satışlar listenin altında
   h += '<details class="pa2-det"><summary>İşaretler ne anlama geliyor?</summary><p class="pa-not">🛠 satırın fiyatı elle düşürülmüş · 🧾 Samsung/3P dış ödeme sepete eklenmiş · ⚪ satıştan prim çıkmamış · ❓ ürün gamı Ayarlar\'da yok · 📉 şirketin karşıladığı indirim (satır/alt indirim, pazarlık) ekip ortalamasından çok yüksek · 🏷 kampanya indirimi (marka karşılar) sorun sayılmaz · ✏️ yönetici primi düzeltmiş. İşaretsiz satışlar da "Tümü" ile düzeltilebilir.</p></details>';
   return h;
 }
@@ -1997,7 +1997,7 @@ let ozetD = null, ozetYukleniyor = false;
 async function ozetSonucYukle(zorla) {
   if (ozetYukleniyor || !yonetici()) return;
   const a = P.ayStr(Date.now()), c = lsGet(LS_OZ);
-  if (!zorla && c && c.v === 4 && c.ay === a && Date.now() - c.t < 3600000) { ozetD = c; return; }
+  if (!zorla && c && c.v === 5 && c.ay === a && Date.now() - c.t < 3600000) { ozetD = c; return; }
   ozetYukleniyor = true;
   try {
     await ayarYukle(false); if (!hedeflerYuklendi) await hedefleriYukle(); await kisileriYukle();
@@ -2009,8 +2009,20 @@ async function ozetSonucYukle(zorla) {
     kay.forEach(r => { const s = r.sale || {}, seen = new Set(); ((s.fiyat && s.fiyat.kalemler) || []).forEach(z => String(z.kampanya || '').split(' · ').forEach(n => { n = n.trim(); if (n && !seen.has(n)) { seen.add(n); (kamp[n] = kamp[n] || { ad: n, adet: 0 }).adet++; } })); });
     const top = (o, n) => Object.values(o).sort((x, y) => y.ciro - x.ciro).slice(0, n).map(x => ({ ad: x.ad, adet: x.adet, ciro: Math.round(x.ciro) }));
     let satilan = 0; try { const b0 = kopru(), gs = P.gunStr(Date.now()), bas0 = Date.parse(gs + 'T00:00:00+03:00'), sn0 = await b0.getDocs(b0.query(b0.collection(b0.db, 'sales'), b0.where('ts', '>=', new Date(bas0).toISOString()), b0.where('ts', '<', new Date(bas0 + 86400000).toISOString()))), sat0 = sn0.docs.map(d => ({ ...d.data(), id: d.id })).filter(x => !x.tip || x.tip === 'satis'); satilan = P.kapanisRaporu(sat0.map(x => ({ sale: x, damga: P.damgaGecerli(x.prim), teslimT: Date.parse(x.ts) })), ayar(), gs, urunBul, 'satis').toplam; } catch (_e) { satilan = null; }
+    const kmp = { T: { birlesen: { t: 0, n: 0 }, kilitli: { t: 0, n: 0 }, bagimsiz: { t: 0, n: 0 } }, G: {}, K: { uyg: { t: 0, n: 0 }, vba: { t: 0, n: 0 } }, D: { firma: 0, marka: 0 }, kalem: 0, kampKalem: 0, liste: 0, ind: 0 };
+    try {   // V13.6: kampanya yapısı — satıştaki seçili kampanyalar (⎇ birleşen · 🔒 birleşmeyen · ⌗ bağımsız); ❖ proje fiyatı kapsam dışı
+      kay.forEach(r => { const sl = r.sale; if (!sl) return;
+        (sl.urunler || []).forEach(u => { if (!u || u._projeNakit !== undefined || u._sigorta || u._hizmet) return; kmp.kalem++; kmp.liste += Number(u.nakit) || 0;
+          const cs = Array.isArray(u._campaigns) ? u._campaigns : [], sel = u._selectedCamps || {}, pk = cs.filter((c, i) => sel[i] === true), ham = pk.reduce((q, c) => q + (Number(c.tutar) || 0), 0), cd = Number(u._campDisc) || 0;
+          if (!(cd > 0) || !(ham > 0)) return; const k = cd / ham; kmp.kampKalem++; kmp.ind += cd;
+          pk.forEach(c => { const v = (Number(c.tutar) || 0) * k, tip = c.tip === 'kilitli' ? 'kilitli' : c.tip === 'bagimsiz' ? 'bagimsiz' : 'birlesen', metin = String(c.metin || ''), aile = tip === 'bagimsiz' ? (metin.trim().split(/\s+/)[0] || 'BAGIMSIZ') : String(c.grup || '?');
+            kmp.T[tip].t += v; kmp.T[tip].n++; const g = (kmp.G[aile] = kmp.G[aile] || { ad: aile, tip, t: 0, n: 0 }); g.t += v; g.n++; const kk = /kalan\s+\d+\/\d+/.test(metin) ? 'uyg' : 'vba'; kmp.K[kk].t += v; kmp.K[kk].n++; }); });
+        ((sl.fiyat && sl.fiyat.destek) || []).forEach(x => { if (x && Number(x.tutar) > 0) kmp.D[x.tur === 'marka' ? 'marka' : 'firma'] += Number(x.tutar) * (Number(x.adet) || 1); }); });
+      kmp.G = Object.values(kmp.G).sort((a, b) => b.t - a.t).slice(0, 8).map(g => ({ ...g, t: Math.round(g.t) }));
+      ['birlesen', 'kilitli', 'bagimsiz'].forEach(k => { kmp.T[k].t = Math.round(kmp.T[k].t); }); ['uyg', 'vba'].forEach(k => { kmp.K[k].t = Math.round(kmp.K[k].t); }); kmp.D.firma = Math.round(kmp.D.firma); kmp.D.marka = Math.round(kmp.D.marka); kmp.ind = Math.round(kmp.ind); kmp.liste = Math.round(kmp.liste);
+    } catch (_e) { /* kampanya analizi panoyu ASLA bozmaz */ }
     let odeme = {}; try { odeme = tahsilatToplam(kay.map(r => r.sale).filter(Boolean)); } catch (_e) { odeme = {}; }
-    ozetD = { v: 4, t: Date.now(), ay: a, satilan, odeme, gun: e.gun, gunSayisi: e.gunSayisi, bek: e.beklenenOran, toplam: e.toplamKdvsiz, hedef: e.toplamHedef, indirim: e.indirimOrani, gunluk,
+    ozetD = { v: 5, t: Date.now(), ay: a, satilan, odeme, kmp, gun: e.gun, gunSayisi: e.gunSayisi, bek: e.beklenenOran, toplam: e.toplamKdvsiz, hedef: e.toplamHedef, indirim: e.indirimOrani, gunluk,
       urunler: top(urun, 5), gamlar: top(gam, 5), kampanyalar: Object.values(kamp).sort((x, y) => y.adet - x.adet).slice(0, 6),
       kisiler: s2.kisiler.map(k => { const bgs = P.gunStr(Date.now()); let bc = 0; k.kalemler.forEach(x => { if (P.gunStr(x.t) === bgs) bc += ((x.d && x.d.kalemler) || []).reduce((q, z) => q + (Number(z.netKdvsiz) || 0), 0); }); return { ad: k.ad, em: k.email, v: Math.round(k.kdvsiz), h: Math.round(k.hedef), y: k.hedefYuzde, ind: k.indirimOrani, adet: k.satisSayisi, bg: Math.round(bc) }; }).sort((x, y) => y.v - x.v).slice(0, 12) };
     lsSet(LS_OZ, ozetD);
@@ -2064,6 +2076,22 @@ function ozetOdeme(d) {
   const top = O.reduce((a, [, v]) => a + v, 0), mx = O[0][1], ad = { 'Kart/POS': 'Kart / POS', 'Tüketici kredisi': 'Tüketici kredisi', 'Teslimde nakit': 'Teslimde nakit', 'Samsung TR': 'Samsung TR' };
   return '<div class="oz13-kart"><div class="oz13-kb">Ödeme tipleri · bu ay</div>' + O.map(([k, v]) => '<div class="oz13-pr"><span class="oz13-pa w">' + ozetKucuk(ad[k] || k) + '</span><span class="oz13-pb"><i class="y" style="width:' + (v / mx * 100).toFixed(1) + '%"></i></span><b style="width:84px">%' + Math.round(v / top * 100) + ' · ' + ozetPara(v) + '</b></div>').join('') + '<div class="oz13-alt"><span>Bu ay teslim edilen satışların tahsilat dağılımı (KDV dahil)</span></div></div>';
 }
+function ozetMarka(d) {
+  const K = d.kmp; if (!K || !K.kampKalem) return '';
+  const T = K.T, top = T.birlesen.t + T.kilitli.t + T.bagimsiz.t || 1, pc = x => (x / top * 100).toFixed(1), mx = Math.max(1, ...(K.G || []).map(g => g.t));
+  const sim = { birlesen: '⎇', kilitli: '🔒', bagimsiz: '⌗' }, kt = K.K.uyg.t + K.K.vba.t || 1, ky = Math.round(K.ind / Math.max(1, K.liste) * 100);
+  return '<div class="oz13-kart"><div class="oz13-kb">Kampanya yapısı · bu ay</div>'
+    + '<div class="oz13-mini"><div><small>Kampanyalı ürün</small><b>%' + Math.round(K.kampKalem / Math.max(1, K.kalem) * 100) + '</b><em>' + K.kampKalem + ' / ' + K.kalem + ' kalem</em></div><div><small>Toplam kampanya indirimi</small><b>' + ozetPara(K.ind) + '</b><em>liste fiyatın %' + ky + '\'i</em></div></div>'
+    + '<div class="oz13-st" role="img" aria-label="Kampanya türüne göre indirim dağılımı"><i class="y" style="width:' + pc(T.birlesen.t) + '%"></i><i class="s" style="width:' + pc(T.kilitli.t) + '%"></i><i class="b" style="width:' + pc(T.bagimsiz.t) + '%"></i></div>'
+    + '<div class="oz13-alt"><span><i style="background:#0f6b3a"></i>⎇ birleşen ' + ozetPara(T.birlesen.t) + '</span><span><i style="background:#b86e00"></i>🔒 birleşmeyen ' + ozetPara(T.kilitli.t) + '</span><span><i style="background:#2b4ea2"></i>⌗ bağımsız ' + ozetPara(T.bagimsiz.t) + '</span></div>'
+    + '<div class="oz13-kb" style="margin-top:12px">Giriş yoluna göre</div>'
+    + '<div class="oz13-pr"><span class="oz13-pa w">Uygulamalar (adetli, tarihli)</span><span class="oz13-pb"><i class="b" style="width:' + (K.K.uyg.t / Math.max(K.K.uyg.t, K.K.vba.t, 1) * 100).toFixed(1) + '%"></i></span><b style="width:84px">%' + Math.round(K.K.uyg.t / kt * 100) + ' · ' + ozetPara(K.K.uyg.t) + '</b></div>'
+    + '<div class="oz13-pr"><span class="oz13-pa w">VBA push (uzun tarihli)</span><span class="oz13-pb"><i class="y" style="width:' + (K.K.vba.t / Math.max(K.K.uyg.t, K.K.vba.t, 1) * 100).toFixed(1) + '%"></i></span><b style="width:84px">%' + Math.round(K.K.vba.t / kt * 100) + ' · ' + ozetPara(K.K.vba.t) + '</b></div>'
+    + ((K.D.firma + K.D.marka) > 0 ? '<div class="oz13-alt"><span>Destek kaynağı: Firma <b>' + ozetPara(K.D.firma) + '</b> · Marka <b>' + ozetPara(K.D.marka) + '</b></span></div>' : '')
+    + '<div class="oz13-kb" style="margin-top:12px">En çok indirim veren kampanyalar</div>'
+    + (K.G || []).map(g => '<div class="oz13-pr"><span class="oz13-pa w">' + (sim[g.tip] || '') + ' ' + ozetKucuk(g.ad) + '</span><span class="oz13-pb"><i class="' + (g.tip === 'bagimsiz' ? 'b' : g.tip === 'kilitli' ? 's' : 'y') + '" style="width:' + (g.t / mx * 100).toFixed(1) + '%"></i></span><b style="width:84px">' + ozetPara(g.t) + ' · ' + g.n + '</b></div>').join('')
+    + '<div class="oz13-alt"><span>Teslim edilen satışlar · proje (❖) fiyatları hariç · rakam kalem sayısıdır</span></div></div>';
+}
 function ozetDestek() {
   const L = ozetDestekVeri(); if (!L.length) return '';
   const say = { tuk: 0, yuk: 0, kul: 0, hic: 0 }; let tk = 0, tl = 0; const G = {};
@@ -2071,7 +2099,7 @@ function ozetDestek() {
   const n = L.length, pc = k => (say[k] / n * 100).toFixed(1), renk = p => p >= 0.9 ? 'k' : p >= 0.6 ? 's' : 'y';
   const gr = Object.values(G).sort((a, b) => b.lim - a.lim).slice(0, 6);
   const yuk = L.filter(x => x.p >= 0.75 && x.p < 1).sort((a, b) => b.p - a.p).slice(0, 6);
-  return '<div class="oz13-kart"><div class="oz13-kb">Marka sübvansiyonu · adet kullanımı</div><div class="oz13-mini"><div><small>Genel doluluk</small><b>%' + (tl ? Math.round(tk / tl * 100) : 0) + '</b><em>' + tk + ' / ' + tl + ' adet</em></div><div><small>Adet limitli sübvansiyon</small><b>' + n + '</b><em>' + say.hic + ' tanesi hiç kullanılmadı</em></div></div>'
+  return '<div class="oz13-kart"><div class="oz13-kb">Adetli destekler · kullanım (Uygulamalar)</div><div class="oz13-mini"><div><small>Genel doluluk</small><b>%' + (tl ? Math.round(tk / tl * 100) : 0) + '</b><em>' + tk + ' / ' + tl + ' adet</em></div><div><small>Adet limitli sübvansiyon</small><b>' + n + '</b><em>' + say.hic + ' tanesi hiç kullanılmadı</em></div></div>'
     + '<div class="oz13-st" role="img" aria-label="Kampanya kullanım dağılımı"><i class="k" style="width:' + pc('tuk') + '%"></i><i class="s" style="width:' + pc('yuk') + '%"></i><i class="y" style="width:' + pc('kul') + '%"></i><i class="g" style="width:' + pc('hic') + '%"></i></div>'
     + '<div class="oz13-alt"><span><i style="background:#c8102e"></i>bitti ' + say.tuk + '</span><span><i style="background:#b86e00"></i>dolmak üzere ' + say.yuk + '</span><span><i style="background:#0f6b3a"></i>kullanılıyor ' + say.kul + '</span><span><i style="background:#d9d5d1"></i>hiç ' + say.hic + '</span></div>'
     + '<div class="oz13-kb" style="margin-top:12px">Gruba göre doluluk</div>' + gr.map(g => { const p = g.lim ? g.ku / g.lim : 0; return '<div class="oz13-pr"><span class="oz13-pa w">' + ozetKucuk(g.id) + '</span><span class="oz13-pb"><i class="' + renk(p) + '" style="width:' + Math.max(p > 0 ? 3 : 0, p * 100).toFixed(1) + '%"></i></span><b class="' + renk(p) + '" style="width:84px">%' + Math.round(p * 100) + ' · ' + g.ku + '/' + g.lim + '</b></div>'; }).join('')
@@ -2093,14 +2121,14 @@ function ozetKontrol() {
   return '<div class="oz13-kart"><div class="oz13-kb">Hata kontrolü</div>' + (L.length ? L.map(x => '<button type="button" class="oz13-kt ' + x[0] + '" data-oz13-git="' + x[2] + '"><i></i><span>' + ozetKucuk(x[1]) + '</span><em>›</em></button>').join('') : '<div class="oz13-ok">✓ Kampanyalarda ve satışlarda hata görünmüyor</div>') + '</div>';
 }
 function ozetPano() {
-  const d = ozetD, tamam = d && d.v === 4 && d.ay === P.ayStr(Date.now()); let h = ozetKontrol();
-  if (tamam) h += ozetHalka(d) + ozetGunluk(d) + ozetKisiler(d) + ozetOdeme(d) + ozetDestek() + ozetKampanya() + ozetUrunler(d);
+  const d = ozetD, tamam = d && d.v === 5 && d.ay === P.ayStr(Date.now()); let h = ozetKontrol();
+  if (tamam) h += ozetHalka(d) + ozetGunluk(d) + ozetKisiler(d) + ozetOdeme(d) + ozetMarka(d) + ozetDestek() + ozetKampanya() + ozetUrunler(d);
   else h += '<div class="oz13-kart oz13-yuk">' + (ozetYukleniyor ? 'Bu ayın verileri yükleniyor…' : 'Aylık pano verisi henüz yok.') + '</div>' + ozetDestek() + ozetKampanya();
   if (d) h += '<p class="oz13-not">Veri: ' + new Date(d.t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) + ' · <button type="button" class="oz13-lnk" data-oz13-git="yenile">Yenile</button> · <button type="button" class="oz13-lnk" data-oz13-git="onar">Destek adetlerini onar</button></p>';
   return h;
 }
 function ozetPersonelHtml() {
-  const d = ozetD; if (!d || d.v !== 4 || d.ay !== P.ayStr(Date.now())) return '<div class="oz13-pp-k"><p>Veriler yükleniyor… Birkaç saniye sonra tekrar açın.</p></div>';
+  const d = ozetD; if (!d || d.v !== 5 || d.ay !== P.ayStr(Date.now())) return '<div class="oz13-pp-k"><p>Veriler yükleniyor… Birkaç saniye sonra tekrar açın.</p></div>';
   const [yy, mm] = d.ay.split('-').map(Number), n = d.gunSayisi || new Date(yy, mm, 0).getDate(), bg = Number(P.gunStr(Date.now()).slice(8, 10)), V = [];
   for (let i = 1; i <= n; i++) V.push(Number(d.gunluk[d.ay + '-' + String(i).padStart(2, '0')]) || 0);
   const topl = V.reduce((a, b) => a + b, 0), bug = V[bg - 1] || 0, gerek = d.hedef > 0 ? Math.max(0, d.hedef - (topl - bug)) / Math.max(1, n - bg + 1) : 0, hp = gerek > 0 ? Math.min(100, bug / gerek * 100) : 100;
@@ -2120,7 +2148,7 @@ function ozetPersonelHtml() {
 function ozetPersonelAc() {
   let o = document.getElementById('oz13-pp'); if (!o) { o = document.createElement('div'); o.id = 'oz13-pp'; document.body.appendChild(o); o.addEventListener('click', e => { if (e.target.closest('[data-oz13-pk]') || e.target === o) { o.style.display = 'none'; document.body.style.overflow = ''; } }); }
   o.innerHTML = '<button type="button" class="oz13-pp-x" data-oz13-pk="1">✕ Kapat</button>' + ozetPersonelHtml(); o.style.display = 'block'; document.body.style.overflow = 'hidden';
-  if (!ozetD || ozetD.v !== 4) ozetSonucYukle(false).then(() => { if (o.style.display === 'block') o.innerHTML = '<button type="button" class="oz13-pp-x" data-oz13-pk="1">✕ Kapat</button>' + ozetPersonelHtml(); });
+  if (!ozetD || ozetD.v !== 5) ozetSonucYukle(false).then(() => { if (o.style.display === 'block') o.innerHTML = '<button type="button" class="oz13-pp-x" data-oz13-pk="1">✕ Kapat</button>' + ozetPersonelHtml(); });
 }
 function ozetHtml() {
   ozetSayi = ozetVeri().acil;
@@ -2147,7 +2175,7 @@ function ozetCss() {
     + '.oz13-yol{background:#fff;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:9px;border:1px solid #ece9e6}.oz13-yol div{display:flex;justify-content:space-between;font-size:.82rem}.oz13-yol span{color:#5d5a63}.oz13-yol b.y{color:#0f6b3a}.oz13-yol b.s{color:#8a5200}.oz13-yol b.k{color:#b00d27}'
     + '.oz13-ust{flex-direction:row!important;align-items:center;justify-content:space-between}.oz13-pbtn{all:unset;cursor:pointer;background:#16151a;color:#fff;font-size:.74rem;font-weight:700;padding:7px 12px;border-radius:99px}'
     + '.oz13-chs{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 8px}.oz13-ch{font-size:.68rem;font-weight:700;background:#f1eeeb;color:#16151a;border-radius:8px;padding:3px 7px;font-variant-numeric:tabular-nums}.oz13-ch.m{background:#16151a;color:#fff}'
-    + '.oz13-st{display:flex;height:14px;border-radius:99px;overflow:hidden;background:#f1eeeb;margin:2px 0 4px}.oz13-st i{display:block;height:100%}.oz13-st i.k{background:#c8102e}.oz13-st i.s{background:#b86e00}.oz13-st i.y{background:#0f6b3a}.oz13-st i.g{background:#d9d5d1}'
+    + '.oz13-st{display:flex;height:14px;border-radius:99px;overflow:hidden;background:#f1eeeb;margin:2px 0 4px}.oz13-st i{display:block;height:100%}.oz13-st i.k{background:#c8102e}.oz13-st i.s{background:#b86e00}.oz13-st i.y{background:#0f6b3a}.oz13-st i.g{background:#d9d5d1}.oz13-st i.b{background:#2b4ea2}.oz13-pb i.b{background:#2b4ea2}'
     + '#oz13-pp{font-family:inherit;display:none;position:fixed;inset:0;z-index:99999;background:#f6f4f2;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(12px + env(safe-area-inset-top,0px)) 14px 40px}.oz13-pp-k{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:12px}.oz13-pp-x{all:unset;cursor:pointer;position:sticky;top:0;display:block;margin:0 0 8px auto;background:#16151a;color:#fff;font-size:.8rem;font-weight:700;padding:8px 14px;border-radius:99px;z-index:2}'
     + '.oz13-pp-t{font-size:1.1rem;font-weight:800;color:#16151a;text-align:center}.oz13-pp-c{background:#fff;border-radius:22px;padding:18px;border:1px solid #ece9e6;box-shadow:0 6px 20px rgba(22,21,26,.07);text-align:center}.oz13-pp-c small{display:block;font-size:.72rem;font-weight:800;letter-spacing:.08em;color:#5d5a63;margin-bottom:6px;text-align:center}.oz13-pp-c>b{display:block;font-size:2.6rem;letter-spacing:-.03em;line-height:1.1;color:#16151a}.oz13-pp-c p{margin:8px 0 0;font-size:.95rem;color:#3a3840}'
     + '.oz13-pp-b{position:relative;height:16px;background:#ece9e6;border-radius:99px;margin:12px 0 4px;overflow:visible}.oz13-pp-b i{position:absolute;left:0;top:0;bottom:0;border-radius:99px}.oz13-pp-b i.y{background:#0f6b3a}.oz13-pp-b i.k{background:#c8102e}.oz13-pp-b u{position:absolute;top:-4px;bottom:-4px;width:3px;background:#16151a;border-radius:2px}'
