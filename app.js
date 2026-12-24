@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V13.9-20261223-2013';
+const APP_BUILD_VERSION = 'V14.0-20261224-2101';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -2479,7 +2479,7 @@ async function destekYukle(zorla) {
   } catch (e) { console.warn('destekSayac:', e && e.message); }
   destekUygula(0);
 }
-window.destekYenile = () => { destekYukle(true); };
+window.destekYenile = () => { destekYukle(); };   // V14.0: ayar her yüklendiğinde çağrılır (5 dk) → ZORLAMA YOK, 30 dk önbellek geçerli
 window.destekYukleSon = () => destekYukle(true);   // V12.81: admin 'Uygulamalar' açılırken sayaçlar taze okunur
 // Satış kaydından hemen önce, kullanılan desteklerin sayaçları sunucudan taze okunur (başka cihazda yapılan satış 5 dk beklemeden görünür)
 async function destekTazele(kullanim) {

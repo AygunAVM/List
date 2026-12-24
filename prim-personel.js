@@ -6,7 +6,7 @@
 //   · Satışa damga (window.Prim.damga) — app.js yalnız bunu çağırır
 //  CSS'ini kendi içine enjekte eder. Dil: personelin anlayacağı sade Türkçe.
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V13.9-20261223-2013';
+import * as P from './prim.js?v=V14.0-20261224-2101';
 export { P };
 
 const W = window;
@@ -98,6 +98,7 @@ export function cssEkle() {
 #prim-kocluk .pk-ust{display:flex;justify-content:space-between;gap:8px;align-items:center;font-weight:700}
 #prim-kocluk .pk-oneri{margin-top:6px;padding:7px 9px;border-radius:10px;background:#fff;border:1px dashed #86efac;color:#166534}
 #prim-kocluk .pk-iyi{margin-top:6px;color:#15803d;font-weight:700}
+#prim-kocluk .pk-uyari{margin-top:6px;padding:7px 10px;border-radius:10px;background:#fff6e5;color:#8a5200;font-weight:600;font-size:.82rem}
 :root[data-theme="dark"] #prim-kocluk{background:#052e1b;border-color:#166534;color:#bbf7d0}
 :root[data-theme="dark"] #prim-kocluk .pk-oneri{background:#0a3b25;border-color:#166534;color:#bbf7d0}
 /* vitrin rozeti */
@@ -547,6 +548,7 @@ export function sepetKocluk() {
   let h = '<div class="pk-ust"><span>💡 ' + SOZLUK.koc + '</span><span>' + SOZLUK.sepetTahmin + ': <b>' + PN(PUAN(kc.brutPrim, pk)) + ' puan</b></span></div>'
     + '<div>Nitelikli satış oranı: <b>' + PY(kc.nitelikliYuzde) + '</b></div>';
   if (kc.ekstraPrim > 0) h += '<div>⭐ Bu sepette ' + SOZLUK.ozelUrun + ' var: <b>+' + PN(PUAN(kc.ekstraPrim, pk)) + ' puan</b></div>';
+  if (kc.ozelEngel) { const adetN = Number(AYAR.ozelToplamAdet) || 1; h += '<div class="pk-uyari">⭐ ' + ({ feragat: 'Destekli (indirimli) fiyat verirsen özel puan verilmez.', tek: 'Özel puanlı ürün tek başına satılırsa puan verilmez. Yanına başka ürün ekle.', adet: 'Bir satışta en çok ' + adetN + ' adet ürün özel puan getirir.' }[kc.ozelEngel] || '') + '</div>'; }   // V14.0
   if (kc.oneri) {
     const o = kc.oneri;
     h += '<div class="pk-oneri">Sepette telefon/TV gibi nitelikli sayılmayan ürün var. Yanına yaklaşık <b>' + TL(o.tutar) + '</b>\'lik ekran koruyucu, aksesuar veya sigorta eklersen nitelikli oran <b>' + PY(kc.nitelikliYuzde) + ' → ' + PY(o.nitelikliYuzdeSonra) + '</b> olur, '

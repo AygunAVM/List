@@ -36,6 +36,9 @@ export function varsayilanAyar() {
     kdv: 20,                                       // varsayılan KDV %
     kategoriler: JSON.parse(JSON.stringify(KATEGORILER)),   // { 'AKSESUAR': { grup, oran(%), kume?, kdv? } }
     gamKategori: { ...GAM_KATEGORI },              // { 'Blender': 'KÜÇÜK EV ALETLERİ' }
+    ozelDigerMin: 250,                     // V14.0: özel puan için sepette en az bu kadar (₺, KDV dahil ödenen) başka ürün olmalı; 0 = kural kapalı
+    ozelToplamAdet: 1,                     // V14.0: bir satışta özel puan verilecek TOPLAM adet (tüm ⭐ ürünler birlikte; 0 = sınırsız)
+    feragatKodlari: 'KARFERGT',            // V14.0: kâr feragati sayılan ⌗ bağımsız destek ID'leri (virgülle); Aygun (firma) destekleri zaten feragattir
     ozelAdetMetin: 'SCREENSAVER150ML=1',   // V13.7: satış başına, aynı üründen özel puan verilecek en çok adet (kod=adet, virgülle); fazlası normal primle
     indirimLimit: { aktif: false, genel: 5, sureDk: 30, adminDahil: false },   // V12.32: personel indirim sınırı (kampanya sonrası fiyata göre %); aşılırsa yönetici kodu gerekir
     gamlar: {},                                    // gama ÖZEL istisna (kategoriyi ezer): { 'Blender': { grup, oran(%), kdv? } }
@@ -84,6 +87,8 @@ export function ayarBirlestir(k) {
   o.urunler = k.urunler && typeof k.urunler === 'object' ? k.urunler : {};
   o.ekstra = Array.isArray(k.ekstra) ? k.ekstra : [];
   o.destekler = Array.isArray(k.destekler) ? k.destekler : [];   // V12.74: firma/marka destekleri (panelden)
+  o.ozelToplamAdet = k.ozelToplamAdet == null || k.ozelToplamAdet === '' ? v.ozelToplamAdet : Math.max(0, Math.floor(Number(k.ozelToplamAdet) || 0));
+  o.ozelDigerMin = k.ozelDigerMin == null || k.ozelDigerMin === '' ? v.ozelDigerMin : Math.max(0, Number(k.ozelDigerMin) || 0);
   o.parcaliKart = Number(k.parcaliKart) ? 1 : 0;   // V12.93: parçalı kart ödemesi personel için açık (1) / kapalı (0); admin her zaman görür
   o.firsatPuan = Math.max(0, Number(k.firsatPuan) || 0);   // V12.84: fırsat (takip) satışı başına puan
   o.odemeKamp = Array.isArray(k.odemeKamp) ? k.odemeKamp : [];   // V12.78: ödeme koşullu kampanyalar (kart+taksit indirimi, kredi desteği)
@@ -251,7 +256,7 @@ export function damga(sale, ayar0, urunBul) {
   }
   const listeToplam = topla(ks, k => k.liste);
   return {
-    v: 10, t: new Date().toISOString(), golgeKdv: ayar.kdv,
+    v: 10, k14: true, feragat: feragatVarMi(sale, ayar), t: new Date().toISOString(), golgeKdv: ayar.kdv,
     kalemler, listeToplam, odenenToplam: r2(netToplamHam), sepetToplam: r2(paylar.reduce((a, b) => a + b, 0)), disSayilan: disToplam > 0.005 ? disToplam : 0,
     kampInd: f ? r2(kampIndSon) : 0, personelInd: r2(personelInd), fiyatCekme, cekmeDahil,
     toplamKdvsiz: topla(kalemler, x => x.netKdvsiz),
@@ -281,17 +286,44 @@ export function ozelAdetSiniri(ayar, kod) {
   for (const p of m) { const [a, b] = p.split('='); if (a && b && a.trim().toLocaleUpperCase('en-US') === k && sayiya(b) > 0) return Math.floor(sayiya(b)); }
   return 0;
 }
-export function ozelHesap(ayar, d, gun) {
-  let ek = 0, ham = 0, dus = 0; const kir = [], kul = {};
-  for (const k of (d && d.kalemler) || []) {
+// V14.0: KÂR FERAGATI — satışta Aygun (firma) desteği ya da feragat ⌗ kampanyası (KARFERGT) seçilmişse true.
+export function feragatVarMi(sale, ayar0) {
+  try {
+    const ayar = ayar0 || {}, f = sale && sale.fiyat;
+    if (f && Array.isArray(f.destek) && f.destek.some(x => x && x.tur === 'firma' && sayiya(x.tutar) > 0)) return true;
+    if (sale && Array.isArray(sale.destekKullanim) && sale.destekKullanim.some(x => x && x.tur === 'firma')) return true;
+    const kodlar = String(ayar.feragatKodlari == null ? 'KARFERGT' : ayar.feragatKodlari).split(/[,;\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean);
+    for (const u of (sale && sale.urunler) || []) {
+      const camps = (u && u._campaigns) || [], sel = (u && u._selectedCamps) || {};
+      for (const ci of Object.keys(sel)) { const c = sel[ci] && camps[Number(ci)]; if (!c || !c.metin) continue; const id = String(c.metin).trim().split(/\s+/)[0].toUpperCase().replace(/[^A-Z0-9ÇĞİÖŞÜ_-]/g, ''); if (kodlar.includes(id)) return true; }
+    }
+  } catch (_e) { /* feragat tespiti satışı ASLA engellemez */ }
+  return false;
+}
+// V14.0 özel puan KURALLARI (yalnız k14 damgalı yeni satışlar; geçmiş satışlar değişmez):
+//  1) satışta kâr feragati varsa özel puan YOK (normal prim)  2) satışta özel üründen başka ürün yoksa özel puan YOK  3) satışta en çok ozelToplamAdet adet özel puan
+export function ozelHesap(ayar, d, gun, onceki) {   // onceki: aynı müşteriye aynı gün önceki satışlarda verilen özel puanlı adet (satışı bölerek sınırı aşmayı önler)
+  let ek = 0, ham = 0, dus = 0, engel = '', verilen = 0; const kir = [], kul = {}, K = !!(d && d.k14 === true), kal = (d && d.kalemler) || [];
+  let engelli = '';
+  if (K) {
+    if (d.feragat === true) engelli = 'feragat';
+    else if (Number(ayar.ozelDigerMin) > 0 && !kal.some(k => { const x = ekstraTutar(ayar, k.kod, gun); return k.tur !== 'sigorta' && !(x.tutar + x.tekil > 0) && Number(k.net) >= Number(ayar.ozelDigerMin); })) engelli = 'tek';
+  }
+  let kalanToplam = K && Number(ayar.ozelToplamAdet) > 0 ? Math.max(0, Math.floor(Number(ayar.ozelToplamAdet)) - (Number(onceki) || 0)) : Infinity;
+  for (const k of kal) {
     const e = ekstraTutar(ayar, k.kod, gun), adet0 = Number(k.adet) > 0 ? Number(k.adet) : 1, kat = k.ozelKat != null ? Number(k.ozelKat) : 1;
-    const lim = ozelAdetSiniri(ayar, k.kod), kk = String(k.kod || '').trim(), adet = lim > 0 ? Math.max(0, Math.min(adet0, lim - (kul[kk] || 0))) : adet0;   // V13.7: satış başına adet sınırı; fazlası normal prim
+    if (!(e.tutar + e.tekil > 0)) continue;
+    if (engelli) { engel = engelli; continue; }
+    const lim = ozelAdetSiniri(ayar, k.kod), kk = String(k.kod || '').trim();
+    let adet = lim > 0 ? Math.max(0, Math.min(adet0, lim - (kul[kk] || 0))) : adet0;   // V13.7: satış başına ürün adet sınırı; fazlası normal prim
+    if (kalanToplam !== Infinity) { const a2 = Math.min(adet, kalanToplam); if (a2 < adet) engel = engel || (Number(onceki) > 0 ? 'musteri' : 'adet'); adet = a2; kalanToplam -= a2; }
     if (lim > 0) kul[kk] = (kul[kk] || 0) + adet;
+    verilen += adet;
     const toplam = (e.tutar + e.tekil) * adet; if (!(toplam > 0)) continue;
     ham += toplam; ek += toplam * kat; if (e.tekil > 0) dus += (Number(k.prim) || 0) * (adet / adet0);
     e.liste.forEach(x => kir.push({ anahtar: ozelAnahtar(x), adet, tutar: sayiya(x.tutar) * adet * kat }));   // kampanya bazında etki (arşiv/analiz)
   }
-  return { ek: r2(ek), ham: r2(ham), dus: r2(dus), kir };
+  return { ek: r2(ek), ham: r2(ham), dus: r2(dus), kir, engel, verilen };
 }
 // V12.8: vitrin / sepet için ÜRÜN primi (₺, KDV'siz nakit × gam oranı) — Excel'deki Prim sütunu yerine PWA kendi hesaplar. Aktif tekil özel prim varsa o geçerlidir.
 export function urunPrimi(ayar0, u, gun) {
@@ -409,7 +441,8 @@ export function aySonuc({ kayitlar, ayar: ayar0, hedefler, ay, bugun, urunBul, d
   const DZ = duzeltmeler || {};
   const kisi = (em, ad) => (kisiler[em] = kisiler[em] || { email: em, ad: ad || em.split('@')[0], kesin: 0, duzeltmeSayisi: 0, duzeltmeFark: 0, satisSayisi: 0, kdvsiz: 0, nitelikli: 0, verimsiz: 0, brut: 0, ekstra: 0, ekstraKesinti: 0, liste: 0, ind: 0, kalemler: [] });
   Object.keys(H).forEach(em => kisi(em.toLowerCase(), H[em].ad));
-  for (const r of kayitlar || []) {
+  const musKul = {};   // V14.0: müşteri+gün başına verilen özel puanlı adet
+  for (const r of (kayitlar || []).slice().sort((a, b) => (Date.parse(a && a.sale && a.sale.ts) || 0) - (Date.parse(b && b.sale && b.sale.ts) || 0))) {
     const s = r.sale || {}, dz = DZ[s.id || s.satisNo || ''] || DZ[s.satisNo || ''], devir = dz && String(dz.kisi || '').trim() ? dz : null;   // V12.58: yönetici satışı başka personele devredebilir (dz.kisi)
     const em = String(devir ? devir.kisi : s.user || '').toLowerCase().trim(); if (!em) continue;
     const t = Number(r.teslimT) || Date.parse(s.ts) || 0, tg = gunStr(t); if (tg < D.bas || tg > D.bit) continue;
@@ -422,7 +455,8 @@ export function aySonuc({ kayitlar, ayar: ayar0, hedefler, ay, bugun, urunBul, d
     if (adK && !H[em]) K.ad = adK;
     K.satisSayisi++; K.kdvsiz = r2(K.kdvsiz + d.toplamKdvsiz); K.nitelikli = r2(K.nitelikli + d.nitelikliKdvsiz); K.verimsiz = r2(K.verimsiz + d.verimsizKdvsiz);
     K.brut = r2(K.brut + d.brutPrim); K.liste = r2(K.liste + d.listeToplam); K.ind = r2(K.ind + d.personelInd);
-    const oz = ozelHesap(ayar, d, gunStr(t)), dus = dz && dz.prim != null && isFinite(Number(dz.prim)) ? 0 : Math.min(oz.dus, d.brutPrim);   // yönetici düzeltmesi varsa normal prim düşülmez
+    const mk = d.k14 === true && s.telNorm ? String(s.telNorm) + '|' + gunStr(Date.parse(s.ts) || t) : '', oz = ozelHesap(ayar, d, gunStr(t), mk ? musKul[mk] || 0 : 0), dus = dz && dz.prim != null && isFinite(Number(dz.prim)) ? 0 : Math.min(oz.dus, d.brutPrim);   // yönetici düzeltmesi varsa normal prim düşülmez
+    if (mk) musKul[mk] = (musKul[mk] || 0) + (oz.verilen || 0);
     oz.kir.forEach(x => { const o = (OZK[x.anahtar] = OZK[x.anahtar] || { adet: 0, tutar: 0 }); o.adet += x.adet; o.tutar = r2(o.tutar + x.tutar); });
     K.ekstra = r2(K.ekstra + oz.ek); K.ekstraKesinti = r2((K.ekstraKesinti || 0) + (oz.ham - oz.ek)); K.brut = r2(K.brut - dus);
     K.kalemler.push({ saleNo: s.id || s.satisNo || '', devir: devir ? { eski: String(s.userAd || s.user || ''), neden: String(devir.kisiNeden || '') } : null, t, d, ekstra: oz.ek, ekDus: dus, musteri: String(s.custName || '').replace(/&amp;/g, '&') });
@@ -724,19 +758,24 @@ export const ozetDocId = (ay, email) => ay + '__' + String(email).toLowerCase().
 export function sepetKocluk(sepet, ayar0, ozet, urunBul) {
   const ayar = ayarBirlestir(ayar0), liste = (sepet || []).filter(x => x && x.kod !== undefined);
   if (!liste.length) return null;
-  let ciro = 0, nit = 0, vsz = 0, prim = 0, ekstra = 0; const bugun = gunStr(Date.now()), kulS = {};
+  let ciro = 0, nit = 0, vsz = 0, prim = 0, ekstra = 0, ozelEngel = ''; const bugun = gunStr(Date.now()), kulS = {};
+  const feragatS = feragatVarMi({ urunler: liste, destekKullanim: (() => { try { return destekKullanimi(liste, destekHazirla(ayar.destekler)); } catch (_e) { return []; } })() }, ayar);
+  const baskaUrunS = !(Number(ayar.ozelDigerMin) > 0) || liste.some(u => { const sn0 = kalemSinifi(ayar, { kod: u.kod, gam: u.gam, _hizmet: u._hizmet }), x0 = ekstraTutar(ayar, u.kod, bugun), n0 = u._projeNakit !== undefined ? Number(u._projeNakit) || 0 : Math.max(0, (Number(u.nakit || u.fiyat) || 0) - (Number(u.itemDisc) || 0)) * (Number(u.adet) > 0 ? Number(u.adet) : 1); return sn0.tur !== 'sigorta' && !(x0.tutar + x0.tekil > 0) && n0 >= Number(ayar.ozelDigerMin); });
+  let kalanS = Number(ayar.ozelToplamAdet) > 0 ? Math.floor(Number(ayar.ozelToplamAdet)) : Infinity;
   for (const u of liste) {
     const pr = urunBul ? urunBul(u.kod) : null, gam = u.gam || (pr && (pr['Ürün Gamı'] || pr['Urun Gami'])) || '';
     const sn = kalemSinifi(ayar, { kod: u.kod, gam, _hizmet: u._hizmet }), l = Number(u.nakit || u.fiyat) || 0;
     const net = u._projeNakit !== undefined ? Number(u._projeNakit) || 0 : Math.max(0, l - (Number(u.itemDisc) || 0));
     const kz = kdvsizYap(net, sn.kdv); ciro += kz; if (sn.grup === 'nitelikli') nit += kz; else vsz += kz;
     const adet0S = Number(u.adet) > 0 ? Number(u.adet) : 1, eS = ekstraTutar(ayar, u.kod, bugun), limS = ozelAdetSiniri(ayar, u.kod), kS = String(u.kod || '').trim();
-    const adetS = limS > 0 ? Math.max(0, Math.min(adet0S, limS - (kulS[kS] || 0))) : adet0S; if (limS > 0) kulS[kS] = (kulS[kS] || 0) + adetS;   // V13.7
+    let adetS = limS > 0 ? Math.max(0, Math.min(adet0S, limS - (kulS[kS] || 0))) : adet0S;   // V13.7
+    if (eS.tutar + eS.tekil > 0) { if (feragatS) { adetS = 0; ozelEngel = 'feragat'; } else if (!baskaUrunS) { adetS = 0; ozelEngel = 'tek'; } else if (kalanS !== Infinity) { const a2 = Math.min(adetS, kalanS); if (a2 < adetS) ozelEngel = ozelEngel || 'adet'; adetS = a2; kalanS -= a2; } }   // V14.0
+    if (limS > 0) kulS[kS] = (kulS[kS] || 0) + adetS;
     const normal = sn.tur === 'sigorta' && sn.sabit > 0 ? sn.sabit : kz * sn.oran / 100;
     prim += eS.tekil > 0 ? normal * (adet0S - adetS) / adet0S : normal; ekstra += (eS.tutar + eS.tekil) * adetS;
   }
   const yuzde = ciro > 0 ? nit / ciro * 100 : 0;
-  const o = { ciro: r2(ciro), nitelikli: r2(nit), verimsiz: r2(vsz), nitelikliYuzde: r2(yuzde), brutPrim: r2(prim + ekstra), ekstraPrim: r2(ekstra), oneri: null };
+  const o = { ciro: r2(ciro), nitelikli: r2(nit), verimsiz: r2(vsz), nitelikliYuzde: r2(yuzde), brutPrim: r2(prim + ekstra), ekstraPrim: r2(ekstra), ozelEngel, oneri: null };
   if (vsz > 0 && yuzde < 100) {   // IT/Elektronik var → ekran koruyucu / sigorta / aksesuar önerisi
     const ekle = Math.max(300, r2(vsz * 0.1)), aks = ayar.kategoriler && ayar.kategoriler['AKSESUAR'] ? sayiya(ayar.kategoriler['AKSESUAR'].oran) : 11, ekleKz = kdvsizYap(ekle, ayar.kdv);
     const yeni = (nit + ekleKz) / (ciro + ekleKz) * 100;
@@ -1085,28 +1124,29 @@ export function ozelSablonSatirlari(ekstra, bugun) {
   if (!act.length) return OZEL_SABLON;
   return [OZEL_SABLON[0]].concat(act.map(e => [e.kod, e.ad || '', isoGG(e.bas), isoGG(e.bit), Number(e.tutar) || 0, e.mod === 'tekil' ? 'Tekil' : 'Üstüne']));
 }
-export function destekSablonSatirlari(destekler, bugun, sayac) {
-  const act = (destekler || []).filter(d => !bitmisMi(d, bugun));
-  if (!act.length) return [DESTEK_BASLIK, ['AYGOZEL', 'Yıl bitişine özel', 'Aygun', '20263718', 2500, 3, '03.12.2026', '14.12.2026'], ['EOLSM', 'EOL ürün bitirme', 'marka', '20264845', 10500, 2, '03.12.2026', '14.12.2026']];
+export function destekSablonSatirlari(destekler, bugun, sayac, turFiltre) {   // V14.0: turFiltre 'firma' (Kâr feragati sayfası) | 'marka' | boş (hepsi)
+  const act = (destekler || []).filter(d => !bitmisMi(d, bugun) && (!turFiltre || (d.tur === 'marka' ? 'marka' : 'firma') === turFiltre));
+  if (!act.length) return [DESTEK_BASLIK, turFiltre === 'marka' ? ['EOLSM', 'EOL ürün bitirme', 'marka', '20264845', 10500, 2, '03.12.2026', '14.12.2026'] : turFiltre === 'firma' ? ['AYGESKI', 'Eski stoklu ürün', 'Aygun', '20263718', 2500, 3, '03.12.2026', '14.12.2026'] : ['AYGOZEL', 'Yıl bitişine özel', 'Aygun', '20263718', 2500, 3, '03.12.2026', '14.12.2026']];
   const bilgi = sayac !== undefined && sayac !== null;   // V12.112: kullanılan / kalan adet (yalnız bilgi; yüklemede okunmaz)
   const satir = d => { const r = [d.id, d.ad || '', d.tur === 'marka' ? 'marka' : 'Aygun', d.kod, Number(d.tutar) || 0, d.limit || '', isoGG(d.bas), isoGG(d.bit)];
     if (bilgi) { const h = sayac[destekHavuz(d.id, d.kod)], ku = Number((h && h.kullanilan) || 0), lim = Number(d.limit) || 0; r.push(ku, lim > 0 ? Math.max(0, lim - ku) : ''); } return r; };
   return [bilgi ? DESTEK_BASLIK.concat(['Kullanılan (bilgi)', 'Kalan (bilgi)']) : DESTEK_BASLIK].concat(act.map(satir));
 }
-export function destekYuklemeHazirla(rows, mevcut, bugun) {
+export function destekYuklemeHazirla(rows, mevcut, bugun, opt) {   // V14.0: opt.tur 'firma' → sayfa Kâr feragati (Tür sütunu gerekmez, hepsi firma) · 'marka' → yalnız marka
+  const sayfaAd = opt && opt.tur === 'firma' ? 'Kâr feragati' : 'Ekstra indirimler';
   const out = { liste: [], ozet: { yeni: 0, guncelle: 0, ayni: 0, hata: 0 }, hata: '', eksik: [] };
   if (!rows || !rows.length) { out.hata = 'Sayfa boş.'; return out; }
   const baslik = rows[0].map(ozNorm), bul = (...a) => baslik.findIndex(b => a.some(x => b === x || b.startsWith(x)));
   const ix = { id: bul('id'), ad: bul('ad'), tur: bul('tur'), kod: bul('urunkodu', 'kod'), tutar: bul('tutar'), lim: bul('adetlimiti', 'limit'), bas: bul('baslangic', 'bas'), bit: bul('bitis', 'bit') };
-  if (ix.id < 0 || ix.tur < 0 || ix.kod < 0 || ix.tutar < 0 || ix.bit < 0) { out.hata = 'Ekstra indirimler sayfasında başlık anlaşılamadı (ID · Ad · Tür · Ürün kodu · Tutar · Adet limiti · Başlangıç · Bitiş).'; return out; }
+  if (ix.id < 0 || (ix.tur < 0 && !(opt && opt.tur === 'firma')) || ix.kod < 0 || ix.tutar < 0 || ix.bit < 0) { out.hata = sayfaAd + ' sayfasında başlık anlaşılamadı (ID · Ad · Tür · Ürün kodu · Tutar · Adet limiti · Başlangıç · Bitiş).'; return out; }
   const mv = mevcut || [], harita = new Map(); mv.forEach((e, i) => { const k = destekAnahtar(e); if (!harita.has(k)) harita.set(k, i); });
   const gor = new Set();
   for (let r = 1; r < rows.length; r++) {
     const h = rows[r] || [], hv = c => (c < 0 ? '' : h[c]), tx = c => String(hv(c) == null ? '' : hv(c)).trim();
     if (!h.some(x => String(x == null ? '' : x).trim() !== '')) continue;
-    const id = tx(ix.id).toUpperCase().replace(/[^A-Z0-9ÇĞİÖŞÜ_-]/g, ''), tur = destekTur(tx(ix.tur)), kod = tx(ix.kod).replace(/\.0$/, ''), tutar = dsSayi(hv(ix.tutar)), limit = Math.max(0, Math.floor(dsSayi(hv(ix.lim)))), bas = ix.bas < 0 ? bugun : (ozTarih(hv(ix.bas)) || bugun), bit = ozTarih(hv(ix.bit));
+    const id = tx(ix.id).toUpperCase().replace(/[^A-Z0-9ÇĞİÖŞÜ_-]/g, ''), tur = opt && opt.tur === 'firma' ? 'firma' : destekTur(tx(ix.tur)), kod = tx(ix.kod).replace(/\.0$/, ''), tutar = dsSayi(hv(ix.tutar)), limit = Math.max(0, Math.floor(dsSayi(hv(ix.lim)))), bas = ix.bas < 0 ? bugun : (ozTarih(hv(ix.bas)) || bugun), bit = ozTarih(hv(ix.bit));
     let mesaj = '';
-    if (!id) mesaj = 'ID boş'; else if (tur !== 'firma' && tur !== 'marka') mesaj = 'Tür "Aygun" ya da "marka" olmalı'; else if (!kod) mesaj = 'Ürün kodu boş'; else if (!(tutar > 0)) mesaj = 'Tutar boş veya 0'; else if (!bit) mesaj = 'Bitiş tarihi boş/okunamadı'; else if (bit < bas) mesaj = 'Bitiş, başlangıçtan önce';
+    if (!id) mesaj = 'ID boş'; else if (tur !== 'firma' && tur !== 'marka') mesaj = 'Tür "Aygun" ya da "marka" olmalı'; else if (opt && opt.tur === 'marka' && tur === 'firma') mesaj = 'Aygun (kâr feragati) satırı "Kâr feragati" sayfasına taşınmalı'; else if (!kod) mesaj = 'Ürün kodu boş'; else if (!(tutar > 0)) mesaj = 'Tutar boş veya 0'; else if (!bit) mesaj = 'Bitiş tarihi boş/okunamadı'; else if (bit < bas) mesaj = 'Bitiş, başlangıçtan önce';
     const e = { id, ad: tx(ix.ad), tur, kod, tutar, limit, bas, bit, aktif: true }, k = destekAnahtar(e);
     if (!mesaj && gor.has(k)) mesaj = 'Aynı ID + ürün kodu dosyada iki kez';
     if (mesaj) { gor.add(k); out.liste.push({ durum: 'hata', satir: r + 1, e, mesaj }); out.ozet.hata++; continue; }   // hatalı satırın kaydı "dosyada yok" sayılmaz
@@ -1116,6 +1156,7 @@ export function destekYuklemeHazirla(rows, mevcut, bugun) {
     const o = mv[idx], ayni = Number(o.tutar) === tutar && Number(o.limit || 0) === limit && o.bas === bas && o.bit === bit && o.tur === tur && (o.ad || '') === e.ad && !o.arsiv;
     out.liste.push({ durum: ayni ? 'ayni' : 'guncelle', satir: r + 1, e, idx, onceki: { tutar: o.tutar, limit: o.limit, bas: o.bas, bit: o.bit, tur: o.tur, arsiv: !!o.arsiv } }); out.ozet[ayni ? 'ayni' : 'guncelle']++;
   }
+  if (opt && opt.tur) mv.forEach(e => { if ((e.tur === 'marka' ? 'marka' : 'firma') !== opt.tur) gor.add(destekAnahtar(e)); });   // diğer sayfanın kayıtları "dosyada yok" sayılmaz
   out.eksik = eksikBul(mv, gor, destekAnahtar, bugun);
   return out;
 }
