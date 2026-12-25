@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V14.0-20261224-2101';
+const APP_BUILD_VERSION = 'V14.1-20261225-0535';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -8410,6 +8410,16 @@ function _satisFormOku() {
   };
 }
 
+// V14.1: MÜKERRER SATIŞ UYARISI — aynı cihazda 30 dk içinde aynı telefon + aynı ürünler/adetler ikinci kez kaydedilmek istenirse sorar (yavaş bilgisayarda sayfa yenileyip yeniden girme)
+const _SON_KEY = 'aygun_son_satis', _SON_MS = 30 * 60000;
+function _mukerrerImza(tel, urunler) { return _telNorm(tel) + '|' + (urunler || []).map(u => String((u && u.kod) || '') + ':' + (Number(u && u.adet) || 1)).sort().join(','); }
+function _sonSatisBul(imza) {
+  const simdi = Date.now(); let bul = null;
+  try { (JSON.parse(localStorage.getItem(_SON_KEY) || '[]') || []).forEach(x => { if (x && x.imza === imza && simdi - x.t < _SON_MS && simdi - x.t >= 0 && (!bul || x.t > bul.t)) bul = x; }); } catch (_e) { /* yoksay */ }
+  try { const o = _obOku(); Object.keys(o).forEach(no => { const e = o[no]; if (e && e.sale && simdi - (e.t || 0) < _SON_MS && _mukerrerImza(e.sale.phone || e.sale.custPhone, e.sale.urunler) === imza && (!bul || (e.t || 0) > bul.t)) bul = { no, t: e.t || 0 }; }); } catch (_e) { /* yoksay */ }
+  return bul;
+}
+function _sonSatisYaz(imza, no) { try { const a = (JSON.parse(localStorage.getItem(_SON_KEY) || '[]') || []).filter(x => x && Date.now() - x.t < _SON_MS); a.push({ imza, no, t: Date.now() }); localStorage.setItem(_SON_KEY, JSON.stringify(a.slice(-20))); } catch (_e) { /* yoksay */ } }
 // V11.36b: çift dokunma koruması — satış/teklif kaydı sürerken ikinci basış yok sayılır (çift satış + çift sevkiyat olmasın)
 let _finalizeMesgul = false, _finalizeT0 = 0;
 async function finalizeAksiyon() {
@@ -8434,6 +8444,10 @@ async function _finalizeAksiyonIc() {
   const custName = _esc(_adHam || '-');
   const phone = (document.getElementById('cust-phone')?.value || '').trim();
   const extraNote = (document.getElementById('extra-info')?.value || '').trim();
+  try {
+    const _im = _mukerrerImza(phone, basket), _bu = _telNorm(phone) ? _sonSatisBul(_im) : null;
+    if (_bu) { const dk = Math.max(0, Math.round((Date.now() - _bu.t) / 60000)); if (!await ayConfirm('⚠️ Bu müşteriye ' + (dk < 1 ? 'az önce' : dk + ' dakika önce') + ' aynı ürünlerle satış kaydedilmiş:\n\n' + _bu.no + '\n\nAynı satış tekrar kaydedilirse ÇİFT SATIŞ ve ÇİFT SEVKİYAT oluşur.\n\nYine de kaydedilsin mi?')) return; }
+  } catch (_e) { /* uyarı satışı ASLA engellemez */ }
   const _dh = disHesap();                                                                 // V11.69: dış ödeme ayrımı
   const totalItemDisc = _dh.itemDisc;
   const nakitFiyat = _dh.listeToplam;                                                     // mağazaya ait (❖ olmayan) liste toplamı
@@ -8719,6 +8733,7 @@ async function _finalizeAksiyonIc() {
     try { if (window.Prim && window.Prim.satisKutla) window.Prim.satisKutla(saleRecord); } catch (_e) { /* V12.46: kutlama satışı ASLA engellemez */ }
     try { localStorage.setItem('aygun_sales', JSON.stringify(sales)); } catch (_e) { console.warn('aygun_sales yerel yazım:', _e.message); }   // V11.36b: depolama dolsa bile satış yarıda kesilmesin
     _obEkle(saleNo, { sale: JSON.parse(JSON.stringify(_fbSerialize(saleRecord))), svk: svk && svk.ok ? { veri: JSON.parse(JSON.stringify(svk.veri)), not: extraNote || '' } : null, gk: _gk.ok ? JSON.parse(JSON.stringify(pdfData)) : null });   // V11.61: önce yerel yedek
+    try { _sonSatisYaz(_mukerrerImza(phone, basket), saleNo); } catch (_e) { /* yoksay */ }   // V14.1
     const _salesSoz = fbSaveSale(saleRecord);
     _salesSoz.then(r => { if (r && r.ok) destekSayacIsle(saleRecord); }).catch(() => {});   // V12.66
     if (_gk.ok) { gonderimKuyrugunaEkle(saleRecord, pdfData).catch(e => { console.warn('gönderim kuyruğu:', e && e.message); try { showToast('Satış kaydedildi ama WhatsApp gönderim kuyruğuna eklenemedi.', 'warn'); } catch (_e) { /* yoksay */ } }); }
