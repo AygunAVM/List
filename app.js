@@ -232,6 +232,27 @@ if (localStorage.getItem('aygun_authmode') === '1') {
     }
   }).catch(() => {});
 }
+// V14.3: oturum çalışırken kapanırsa (belirteç yenilenemedi/iptal) personel fark etmeden satış kaydedemez hale geliyordu → net uyarı şeridi
+function _oturumKoptuSerit() {
+  try {
+    if (document.getElementById('oturum-serit')) return;
+    const b = document.createElement('div'); b.id = 'oturum-serit';
+    b.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483200;background:#b91c1c;color:#fff;padding:12px;font:600 .92rem/1.4 system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.4)';
+    const m = document.createElement('div'); m.textContent = '⚠️ Oturumunuz kapandı. Şu an satış kaydedilemez. “Yeniden giriş yap”a basıp şifrenizle girin. Kaydedilmemiş satışlar bu cihazda saklıdır, kaybolmaz.';
+    const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = 'Yeniden giriş yap';
+    bt.style.cssText = 'margin-top:8px;width:100%;min-height:42px;border-radius:8px;border:0;background:#fff;color:#b91c1c;font-weight:700;font-size:.95rem;cursor:pointer';
+    bt.addEventListener('click', () => { try { localStorage.removeItem('aygun_user'); localStorage.removeItem('aygun_authmode'); } catch (_e) { /* yoksay */ } location.reload(); });
+    b.appendChild(m); b.appendChild(bt); document.body.appendChild(b);
+  } catch (_e) { /* yoksay */ }
+}
+_auth.authStateReady().then(() => {
+  _auth.onAuthStateChanged(u => {
+    try {
+      if (!u && typeof currentUser !== 'undefined' && currentUser) _oturumKoptuSerit();
+      else if (u) { const b = document.getElementById('oturum-serit'); if (b) b.remove(); }
+    } catch (_e) { /* yoksay */ }
+  });
+}).catch(() => {});
 // ✅ Rev 8.3 — QA doğrulama etiketi: F12 konsolunda hangi build'in
 // çalıştığını hemen görmek için (bkz. index.html'deki app.js?v=... ve
 // service-worker.js'deki CACHE_VERSION ile eşleşmeli). Aynı zamanda
@@ -244,7 +265,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V14.2-20261225-0542';
+const APP_BUILD_VERSION = 'V14.3-20261225-2111';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -8068,7 +8089,7 @@ async function _obDene(saleNo) {
 }
 const _OB_SURE = 'aygun_yazim_sure';
 function _obSureYaz(k) { try { const a = JSON.parse(localStorage.getItem(_OB_SURE) || '[]'); a.push(k); localStorage.setItem(_OB_SURE, JSON.stringify(a.slice(-15))); } catch (_e) { /* yoksay */ } }
-function _obSureMetni() { try { return JSON.parse(localStorage.getItem(_OB_SURE) || '[]').slice(-8).map(k => (k.id || '') + ' ' + (k.sonunda ? 'ONAY GEÇ GELDİ ' : '') + Math.round((k.ms || 0) / 1000) + 'sn' + (k.kod ? ' ' + k.kod : '') + (k.lp ? ' LP' : '')).join('\n'); } catch (_e) { return ''; } }
+function _obSureMetni() { try { return JSON.parse(localStorage.getItem(_OB_SURE) || '[]').slice(-8).map(k => (k.id || '') + ' ' + (k.sonunda ? (k.red ? 'GEÇ RED GELDİ ' : 'ONAY GEÇ GELDİ ') : '') + Math.round((k.ms || 0) / 1000) + 'sn' + (k.kod ? ' ' + k.kod : '') + (k.lp ? ' LP' : '')).join('\n'); } catch (_e) { return ''; } }
 let _obSonBaglan = 0;
 // Takılma: yazma onayı zamanında gelmedi → (1) cihaza uzun-yoklama bayrağı (sonraki açılışta etkin), (2) bağlantıyı bir kez yeniden kur (3 dk'da en çok bir kez)
 function _obTikanma() {
@@ -8112,6 +8133,7 @@ function _obBannerGuncelle() {
     document.body.appendChild(b);
   }
   const son = o[idler[idler.length - 1]];
+  if (son && son.hata && /permission-denied|oturum-yok/.test(String(son.hata)) && (() => { try { return !_auth.currentUser; } catch (_e) { return false; } })()) { b.querySelector('#outbox-mesaj').textContent = '⚠️ ' + idler.length + ' satış gönderilmeyi bekliyor (' + idler.join(', ') + '). Oturumunuz kapalı: çıkış yapıp şifrenizle yeniden girin. Satış bu cihazda saklı, kaybolmaz. Çerez / site verisini SİLMEYİN.'; clearTimeout(_obZm); if (!_obCalisiyor) _obZm = setTimeout(() => _obTumunuDene(false), _obBekle); return; }
   b.querySelector('#outbox-mesaj').textContent = '⚠️ ' + idler.length + ' satış SUNUCUYA ULAŞMADI (' + idler.join(', ') + '). Çerez / site verisini SİLMEYİN. İnterneti kontrol edin; otomatik denenecek.' + (son && son.hata ? ' [Teknik: ' + son.hata + (son.asama ? ' · ' + son.asama : '') + ']' : '');
   clearTimeout(_obZm); if (!_obCalisiyor) _obZm = setTimeout(() => _obTumunuDene(false), _obBekle);
 }
@@ -8121,7 +8143,7 @@ async function _obOnayBekle(saleNo, salesSoz) {
   const t0 = Date.now(), lp = (() => { try { return localStorage.getItem('aygun_lp') === '1'; } catch (_e) { return false; } })();
   const s = await _obZaman(salesSoz, 5000).catch(e => ({ ok: false, kod: _obKod(e) }));
   _obSureYaz({ id: saleNo, ms: Date.now() - t0, kod: (!s || s.ok === false) ? ((s && s.kod) || 'zaman-asimi') : '', lp });
-  if (s && s.ok === false && s.kod === 'zaman-asimi') { _obTikanma(); Promise.resolve(salesSoz).then(() => _obSureYaz({ id: saleNo, ms: Date.now() - t0, sonunda: true, lp })).catch(() => {}); }   // V11.62: gecikme ölçülür + onay geç gelirse ne kadar sürdüğü kaydedilir
+  if (s && s.ok === false && s.kod === 'zaman-asimi') { _obTikanma(); Promise.resolve(salesSoz).then(r => { const bas = !(r && r.ok === false); _obSureYaz({ id: saleNo, ms: Date.now() - t0, sonunda: true, red: !bas, kod: bas ? '' : ((r && r.kod) || ''), lp }); if (bas) { const o = _obOku(); if (o[saleNo]) { o[saleNo].salesAck = true; _obYaz(o); } } }).catch(() => {}); }   // V11.62: gecikme ölçülür + onay geç gelirse ne kadar sürdüğü kaydedilir
   if (!s || s.ok === false) { ok = false; kod = (s && s.kod) || 'zaman-asimi'; }
   else {
     await _obZaman(waitForPendingWrites(_db), 4000).catch(() => { ok = false; kod = 'zaman-asimi'; });
@@ -8438,6 +8460,9 @@ async function _finalizeAksiyonIc() {
     await ayAlert('Sepet boş!');
     return;
   }
+  try {   // V14.3: oturum kapanmışsa satış sessizce reddedilmesin; sepete dokunmadan uyar
+    if (currentUser && !_auth.currentUser) { await _auth.authStateReady(); if (!_auth.currentUser) { _oturumKoptuSerit(); await ayAlert('⚠️ Oturumunuz kapanmış. Satış şu an kaydedilemez.\n\nÜstteki kırmızı şeritten “Yeniden giriş yap”a basın.'); return; } }
+  } catch (_e) { /* kontrol yapılamadıysa satışı engelleme */ }
 
   // V11.36b: düz kesme işareti (') → ’ ; ad HTML-kaçışlı saklandığı için "O&#39;Neil" görünüp PDF'te çift kaçışa düşüyordu
   const _adHam = _boslukDuzelt(document.getElementById('cust-name')?.value).replace(/'/g, '’');   // V11.36: çift boşluk temizlenir
