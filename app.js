@@ -244,7 +244,7 @@ if (localStorage.getItem('aygun_authmode') === '1') {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V14.1-20261225-0535';
+const APP_BUILD_VERSION = 'V14.2-20261225-0542';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -846,7 +846,7 @@ const _escH = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '
 function yerelKisiselTemizle() {
   _KISISEL_ANAHTARLAR.forEach(k => { try { localStorage.removeItem(k); } catch (_e) { /* yoksay */ } });
   // V12.119: prim/puan önbellekleri ('prim-...') ve analiz özetleri de çıkışta silinir (ortak cihazda sonraki kullanıcı görmesin)
-  try { ['aygun_analytics_admin', 'aygun_analytics_self', 'aygun_admin_overrides'].forEach(k => localStorage.removeItem(k)); Object.keys(localStorage).filter(k => k.indexOf('prim-') === 0).forEach(k => localStorage.removeItem(k)); } catch (_e) { /* yoksay */ }
+  try { ['aygun_analytics_admin', 'aygun_analytics_self', 'aygun_admin_overrides', 'aygun_son_satis', 'destek-sayac-onb'].forEach(k => localStorage.removeItem(k)); Object.keys(localStorage).filter(k => k.indexOf('prim-') === 0).forEach(k => localStorage.removeItem(k)); } catch (_e) { /* yoksay */ }
   try { sessionStorage.clear(); } catch (_e) { /* yoksay */ }
   try { if (window.primAdminDurdur) window.primAdminDurdur(); } catch (_e) { /* yoksay */ }   // admin uyarı tarayıcısı zamanlayıcısı
 }

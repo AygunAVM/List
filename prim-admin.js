@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.1-20261225-0535';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.1-20261225-0535';
+import * as P from './prim.js?v=V14.2-20261225-0542';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.2-20261225-0542';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -2271,7 +2271,7 @@ function ozetKur() {
   setInterval(ozetGorunum, 700);
   anlikBaslat(); ayarYukle(false).then(ozetGorunum).catch(() => {}); ozetSonucYukle(false); setInterval(() => { if (document.body.classList.contains('oz13-ac')) ozetSonucYukle(false); }, 600000); ozetGorunum();
 }
-setInterval(() => { try { ozetKur(); } catch (_e) { /* yoksay */ } }, 2000);
+const ozetKurZ = setInterval(() => { try { ozetKur(); if (ozetKurulu) clearInterval(ozetKurZ); } catch (_e) { /* yoksay */ } }, 2000);   // V14.2: kurulunca yoklama durur
 
 W.PrimAdmin = { ozetGit, anlikTara, xlsxIndir, otoYayin, arkaPlan, ac, yenile: () => { taslak = null; return ac(modu); }, versiyon: 'V12.11' };
 
