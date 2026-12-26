@@ -265,7 +265,7 @@ _auth.authStateReady().then(() => {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V14.4-20261226-0304';
+const APP_BUILD_VERSION = 'V14.5-20261226-1725';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -1253,6 +1253,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (typeof haptic === 'function') haptic(30);
     const cm = document.getElementById('cart-modal');
     if (cm) { cm.classList.remove('open'); cm.style.display='none'; }
+    try { const am = document.getElementById('admin-modal'); if (am && am.classList.contains('open') && typeof closeAdmin === 'function') closeAdmin(); } catch (_e) { /* yoksay */ }   // V14.5: yönetici paneli açıksa kapat (arkada grafik ekranı kalıyordu)
     if (typeof switchMainTab==='function') {
       // Arama kutusunu TEMİZLE — grup kodu yazmak text-search'ü de tetikler
       // ve kampanya grup adı ürün modeliyle eşleşmeyince liste boşalır.
@@ -2757,7 +2758,10 @@ document.addEventListener('click', function _activityListener(e) {
 // Debounce timer — sadece bir kez tanımlanır
 let _searchDebounce;
 
+function campAraTemizle() { const b = document.getElementById('camp-ara-bilgi'); if (b) b.remove(); filterData(); }
+window.campAraTemizle = campAraTemizle;
 function filterData() {
+  { const b = document.getElementById('camp-ara-bilgi'); if (b) b.remove(); }
   etiketBarYenile();
   // Arama kaydı (session takibi için) — debounce öncesi hemen yap
   const val = document.getElementById('search').value.trim();
@@ -2907,9 +2911,10 @@ function renderTable(searchVal) {
 
   // ── Kampanya ara filtresi ─────────────────────────────────
   // Spread kopya YAPMA — allProducts.indexOf(u) bozulur → addToBasket(-1)
-  let _campAraFiltered = false;
+  let _campAraFiltered = false, _campAraBilgi = null;
   if (_campAraFilter) {
     const { grup: cfGrup, esik: cfEsik, excludeRol } = _campAraFilter;
+    _campAraBilgi = { grup: cfGrup, esik: cfEsik };
     // Yeni format regex: "ANK -7600(3/C)"
     const campReNew = /([A-ZÇŞĞÜÖİa-zçşğüöı0-9_+&]+)\s+[-–]?\s*[\d.,]+[kK]?\s*\((\d+)\/([A-Z])\)/gi;
     data = data.filter(u => {
@@ -3059,6 +3064,16 @@ function renderTable(searchVal) {
   if (_campAraFiltered) {
     data.forEach(u => { delete u._campAraRol; });
     _campAraFiltered = false;
+    try {   // V14.5: eşik tamamlayıcı arama → ana grafik/trend alanı gizlenir, liste en üstte görünür, filtre bilgi şeridiyle açıkça gösterilir
+      const tp = document.getElementById('trend-panel'); if (tp) tp.classList.add('search-active');
+      let bar = document.getElementById('camp-ara-bilgi');
+      if (!bar) { bar = document.createElement('div'); bar.id = 'camp-ara-bilgi'; const tw = document.querySelector('#tab-urunler .table-wrapper'); if (tw && tw.parentNode) tw.parentNode.insertBefore(bar, tw); }
+      if (bar && _campAraBilgi) {
+        bar.style.cssText = 'display:flex;align-items:center;gap:10px;margin:8px 12px;padding:10px 12px;border-radius:14px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:.82rem;font-weight:600';
+        bar.innerHTML = '<span style="flex:1;min-width:0">🔍 <b>' + _esc(_campAraBilgi.grup) + '</b> · ' + (_campAraBilgi.esik > 1 ? _campAraBilgi.esik + "'li eşiği" : 'eşiği') + ' tamamlayan ürünler (' + data.length + ')</span><button type="button" onclick="campAraTemizle()" style="min-height:36px;padding:0 12px;border:0;border-radius:10px;background:#1d4ed8;color:#fff;font-weight:700;cursor:pointer;font-family:inherit">✕ Tümünü göster</button>';
+      }
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    } catch (_e) { /* yoksay */ }
   }
 
   // ── iOS: "Daha Fazla Yükle" butonu ──────────────────────────
@@ -9522,63 +9537,22 @@ function bulkPrintProposals() {
   if (!selected.length) return;
   haptic(16);
 
-  // Her teklif için PDF HTML'i oluştur, tek pencerede birleştir
-  let combinedHTML = `<!DOCTYPE html><html lang="tr"><head><meta charset="UTF-8">
-    <title>Toplu Teklif PDF</title>
-    <style>
-      body { font-family: -apple-system, sans-serif; padding: 20px; }
-      .page-break { page-break-after: always; border-top: 2px dashed #e2e8f0; margin: 32px 0; padding-top: 16px; }
-      @media print { .page-break { page-break-after: always; } }
-    </style>
-  </head><body>`;
-
+  // V14.5: her teklif tek teklif PDF'inin birebir aynısı (aynı veri + aynı stil); sayfalar arasında sayfa sonu
+  let stiller = '', govdeler = '';
   selected.forEach((p, i) => {
-    const ab = p.abakus;
-    const urunler = p.urunler || [];
-    const toplamNakit = urunler.reduce((s,u) => s + Number(u.nakit||u.fiyat||0), 0);
-    const toplamItemDisc = urunler.reduce((s,u) => s + Number(u.itemDisc||0), 0);
-    const indirimTip = p.indirimTip || 'TRY';
-    const indirimMiktar = Number(p.indirim || 0);
-    const altIndirim = indirimTip === 'TRY' ? indirimMiktar : (toplamNakit - toplamItemDisc) * indirimMiktar / 100;
-    const toplamIndirim = toplamItemDisc + altIndirim;
-    const ekIndirim = Number(p.ekIndirim || 0);
-    let odemeTipi = 'nakit', kartAdi = '', taksitSayisi = 0, aylikTaksit = 0;
-    // ✅ nakitNet = ham fiyat - satır indirimleri - alt indirim - pazarlık
-    const nakitNetHesap = toplamNakit - toplamItemDisc - altIndirim - ekIndirim;
-    let toplamOdeme = nakitNetHesap;
-    if (ab) {
-      const _o = odemeOzeti(ab, nakitNetHesap);
-      toplamOdeme = _o.toplam; odemeTipi = _o.tip;
-      if (_o.tip === 'proje') { kartAdi = _o.projeLabel; taksitSayisi = 0; aylikTaksit = 0; }
-      else { kartAdi = _o.kartAdi; taksitSayisi = _o.taksit; aylikTaksit = _o.aylik; }
-    }
-    const _topluProjeItems = (urunler||[]).filter(u => u._projeNakit !== undefined && u._projeGrup);
-    const _topluProjeLabel = _topluProjeItems.length > 0
-      ? [...new Set(_topluProjeItems.map(u => (u._projeGrup||'Proje').replace(/\s+[\d.,[\]\s]+.*$/, '').trim()))].join(' · ')
-      : '';
-    const pdfData = {
-      belgeNo:      (p.id||'').slice(-8).toUpperCase(),
-      tarih:        new Date(p.ts||Date.now()).toLocaleDateString('tr-TR'),
-      musteriIsim:  p.custName || '—',
-      telefon:      p.phone || '—',
-      satici:       _saticiAdi(p.user, p.userAd),
-      not:          p.not || '',
-      odemeTipi, kartAdi, taksitSayisi, aylikTaksit, ...pdfPesin(ab, p.odemeEk),
-      toplamOdeme, toplamIndirim, ekIndirim,
-      pazarlikNotu: p.pazarlikNotu || '',
-      projeLabel:   _topluProjeLabel,
-      sureBitis:    p.sureBitis || '',
-      urunler
-    };
-    combinedHTML += (i > 0 ? '<div class="page-break"></div>' : '');
-    // buildPremiumPDF'in body kısmını al
-    const fullHtml = buildPremiumPDF('TEKLİF FORMU', pdfData);
-    // <body>...</body> arasını çıkar
+    const fullHtml = buildPremiumPDF('TEKLİF FORMU', _teklifPdfData(p));
+    if (!stiller) stiller = (fullHtml.match(/<style[\s\S]*?<\/style>/gi) || []).join('\n');
     const bodyMatch = fullHtml.match(/<body[^>]*>([\s\S]*)<\/body>/);
-    combinedHTML += bodyMatch ? bodyMatch[1].replace(/<script[\s\S]*?<\/script>/gi, '') : `<p>${_escH(p.custName)}</p>`;
+    govdeler += (i > 0 ? '<div class="toplu-sayfa-sonu"></div>' : '') + (bodyMatch ? bodyMatch[1].replace(/<script[\s\S]*?<\/script>/gi, '') : `<p>${_escH(p.custName)}</p>`);
   });
-
-  combinedHTML += `<script>window.addEventListener('load',()=>setTimeout(()=>window.print(),400));<\/script></body></html>`;
+  const combinedHTML = `<!DOCTYPE html><html lang="tr"><head><meta charset="UTF-8">
+    <title>Toplu Teklif PDF</title>
+    ${stiller}
+    <style>
+      .toplu-sayfa-sonu { page-break-after: always; break-after: page; height: 0; margin: 28px 0; border: 0; border-top: 2px dashed #cbd5e1; }
+      @media print { .toplu-sayfa-sonu { margin: 0; border: 0; } .print-btn { display: none !important; } }
+    </style>
+  </head><body>${govdeler}<script>window.addEventListener('load',()=>setTimeout(()=>window.print(),600));<\/script></body></html>`;
   const win = window.open('', '_blank', 'width=820,height=960,scrollbars=yes');
   if (!win) { ayAlert('Popup engellendi, tarayıcı izin verin.'); return; }
   win.document.write(combinedHTML);
@@ -10599,7 +10573,9 @@ window._svkBridge = {
   }
 };
 
-function _doPrintTeklif(p) {
+function _doPrintTeklif(p) { _openPdfWindow(buildPremiumPDF('TEKLİF FORMU', _teklifPdfData(p))); }
+// V14.5: tek teklif PDF'i ve toplu PDF aynı veri kaynağını kullanır (toplu PDF eski, basitleştirilmiş hesapla ödeme tipini yanlış gösteriyordu)
+function _teklifPdfData(p) {
   const ab = p.abakus;
   const today = new Date().toLocaleDateString('tr-TR',{day:'2-digit',month:'2-digit',year:'numeric'});
   const sureTarih = p.sureBitis
@@ -10671,8 +10647,7 @@ function _doPrintTeklif(p) {
     urunler:      p.urunler || []
   };
 
-  const html = buildPremiumPDF('TEKLİF FORMU', data);
-  _openPdfWindow(html);
+  return data;
 }
 
 // ─── DEĞİŞİKLİK KONTROLÜ ────────────────────────────────────────
