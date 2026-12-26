@@ -6,7 +6,7 @@
 //   · Satışa damga (window.Prim.damga) — app.js yalnız bunu çağırır
 //  CSS'ini kendi içine enjekte eder. Dil: personelin anlayacağı sade Türkçe.
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.3-20261225-2111';
+import * as P from './prim.js?v=V14.4-20261226-0304';
 export { P };
 
 const W = window;
@@ -545,16 +545,19 @@ export function sepetKocluk() {
   cssEkle();
   if (!el) { el = document.createElement('div'); el.id = 'prim-kocluk'; alan.insertAdjacentElement('afterend', el); }
   const pk = ozetSenkron() && ozetSenkron().puanKatsayisi > 0 ? ozetSenkron().puanKatsayisi : puanKat();
-  let h = '<div class="pk-ust"><span>💡 ' + SOZLUK.koc + '</span><span>' + SOZLUK.sepetTahmin + ': <b>' + PN(PUAN(kc.brutPrim, pk)) + ' puan</b></span></div>'
-    + '<div>Nitelikli satış oranı: <b>' + PY(kc.nitelikliYuzde) + '</b></div>';
-  if (kc.ekstraPrim > 0) h += '<div>⭐ Bu sepette ' + SOZLUK.ozelUrun + ' var: <b>+' + PN(PUAN(kc.ekstraPrim, pk)) + ' puan</b></div>';
-  if (kc.ozelEngel) { const adetN = Number(AYAR.ozelToplamAdet) || 1; h += '<div class="pk-uyari">⭐ ' + ({ feragat: 'Destekli (indirimli) fiyat verirsen özel puan verilmez.', tek: 'Özel puanlı ürün tek başına satılırsa puan verilmez. Yanına başka ürün ekle.', adet: 'Bir satışta en çok ' + adetN + ' adet ürün özel puan getirir.' }[kc.ozelEngel] || '') + '</div>'; }   // V14.0
+  const ozet = '<summary class="pk-ust"><span>💡 ' + SOZLUK.koc + '</span><span class="pk-puan"><b>' + PN(PUAN(kc.brutPrim, pk)) + ' puan</b></span><i class="pk-ok" aria-hidden="true"></i></summary>';
+  let g = '<div class="pk-satir">Nitelikli satış oranı: <b>' + PY(kc.nitelikliYuzde) + '</b></div>';
+  if (kc.ekstraPrim > 0) g += '<div class="pk-satir">⭐ Bu sepette ' + SOZLUK.ozelUrun + ' var: <b>+' + PN(PUAN(kc.ekstraPrim, pk)) + ' puan</b></div>';
+  let uy = '';
+  if (kc.ozelEngel) { const adetN = Number(AYAR.ozelToplamAdet) || 1; uy = '<div class="pk-uyari">⭐ ' + ({ feragat: 'Destekli (indirimli) fiyat verirsen özel puan verilmez.', tek: 'Özel puanlı ürün tek başına satılırsa puan verilmez. Yanına başka ürün ekle.', adet: 'Bir satışta en çok ' + adetN + ' adet ürün özel puan getirir.' }[kc.ozelEngel] || '') + '</div>'; }   // V14.0
   if (kc.oneri) {
     const o = kc.oneri;
-    h += '<div class="pk-oneri">Sepette telefon/TV gibi nitelikli sayılmayan ürün var. Yanına yaklaşık <b>' + TL(o.tutar) + '</b>\'lik ekran koruyucu, aksesuar veya sigorta eklersen nitelikli oran <b>' + PY(kc.nitelikliYuzde) + ' → ' + PY(o.nitelikliYuzdeSonra) + '</b> olur, '
+    g += '<div class="pk-oneri">Sepette telefon/TV gibi nitelikli sayılmayan ürün var. Yanına yaklaşık <b>' + TL(o.tutar) + '</b>\'lik ekran koruyucu, aksesuar veya sigorta eklersen nitelikli oran <b>' + PY(kc.nitelikliYuzde) + ' → ' + PY(o.nitelikliYuzdeSonra) + '</b> olur, '
       + (o.kaynak === 'ay' ? 'aylık verimliliğin' : 'verimliliğin') + ' <b>+' + (Math.round(o.verimlilikArtis * 10) / 10).toLocaleString('tr-TR') + ' yüzde puan</b> artar' + (o.primArtis > 0 ? ' (≈ +' + PN(PUAN(o.primArtis, pk)) + ' puan)' : '') + '.</div>';
-  } else if (kc.nitelikliYuzde >= 99.5) h += '<div class="pk-iyi">Harika! Sepetin tamamen nitelikli ürünlerden oluşuyor ✅</div>';
-  el.innerHTML = h;
+  } else if (kc.nitelikliYuzde >= 99.5) g += '<div class="pk-iyi">Harika! Sepetin tamamen nitelikli ürünlerden oluşuyor ✅</div>';
+  // V14.4: tek satırlık özet, ayrıntı dokununca açılır (ürün alanı genişlesin); açık/kapalı durumu yeniden çizimde korunur
+  el.innerHTML = '<details class="pk-det"' + (W._pkAcik ? ' open' : '') + '>' + ozet + '<div class="pk-govde">' + g + '</div></details>' + uy;
+  const dt = el.querySelector('details'); if (dt) dt.addEventListener('toggle', () => { W._pkAcik = dt.open; });
 }
 
 // ── Vitrin rozeti: ürün satırında "⭐ +25 puan" ──

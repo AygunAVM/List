@@ -265,7 +265,7 @@ _auth.authStateReady().then(() => {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V14.3-20261225-2111';
+const APP_BUILD_VERSION = 'V14.4-20261226-0304';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -5057,7 +5057,8 @@ function renderCampaignPills(item, idx) {
         + `</span>`;
     }
 
-    return `<button type="button"${clickAttr} title="${_esc(camp.metin)}" `
+    const kpSinif = disabled ? 'kp-c kp-dis' : (sel && pending) ? 'kp-c kp-pen' : sel ? 'kp-c kp-sel' : 'kp-c';   // V14.4: mobil kart görünümü için durum sınıfı
+    return `<button type="button" class="${kpSinif}"${clickAttr} title="${_esc(camp.metin)}" `
       + `style="${baseStyle}${style}">`
       + (icon ? `<span style="font-size:.68rem;line-height:1">${icon}</span>` : '')
       + `<span style="margin-left:1px">${label}</span>`
@@ -5116,7 +5117,7 @@ function renderCampaignPills(item, idx) {
       + `</div>`
     : '';
 
-  return sigNot + `<div style="margin-top:4px;line-height:2">${pills}${summaryRow}</div>`;
+  return sigNot + `<div class="kp-wrap" style="margin-top:4px;line-height:2">${pills}${summaryRow}</div>`;
 }
 
 function setItemDisc(idx, val) {
@@ -5234,16 +5235,17 @@ function _buildAdminCartHTML() {
     const nakitNet    = Math.max(0, efektifFiyat - (projeAktif || hasOverride ? 0 : itemDisc));
     const hasDisc     = !projeAktif && !hasOverride && itemDisc > 0;
 
+    const _kh = renderCampaignPills(item, idx) + sigortaSecimHtml(item, idx);   // V14.4: boş kampanya hücresi mobilde gizlenir
     rows += `<tr class="${hasDisc ? 'row-has-disc' : ''}${projeAktif ? ' row-proje-aktif' : ''}${hasOverride ? ' row-override-aktif' : ''}">
-      <td style="width:30px; text-align:center;">
+      <td class="c-chk" style="width:30px; text-align:center;">
         <input type="checkbox" class="cart-item-checkbox" value="${idx}" style="width:18px; height:18px; cursor:pointer;">
       <\/td>
-      <td><span class="product-name" style="font-size:.74rem">${item.urun}</span><\/td>
-      <td class="${item.stok === 0 ? 'cart-stok-0' : ''}" style="font-size:.71rem">${item._hizmet ? '—' : item.stok}<\/td>
-      <td style="max-width:150px;vertical-align:middle">
-        ${renderCampaignPills(item, idx)}${sigortaSecimHtml(item, idx)}
+      <td class="c-urun"><span class="product-name" style="font-size:.74rem">${item.urun}</span><\/td>
+      <td class="c-stok ${item.stok === 0 ? 'cart-stok-0' : ''}" data-l="Stok" style="font-size:.71rem">${item._hizmet ? '—' : item.stok}<\/td>
+      <td class="c-kamp${_kh.trim() ? '' : ' c-bos'}" style="max-width:150px;vertical-align:middle">
+        ${_kh}
       <\/td>
-      <td style="padding:3px 5px;vertical-align:middle">
+      <td class="c-liste" data-l="Liste fiyatı" style="padding:3px 5px;vertical-align:middle">
         <div style="display:flex;align-items:center;gap:2px">
           <input type="number" class="item-nakit-override" data-idx="${idx}"
             value="${hasOverride ? item._nakitOverride : ''}"
@@ -5259,7 +5261,7 @@ function _buildAdminCartHTML() {
           ${hasOverride ? `<button onclick="setNakitOverride(${idx},'')" style="background:none;border:none;color:#f97316;cursor:pointer;padding:1px;font-size:.75rem" title="Sıfırla">✕</button>` : ''}
         </div>
       <\/td>
-      <td style="padding:4px 6px">
+      <td class="c-ind" data-l="Satır indirimi" style="padding:4px 6px">
         ${projeAktif
           ? (() => {
               // SATIR İND. kısmına indirim tutarı değil kampanya kimliği (grup) gösterilir
@@ -5280,8 +5282,8 @@ function _buildAdminCartHTML() {
           ${hasDisc ? '<button onclick="setItemDisc(' + idx + ', 0); clearAllCampaigns(' + idx + ');" style="background:none;border:none;color:#94a3b8;cursor:pointer;padding:1px;font-size:.75rem;line-height:1" title="İndirimi sıfırla">✕</button>' : ''}
         </div>`}
       <\/td>
-      <td class="cart-price${hasDisc ? ' cart-price-net' : ''}">${(hasDisc || projeAktif || hasOverride) ? fmt(nakitNet) : ''}<\/td>
-      <td><button class="remove-btn haptic-btn" onclick="removeFromBasket(${idx})">×</button><\/td>
+      <td class="cart-price c-net${hasDisc ? ' cart-price-net' : ''}" data-l="Net">${(hasDisc || projeAktif || hasOverride) ? fmt(nakitNet) : ''}<\/td>
+      <td class="c-sil"><button class="remove-btn haptic-btn" onclick="removeFromBasket(${idx})" aria-label="Ürünü sil">×</button><\/td>
     <\/tr>`;
   });
 
@@ -5315,7 +5317,7 @@ function _buildAdminCartHTML() {
     <td><\/td>
   <\/tr>`;
 
-  return `<table class="cart-table">
+  return `<table class="cart-table ct-admin">
     <thead>
       <th style="width:30px"></th><th>Ürün</th><th>Stok</th><th>Kampanya</th><th>Liste</th><th style="min-width:70px">Satır İnd.</th><th>Net</th><th></th>
     </thead>
@@ -5329,18 +5331,19 @@ function _buildUserCartHTML() {
   let rows = '';
 
   basket.forEach((item, idx) => {
+    const _kh2 = String(item.aciklama == null ? '' : item.aciklama).replace(/[-\s]/g, '') + sigortaSecimHtml(item, idx);
     rows += `<tr>
-      <td style="width:30px; text-align:center;">
+      <td class="c-chk" style="width:30px; text-align:center;">
         <input type="checkbox" class="cart-item-checkbox" value="${idx}" style="width:18px; height:18px; cursor:pointer;">
       <\/td>
-      <td><span class="product-name" style="font-size:.75rem">${item.urun}</span><\/td>
-      <td class="${item.stok === 0 ? 'cart-stok-0' : ''}">${item._hizmet ? '—' : item.stok}<\/td>
-      <td style="font-size:.65rem;color:var(--text-3);max-width:90px;word-break:break-word">${item.aciklama}${sigortaSecimHtml(item, idx)}<\/td>
-      <td class="cart-price">${fmt(item.dk)}<\/td>
-      <td class="cart-price">${fmt(item.awm)}<\/td>
-      <td class="cart-price">${fmt(item.tek)}<\/td>
-      <td class="cart-price">${fmt(item.nakit)}<\/td>
-      <td><button class="remove-btn haptic-btn" onclick="removeFromBasket(${idx})">×</button><\/td>
+      <td class="c-urun"><span class="product-name" style="font-size:.75rem">${item.urun}</span><\/td>
+      <td class="c-stok ${item.stok === 0 ? 'cart-stok-0' : ''}" data-l="Stok">${item._hizmet ? '—' : item.stok}<\/td>
+      <td class="c-kamp${_kh2.trim() ? '' : ' c-bos'}" style="font-size:.65rem;color:var(--text-3);max-width:90px;word-break:break-word">${item.aciklama}${sigortaSecimHtml(item, idx)}<\/td>
+      <td class="cart-price c-p" data-l="D.Kart">${fmt(item.dk)}<\/td>
+      <td class="cart-price c-p" data-l="4T AWM">${fmt(item.awm)}<\/td>
+      <td class="cart-price c-p" data-l="Tek Çekim">${fmt(item.tek)}<\/td>
+      <td class="cart-price c-p" data-l="Nakit">${fmt(item.nakit)}<\/td>
+      <td class="c-sil"><button class="remove-btn haptic-btn" onclick="removeFromBasket(${idx})" aria-label="Ürünü sil">×</button><\/td>
     <\/tr>`;
   });
 
@@ -5356,14 +5359,14 @@ function _buildUserCartHTML() {
 
   const tot = `<tr class="total-row">
     <td colspan="4" style="text-align:right;font-weight:700">NET TOPLAM<\/td>
-    <td class="cart-price">${fmt(t.dk - getDisc(t.dk))}<\/td>
-    <td class="cart-price">${fmt(t.awm - getDisc(t.awm))}<\/td>
-    <td class="cart-price">${fmt(t.tek - getDisc(t.tek))}<\/td>
-    <td class="cart-price">${fmt(t.nakit - discVal)}<\/td>
+    <td class="cart-price" data-l="D.Kart">${fmt(t.dk - getDisc(t.dk))}<\/td>
+    <td class="cart-price" data-l="4T AWM">${fmt(t.awm - getDisc(t.awm))}<\/td>
+    <td class="cart-price" data-l="Tek Çekim">${fmt(t.tek - getDisc(t.tek))}<\/td>
+    <td class="cart-price" data-l="Nakit">${fmt(t.nakit - discVal)}<\/td>
     <td><\/td>
   <\/tr>`;
 
-  return `<table class="cart-table">
+  return `<table class="cart-table ct-user">
     <thead>
       <th style="width:30px"></th><th>Ürün</th><th>Stok</th><th>Açıklama</th><th>D.Kart</th><th>4T AWM</th><th>Tek Çekim</th><th>Nakit</th><th></th>
     </thead>
@@ -17081,15 +17084,13 @@ function checkUpsellOpportunities() {
       <span class="bundle-pill-icon" style="color:${iconColor[s.icon]||'#6366f1'}">${s.icon||'⌗'}</span>
       <div class="bundle-pill-body">
         <span class="bundle-pill-urun">${s.urun}</span>
-        ${s.gam ? `<span class="bundle-pill-gam">${s.gam}</span>` : ''}
+        <span class="bundle-pill-gam">${s.gam ? s.gam : ''}${s.gam && s.nakit > 0 ? ' · ' : ''}${s.nakit > 0 ? '<b>' + fmt(s.nakit) + '</b>' : ''}</span>
       </div>
-      ${s.nakit > 0 ? `<span class="bundle-pill-price">${fmt(s.nakit)}</span>` : ''}
-      <span class="bundle-pill-add">＋</span>
+      <span class="bundle-pill-add" aria-hidden="true">＋</span>
     </div>`).join('');
 
   container.innerHTML = `
     <div class="bundle-bar-header">
-      <span>🎁</span>
       <span class="bundle-bar-title">Birlikte alınabilir</span>
     </div>
     <div class="bundle-pills-row">${cards}</div>`;
