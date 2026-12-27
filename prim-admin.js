@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.5-20261226-1725';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.5-20261226-1725';
+import * as P from './prim.js?v=V14.6-20261226-2342';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.6-20261226-2342';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -523,12 +523,27 @@ function sigHesapla() {
   return sigListe;
 }
 const sigSayi = () => sigListe.filter(x => x.s === 'k' || x.s === 's').length + (typeof anlikAcik === 'function' ? anlikAcik().length : 0);
-function adminNokta() {   // V12.114: ana ekrandaki Admin düğmesinde kırmızı nokta — içeride açık sorunlu satış / uyarı varsa yanar
+function primDugme() {   // V14.6: yönetici için alt çubukta ayrı 💰 Prim düğmesi (Admin düğmesinde artık tek rozet: bekleyen sipariş notu)
+  const adm = document.getElementById('tab-btn-admin'); if (!adm) return null;
+  let b = document.getElementById('tab-btn-prim');
+  if (adm.style.display === 'none') { if (b) b.style.display = 'none'; return null; }
+  if (!b) {
+    b = document.createElement('button'); b.className = 'tab-btn'; b.id = 'tab-btn-prim'; b.type = 'button'; b.title = 'Prim — yönetici'; b.style.position = 'relative';
+    b.innerHTML = '<span class="tab-icon" style="position:relative">💰</span><span class="tab-label">Prim</span>';
+    b.onclick = () => { try { Promise.resolve(window.openAdmin()).then(() => { try { window.switchAdminTab('prim'); } catch (_e) { /* */ } }); } catch (_e) { /* */ } };
+    adm.insertAdjacentElement('afterend', b);
+  }
+  b.style.display = 'flex'; return b;
+}
+function adminNokta() {   // V14.6: sorunlu satış / uyarı sayısı artık Prim düğmesinde (eskiden Admin düğmesinde ikinci rozetti)
   try {
-    let oz = 0; try { oz = ozetKurulu ? ozetVeri().acil : 0; } catch (_e) { /* */ } const n = Math.max(sigSayi(), anlikAcik().length + (sonuc ? sorunSayisi() : 0), oz), ic = document.querySelector('#tab-btn-admin .tab-icon'); if (!ic) return;
+    const eski = document.querySelector('#tab-btn-admin #admin-nokta'); if (eski) eski.remove();
+    const pb = primDugme(); if (!pb) return;
+    let oz = 0; try { oz = ozetKurulu ? ozetVeri().acil : 0; } catch (_e) { /* */ } const n = Math.max(sigSayi(), anlikAcik().length + (sonuc ? sorunSayisi() : 0), oz), ic = pb.querySelector('.tab-icon'); if (!ic) return;
     let d = document.getElementById('admin-nokta');
+    pb.title = n ? 'Prim — ' + n + ' sorunlu satış / uyarı' : 'Prim';
     if (!n) { if (d) d.remove(); return; }
-    if (!d) { d = document.createElement('span'); d.id = 'admin-nokta'; d.style.cssText = 'position:absolute;top:-5px;right:-9px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#ef4444;color:#fff;font-size:.62rem;font-weight:800;line-height:17px;text-align:center;box-shadow:0 0 0 2px #fff,0 0 10px rgba(239,68,68,.7);animation:paNokta 1.6s ease-in-out infinite'; ic.appendChild(d); if (!document.getElementById('pa-nokta-css')) { const st = document.createElement('style'); st.id = 'pa-nokta-css'; st.textContent = '@keyframes paNokta{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}@media (prefers-reduced-motion:reduce){#admin-nokta{animation:none!important}}'; document.head.appendChild(st); } }
+    if (!d) { d = document.createElement('span'); d.id = 'admin-nokta'; d.style.cssText = 'position:absolute;top:-7px;right:-13px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#ef4444;color:#fff;font-size:.62rem;font-weight:800;line-height:17px;text-align:center;box-shadow:0 0 0 2px #fff,0 0 10px rgba(239,68,68,.7);animation:paNokta 1.6s ease-in-out infinite'; ic.appendChild(d); if (!document.getElementById('pa-nokta-css')) { const st = document.createElement('style'); st.id = 'pa-nokta-css'; st.textContent = '@keyframes paNokta{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}@media (prefers-reduced-motion:reduce){#admin-nokta{animation:none!important}}'; document.head.appendChild(st); } }
     d.textContent = n > 99 ? '99+' : String(n);
   } catch (_e) { /* görünüm süsü */ }
 }
@@ -2234,7 +2249,7 @@ function ozetCss() {
 }
 function ozetGorunum() {
   try {
-    if (!ozetKurulu) return; const s = document.getElementById('search'), ac = yonetici() && !ozetKapali && !(s && s.value.trim()) && (typeof W._aktifMainTab === 'undefined' || W._aktifMainTab === 'urunler') && document.getElementById('app-content') && document.getElementById('app-content').style.display !== 'none';
+    if (!ozetKurulu) return; const s = document.getElementById('search'), ac = yonetici() && !ozetKapali && !(s && s.value.trim()) && !W._campAraAktif && (typeof W._aktifMainTab === 'undefined' || W._aktifMainTab === 'urunler') && document.getElementById('app-content') && document.getElementById('app-content').style.display !== 'none';
     document.body.classList.toggle('oz13-ac', !!ac); if (ac) ozetYenile(true);
   } catch (_e) { /* görünüm */ }
 }

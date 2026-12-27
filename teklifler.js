@@ -67,7 +67,11 @@
 .tkl-3p{margin-top:4px;display:inline-block;font-size:.64rem;font-weight:700;background:#f5f3ff;color:#6d28d9;border-radius:6px;padding:2px 7px}
 .tkl-top{background:linear-gradient(135deg,rgba(168,128,31,.10),rgba(127,127,127,.05));padding:10px 12px;display:grid;gap:3px;font-size:.78rem;font-variant-numeric:tabular-nums}
 .tkl-top div{display:flex;justify-content:space-between;gap:10px}
-.tkl-top .tkl-gt{font-weight:800;font-size:.95rem;border-top:1px dashed rgba(127,127,127,.4);padding-top:6px;margin-top:3px}
+.tkl-top .tkl-gt{font-weight:800;font-size:1.08rem;border-top:1px dashed rgba(127,127,127,.4);padding-top:7px;margin-top:4px;align-items:baseline}
+.tkl-top .tkl-gt span:last-child{font-size:1.2rem;letter-spacing:-.01em}
+.tkl-top .tkl-plan{font-size:.72rem;font-weight:600;opacity:.8;text-align:right;display:block}
+.tkl-top .tkl-plan i{font-style:normal;opacity:.7;font-weight:500}
+.proposal-action-bar .pact-label{display:inline!important}
 .tkl-top .tkl-ek{opacity:.75}
 .tkl-top .tkl-ind{color:#15803d}
 .tkl-top .tkl-fm{color:#6d28d9;font-weight:700}
@@ -98,15 +102,25 @@
       return '<div class="tkl-u"><div class="tkl-ad">' + esc(x.urun) + (x.adet > 1 ? ' <small>' + x.adet + ' adet</small>' : '') + (cl ? '<div style="margin-top:3px;line-height:1.7">' + cl + '</div>' : '') + p3 + '</div>'
         + '<div class="tkl-fy">' + (x.indirim > 0 && !x.proje ? '<s>' + TL(x.liste) + '</s>' : '') + '<b>' + TL(x.net) + '</b></div></div>';
     }).join('');
+    // V14.6: ANLAŞILAN TUTAR = müşterinin ödeyeceği toplam (Sepet/Abaküs ile aynı). Kart/taksit varsa vade farkı dahil tutar gösterilir; nakit karşılığı yalnız yöneticiye.
     const alt = altToplam(k), ind = sayi((Number(p.indirim) || 0) + (Number(p.ekIndirim) || 0)), nak = sayi(p.nakit);
-    const yon = !!X.isAdmin;   // vade farkı yalnız yönetici görür; personele fiyatlar nakit esasıyla, şişirilmeden gösterilir
-    const fark = yon && nak > 0 ? sayi(nak - (alt - ind)) : 0;
+    const yon = !!X.isAdmin;
     const firma = sayi(dis.reduce((s, d) => s + (Number(d.tutar) || 0), 0));
+    const nakitK = Math.max(0, sayi(alt - ind));                       // standart nakit karşılığı
+    const genel = (nak > 0 || firma > 0) ? sayi(nak + firma) : nakitK;   // anlaşılan genel toplam (mağaza + 3P)
+    const fark = sayi(genel - nakitK);                                  // + : vade farkı / ek, − : başka düzeltme
+    const ab = p.abakus && p.abakus.type !== 'proje' ? p.abakus : null, tks = ab ? Number(ab.taksit) || 0 : 0;
     let top = '<div class="tkl-top"><div><span>Alt toplam · ' + k.length + ' ürün</span><span>' + TL(alt) + '</span></div>';
     if (ind > 0) top += '<div class="tkl-ind"><span>İndirim' + (p.pazarlikNotu ? ' · ' + esc(p.pazarlikNotu) : '') + '</span><span>− ' + TL(ind) + '</span></div>';
-    if (Math.abs(fark) >= 1) top += '<div class="tkl-ek"><span>' + (fark > 0 ? 'Vade farkı / ek' : 'Diğer düzeltme') + '</span><span>' + (fark > 0 ? '+ ' : '− ') + TL(Math.abs(fark)) + '</span></div>';
-    if (nak > 0) top += '<div class="tkl-gt"><span>Teklif toplamı' + (yon ? '' : ' (nakit)') + '</span><span>' + TL(yon ? nak : Math.max(0, alt - ind)) + '</span></div>';
-    if (firma > 0) top += '<div class="tkl-fm"><span>Mağazaya ' + TL(Math.max(0, (Number(p.magazaTutar) || nak - firma))) + '</span><span>Firmaya (3P) ' + TL(firma) + '</span></div>';
+    else if (ind < -0.5) top += '<div class="tkl-ek"><span>Fiyat artışı (anlaşma)</span><span>+ ' + TL(-ind) + '</span></div>';
+    if (yon && Math.abs(fark) >= 1 && ab) top += '<div class="tkl-ek"><span>' + (fark > 0 ? 'Vade farkı / ek' : 'Diğer düzeltme') + '</span><span>' + (fark > 0 ? '+ ' : '− ') + TL(Math.abs(fark)) + '</span></div>';
+    if (genel > 0) top += '<div class="tkl-gt"><span>🤝 Anlaşılan tutar</span><span>' + TL(genel) + '</span></div>';
+    if (ab && tks >= 1 && nak > 0) {
+      const kartK = sayi(Number(ab.kartTutar) > 0 ? ab.kartTutar : nak), pes = sayi(ab.pesin), aylik = Number(ab.aylik) > 0 ? Number(ab.aylik) : Math.ceil(kartK / tks);
+      top += '<div class="tkl-plan">💳 ' + esc(ab.kart || ab.label || 'Kart') + ' · ' + (pes > 0 ? 'peşin ' + TL(pes) + ' + ' : '') + (tks > 1 ? tks + ' taksit × ' + TL(aylik) : 'tek çekim') + (!yon && fark >= 1 ? ' <i>(vade dahil)</i>' : '') + '</div>';
+    } else if (!firma && !projeOdeme && nak > 0) top += '<div class="tkl-plan">💵 Nakit / EFT</div>';
+    if (yon && ab && Math.abs(fark) >= 1) top += '<div class="tkl-ek"><span>Nakit karşılığı</span><span>' + TL(nakitK) + '</span></div>';
+    if (firma > 0) top += '<div class="tkl-fm"><span>Mağazaya ' + TL(Math.max(0, (Number(p.magazaTutar) || nak))) + '</span><span>Firmaya (3P) ' + TL(firma) + '</span></div>';
     else if (projeOdeme) top += '<div class="tkl-fm"><span>❖ Ödeme firmaya (3P) yapılır</span><span></span></div>';
     top += '</div>';
     const odk = p.abakus && p.abakus.odemeInd > 0 ? '<div class="tkl-pn">💳 Ödeme kampanyası' + (X.isAdmin ? ' −' + X.fmt(p.abakus.odemeInd) + ' · ' + esc(p.abakus.kart || '') + ' ' + (p.abakus.taksit || '') + ' taksit' : '') + '</div>' : '';
@@ -118,7 +132,7 @@
     const tr = d => new Date(d).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit' }) + ' ' + new Date(d).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
     return '<details class="prop-prev"><summary>📜 Önceki teklifler (' + L.length + ')</summary>' + L.map(o => {
       const k = Array.isArray(o.kalem) ? o.kalem : [];
-      return '<details class="pv-rev"><summary><span>' + tr(o.ts) + ' · <b>' + esc(String(o.user || '').split('@')[0]) + '</b></span><span>' + ((X && X.isAdmin ? o.tutar : (o.altToplam || o.tutar)) ? TL(X && X.isAdmin ? o.tutar : (o.altToplam || o.tutar)) : (o.adet + ' ürün')) + '</span></summary>'
+      return '<details class="pv-rev"><summary><span>' + tr(o.ts) + ' · <b>' + esc(String(o.user || '').split('@')[0]) + '</b></span><span>' + ((o.tutar || o.altToplam) ? TL(o.tutar || o.altToplam) : (o.adet + ' ürün')) + '</span></summary>'
         + (k.length ? k.map(x => '<div class="pv-sat"><span>' + esc(x.urun) + (x.proje ? ' ❖' : '') + '</span><span>' + TL(x.net) + '</span></div>').join('') + '<div class="pv-alt"><span>Alt toplam</span><span>' + TL(o.altToplam || k.reduce((s, x) => s + x.net, 0)) + '</span></div>' : '<div class="pv-sat"><span>' + esc(o.urun || '') + '</span><span>' + o.adet + ' ürün</span></div>')
         + (o.odeme ? '<div class="pv-not">💳 ' + esc(o.odeme) + '</div>' : '') + (o.not ? '<div class="pv-not">📝 ' + esc(o.not) + '</div>' : '') + '</details>';
     }).join('') + '</details>';
@@ -263,5 +277,5 @@
   }
   }
 
-  W.Teklifler = { kart, waGovde, kalemler, altToplam, projeKontrol, ozet, surum: 'V12.86' };
+  W.Teklifler = { kart, waGovde, kalemler, altToplam, projeKontrol, ozet, surum: 'V14.6' };
 })(window);

@@ -265,7 +265,7 @@ _auth.authStateReady().then(() => {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V14.5-20261226-1725';
+const APP_BUILD_VERSION = 'V14.6-20261226-2342';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -828,7 +828,7 @@ function dataUrl(file) {
 let allProducts     = [];
 let allRates        = [];
 let basket          = JSON.parse(localStorage.getItem('aygun_basket')) || [];
-let _campAraFilter  = null; // { grup, esik, excludeRol } — camp-ara-btn filtresi
+let _campAraFilter  = null; // { grup, esik, excludeRol } — camp-ara-btn filtresi (V14.6: kullanıcı kapatana / yeni arama yazana dek KALICI)
 let discountAmount  = 0, discountType = 'TRY';
 // V11.30: şifre/hash alanları bellekte ve localStorage'da tutulmaz (yalnız giriş doğrulamasında kullanılır)
 function _sifresiz(u) { if (!u || typeof u !== 'object') return u; const r = { ...u }; delete r.Sifre; delete r.SifreHash; delete r.Hash; return r; }
@@ -1243,34 +1243,17 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('click', function(e) {
     const btn = e.target.closest('.camp-ara-btn');
     if (!btn) return;
-    e.stopPropagation();
+    e.stopPropagation(); e.preventDefault();   // V14.6: pill'in kendi onclick'i (toggleCampaign) çalışmasın → seçim bozulmaz
     const grup       = btn.dataset.grup      || '';
     const esik       = parseInt(btn.dataset.esik || '2');
     const excludeRol = btn.dataset.excludeRol || '';
     if (!grup) return;
-    _campAraFilter = { grup, esik, excludeRol };
-    // Haptic + sepeti kapat
     if (typeof haptic === 'function') haptic(30);
     const cm = document.getElementById('cart-modal');
     if (cm) { cm.classList.remove('open'); cm.style.display='none'; }
-    try { const am = document.getElementById('admin-modal'); if (am && am.classList.contains('open') && typeof closeAdmin === 'function') closeAdmin(); } catch (_e) { /* yoksay */ }   // V14.5: yönetici paneli açıksa kapat (arkada grafik ekranı kalıyordu)
-    if (typeof switchMainTab==='function') {
-      // Arama kutusunu TEMİZLE — grup kodu yazmak text-search'ü de tetikler
-      // ve kampanya grup adı ürün modeliyle eşleşmeyince liste boşalır.
-      const s = document.getElementById('search');
-      if (s) s.value = '';
-      switchMainTab('urunler');
-      setTimeout(function(){ if(typeof filterData==='function') filterData(); }, 60);
-    } else {
-      if (typeof _aktifMainTab!=='undefined') _aktifMainTab='urunler';
-      const tu=document.getElementById('tab-urunler'), tt=document.getElementById('tab-trend');
-      if(tu) tu.style.display='block'; if(tt) tt.style.display='none';
-      setTimeout(function(){
-        const s=document.getElementById('search'); if(s) s.value='';
-        if(typeof filterData==='function') filterData();
-      }, 60);
-    }
-  });
+    try { const am = document.getElementById('admin-modal'); if (am && am.classList.contains('open') && typeof closeAdmin === 'function') closeAdmin(); } catch (_e) { /* yoksay */ }
+    campAraBaslat(grup, esik, excludeRol);
+  }, true);
 
 
   const passInput = document.getElementById('pass-input');
@@ -2758,13 +2741,25 @@ document.addEventListener('click', function _activityListener(e) {
 // Debounce timer — sadece bir kez tanımlanır
 let _searchDebounce;
 
-function campAraTemizle() { const b = document.getElementById('camp-ara-bilgi'); if (b) b.remove(); filterData(); }
+try { Object.defineProperty(window, '_campAraAktif', { get: () => !!_campAraFilter, configurable: true }); } catch (_e) { /* yoksay */ }   // V14.6: yönetici panosu (prim-admin ozetGorunum) eşik listesi açıkken kendini göstermez
+function campAraBaslat(grup, esik, excludeRol) {   // V14.6: zamanlayıcısız, sırayla: filtre → ürünler sekmesi → arama kutusu boş → liste hemen çizilir
+  _campAraFilter = { grup, esik, excludeRol };
+  const s = document.getElementById('search'); if (s) s.value = '';
+  const clr = document.getElementById('search-clear-btn'); if (clr) clr.style.display = 'none';
+  clearTimeout(_searchDebounce);
+  if (typeof switchMainTab === 'function') switchMainTab('urunler');
+  try { const tp = document.getElementById('trend-panel'); if (tp) tp.classList.add('search-active'); } catch (_e) { /* yoksay */ }   // ana grafik/özet alanı gizli: liste en üstte görünür
+  renderTable('');
+  try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (_e) { /* yoksay */ }
+}
+window.campAraBaslat = campAraBaslat;
+function campAraTemizle() { _campAraFilter = null; const b = document.getElementById('camp-ara-bilgi'); if (b) b.remove(); filterData(); }
 window.campAraTemizle = campAraTemizle;
 function filterData() {
-  { const b = document.getElementById('camp-ara-bilgi'); if (b) b.remove(); }
   etiketBarYenile();
   // Arama kaydı (session takibi için) — debounce öncesi hemen yap
   const val = document.getElementById('search').value.trim();
+  if (val.length > 0) { _campAraFilter = null; const b = document.getElementById('camp-ara-bilgi'); if (b) b.remove(); }   // V14.6: kullanıcı kendi aramasını yazdı → eşik filtresi biter
 
   // Clear butonu görünürlüğü
   const clrBtn = document.getElementById('search-clear-btn');
@@ -2776,7 +2771,7 @@ function filterData() {
   // Trend panel: arama başlayınca gizle, temizlenince göster
   const trendPanel = document.getElementById('trend-panel');
   if (trendPanel) {
-    if (val.length > 0) trendPanel.classList.add('search-active');
+    if (val.length > 0 || _campAraFilter) trendPanel.classList.add('search-active');
     else trendPanel.classList.remove('search-active');
   }
   // Arama başlayınca tüm ürünler sekmesine geç
@@ -2949,8 +2944,7 @@ function renderTable(searchVal) {
 
       return false;
     });
-    _campAraFilter   = null;
-    _campAraFiltered = true;
+    _campAraFiltered = true;   // V14.6: filtre kalıcı (null yapılmaz)
   }
 
   // ── iOS Pagination ──────────────────────────────────────────
@@ -3072,7 +3066,6 @@ function renderTable(searchVal) {
         bar.style.cssText = 'display:flex;align-items:center;gap:10px;margin:8px 12px;padding:10px 12px;border-radius:14px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:.82rem;font-weight:600';
         bar.innerHTML = '<span style="flex:1;min-width:0">🔍 <b>' + _esc(_campAraBilgi.grup) + '</b> · ' + (_campAraBilgi.esik > 1 ? _campAraBilgi.esik + "'li eşiği" : 'eşiği') + ' tamamlayan ürünler (' + data.length + ')</span><button type="button" onclick="campAraTemizle()" style="min-height:36px;padding:0 12px;border:0;border-radius:10px;background:#1d4ed8;color:#fff;font-weight:700;cursor:pointer;font-family:inherit">✕ Tümünü göster</button>';
       }
-      window.scrollTo({ top: 0, behavior: 'auto' });
     } catch (_e) { /* yoksay */ }
   }
 
@@ -15885,7 +15878,8 @@ async function teklifRevizeSepet(propId) {
     window._abTah = th.map(r => ({ ...r, ...(r.tip === 'Kart' ? { komOran: r.oran } : {}), id: _tahId() }));
     if (Array.isArray(p.dis)) window._abDisElle = p.dis.map(x => ({ ...x }));
     if (p.abakus && p.abakus.pesin) window._abPesin = { ...(window._abPesin || {}), tutar: Number(p.abakus.pesin) || 0, sekil: p.abakus.pesinSekli || 'Nakit' };
-    if (p.abakus) abakusSelection = { ...p.abakus };
+    abakusSelection = p.abakus ? { ...p.abakus } : null;
+    if (!p.abakus) { window._nakitEkIndirim = Number(p.ekIndirim) || 0; try { const _pn = document.getElementById('ab-pazarlik-notu'); if (_pn && p.pazarlikNotu) _pn.value = p.pazarlikNotu; } catch (_e) { /* yoksay */ } }   // V14.6: nakit tekliflerde anlaşılan tutar (pazarlık/artış) revizede kaybolmasın
     if (p.odemeEk && p.odemeEk.sekil) window._abNakitSekil = p.odemeEk.sekil;
   } catch (_e) { /* ödeme geri yüklenemezse sepet yine açılır */ }
   sepetNotKur(p.not || '');   // V12.86
@@ -16316,6 +16310,7 @@ function updateSiparisBadge() {
   if(siparisNavBadge) {
     siparisNavBadge.style.display = bekleyen > 0 ? 'flex' : 'none';
     siparisNavBadge.textContent = bekleyen > 99 ? '99+' : bekleyen;
+    try { const _ab = document.getElementById('tab-btn-admin'); if (_ab) _ab.title = bekleyen > 0 ? 'Admin — ' + bekleyen + ' bekleyen sipariş notu' : 'Admin'; } catch (_e) { /* yoksay */ }   // V14.6
   }
   
   // --- YENİ: Toast bildirimi (sadece yeni eklendiğinde) ---
