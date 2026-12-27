@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.6-20261226-2342';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.6-20261226-2342';
+import * as P from './prim.js?v=V14.7-20261227-2105';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.7-20261227-2105';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -271,9 +271,9 @@ const acikSorunlar = () => satisListesi().filter(i => !islenmis(i) && i.u.some(z
 const sorunSayisi = () => acikSorunlar().filter(yeniMi).length;   // V12.19: rozet yalnızca YENİ sorunları sayar   // V12.15: görülen/düzeltilen satırlar sayıdan düşer
 // V12.114: indirim kodu verirken yöneticinin yazdığı gerekçe — satış kartında her zaman görünür
 function gerekceHtml(sl) {
-  const ide = sl && sl.indirimDenetim; if (!ide || !(ide.kod || ide.gerekce)) return '';
-  const bos = !String(ide.gerekce || '').trim();
-  return '<div class="pa2-ger' + (bos ? ' bos' : '') + '"><i>💬</i><div><b>' + esc(bos ? 'Gerekçe yazılmamış' : ide.gerekce) + '</b><small>İndirim kodu ' + esc(ide.kod || '') + (ide.asim > 0 ? ' · sınır aşımı ' + TL(ide.asim) : '') + (ide.onaylayan ? ' · ' + esc(String(ide.onaylayan).split('@')[0]) : '') + '</small></div></div>';
+  const ide = sl && sl.indirimDenetim; if (!ide || !(ide.kod || ide.gerekce || ide.personelGerekce)) return '';
+  const bos = !String(ide.gerekce || '').trim() && !String(ide.personelGerekce || '').trim();
+  return '<div class="pa2-ger' + (bos ? ' bos' : '') + '"><i>💬</i><div><b>' + esc(bos ? 'Gerekçe yazılmamış' : (ide.gerekce || ide.personelGerekce)) + '</b><small>İndirim kodu ' + esc(ide.kod || '') + (ide.asim > 0 ? ' · sınır aşımı ' + TL(ide.asim) : '') + (ide.onaylayan ? ' · ' + esc(String(ide.onaylayan).split('@')[0]) : '') + '</small>' + (ide.personelGerekce ? '<small>Personel gerekçesi: ' + esc(ide.personelGerekce) + '</small>' : '') + '</div></div>';
 }
 // kişi başına açık sorun sayısı (teslim bekleyen uyarılı satışlar dahil)
 function sorunKisiSay() {

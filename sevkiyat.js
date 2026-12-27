@@ -60,13 +60,13 @@ import {
   eposta, yonetici, depoYetkili, gonderimYetkili, seriYetkili, kodAnahtar, kodEs, kalemListe, kalemTamam, durumHesapla, teslimTuru, gecikmeGun, kalemTur, gruplar, grupTeslim, markaServisleri, tumServisAdlari, kalemMarka, servisAdlari, MARKA_SERVIS, kalemKilitli, kismiTeslim, hepsiTeslim, grupPartileri, TUR_AD, TUR_KISA,
   state, kancalar, seriState, seriYukle, seriDogrula, seriSahibi, kalemSerisiz, bilinenOgren, durumEtiket, normSeri, cikisDurumu, tekYenile,
   yukle, gecmisYukle, aralikYukle, guncelle, olustur as olusturKayit, kayitUret, yeniIsSayisi, yetimSatislar, seriKilitleriniEsitle, maskeKimlik, maskeEposta, saticiAdi, csvAyristir, iceAktarPlan, iceAktarYaz, iceGrupDogrula, iceSunucuDenetim, iceCakisma, iceMevcutSatirlar, belgeNoDegistir, saticiNoktaDegistir, fiyatYaz, kisileriGetir, dosyaSatirlari, iceSayi, iceTarih, ICE_BASLIK, telNorm, dec
-} from './sevkiyat-veri.js?v=V14.6-20261226-2342';
-import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni, bedelsizF, eskiUrunKodlari } from './sevkiyat-belge.js?v=V14.6-20261226-2342';
-import { kameraTara } from './sevkiyat-kamera.js?v=V14.6-20261226-2342';
-import { stilEkle, ic } from './sevkiyat-stil.js?v=V14.6-20261226-2342';
-import * as Magaza from './sevkiyat-magaza.js?v=V14.6-20261226-2342';
-import * as Talep from './sevkiyat-talep.js?v=V14.6-20261226-2342';
-import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V14.6-20261226-2342';
+} from './sevkiyat-veri.js?v=V14.7-20261227-2105';
+import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni, bedelsizF, eskiUrunKodlari } from './sevkiyat-belge.js?v=V14.7-20261227-2105';
+import { kameraTara } from './sevkiyat-kamera.js?v=V14.7-20261227-2105';
+import { stilEkle, ic } from './sevkiyat-stil.js?v=V14.7-20261227-2105';
+import * as Magaza from './sevkiyat-magaza.js?v=V14.7-20261227-2105';
+import * as Talep from './sevkiyat-talep.js?v=V14.7-20261227-2105';
+import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V14.7-20261227-2105';
 
 const $ = id => document.getElementById(id);
 const SAYIM_MS = 4 * 60 * 1000;
@@ -781,8 +781,8 @@ function odemeSatirlari(f) {
   return L;
 }
 function _gerekceHtml(s) {
-  const d = s && s.indirimDenetim; if (!d || !d.gerekce) return '';
-  return '<br>📝 Gerekçe: ' + esc(d.gerekce) + (d.kod ? ' <small>(kod ' + esc(d.kod) + (d.onaylayan ? ' · ' + esc(d.onaylayan) : '') + ')</small>' : '');
+  const d = s && s.indirimDenetim; if (!d || !(d.gerekce || d.personelGerekce)) return '';
+  return '<br>📝 Gerekçe: ' + esc(d.gerekce || d.personelGerekce) + (d.kod ? ' <small>(kod ' + esc(d.kod) + (d.onaylayan ? ' · ' + esc(d.onaylayan) : '') + ')</small>' : '');
 }
 // V12.81: İNDİRİM GEREKÇESİ — Aygun (firma) ve marka destekleri. Yönetici: tür · ID · tutar; diğer kullanıcılar: yalnız gerekçe adı (tutar/mahsup bilgisi yok)
 const _dstAd = d => (d.tur === 'marka' ? '🏭 Marka desteği' : '🏷 Aygun desteği');

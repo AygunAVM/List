@@ -11,11 +11,12 @@
 //  · "Gönderildi" işareti DAİMA personel beyanıdır (paylaşımın başarısı kesin bilinemez). Çift gönderim işlemle engellenir.
 //  · Kayıt gönderilince PDF snapshot'ı (kişisel veri) silinir; yalnız kim/ne zaman/hangi kanal kalır.
 // ═══════════════════════════════════════════════════════════════
-import { B, esc, dec, eposta, kullanici, gonderimYetkili, yonetici } from './sevkiyat-veri.js?v=V14.6-20261226-2342';
+import { B, esc, dec, eposta, kullanici, gonderimYetkili, yonetici } from './sevkiyat-veri.js?v=V14.7-20261227-2105';
 
 const COL = 'gonderimKuyrugu';
 const LIB = new URL('./vendor/html2pdf.bundle.min.js', import.meta.url).href;
 const OV = 'gnd-ov';
+const gNo = k => (k && k.tur === 'teklif') ? '📋 Teklif' : (k && k.saleNo) || '';   // V14.7: listede TKL-… yerine "Teklif" etiketi
 const BY = x => dec(x).replace(/\s+/g, ' ').trim().toLocaleUpperCase('tr-TR');   // V11.58: ekranda tamamı büyük harf (mesaj metni değişmez)
 const durum = { liste: [], sureDolan: [], acik: null, dosya: null, dogru: false, adim: 'hazir', son: [], cik: [], sekme: 'bekleyen', hazir: 'yok', hazirHata: '', jeton: 0, secim: new Set() };
 const IKI_GUN = 2 * 864e5;   // V11.53: gönderilenler 2 gün “Gönderilen” sekmesinde kalır, sonra Arşiv'e geçer (PDF kopyası da silinir)
@@ -36,6 +37,7 @@ const telGoster = n => { const d = String(n || '').replace(/\D/g, '').slice(-10)
 
 // Müşteriye gidecek mesaj (cinsiyet varsayımı yok)
 export function mesajMetni(k) {
+  if (k && k.tur === 'teklif' && k.mesaj) return String(k.mesaj);   // V14.7: teklif kaydı hazır metinle gelir
   const ad = dec(k.musteri || '').trim();
   return 'Sayın ' + (ad || 'Müşterimiz') + ',\n' +
     '* Satışınıza ilişkin belge ve sözleşmeniz ekte bilgilerinize sunulmuştur.\n' +
@@ -162,7 +164,7 @@ const baslik = (t, geri) => '<div class="gh">' + (geri ? '<button class="gx g" d
 export async function ac() {
   if (!gonderimYetkili()) return;
   durum.sekme = 'bekleyen'; durum.sonYuk = false; durum.cikYuk = false;
-  const o = overlay(); o.innerHTML = baslik('Belge gönderimi (WhatsApp)') + '<div class="gb"><div class="gh2">Yükleniyor…</div></div>';
+  const o = overlay(); o.innerHTML = baslik('Belge ve teklif gönderimi (WhatsApp)') + '<div class="gb"><div class="gh2">Yükleniyor…</div></div>';
   try { await bekleyenleriYukle(); } catch (e) { o.innerHTML = baslik('Belge gönderimi') + '<div class="gb"><div class="gh2 e">Kuyruk okunamadı: ' + esc(e.message || String(e)) + '</div><button class="gx" data-g="yenile">Tekrar dene</button></div>'; return; }
   listeCiz();
 }
@@ -175,10 +177,10 @@ function listeCiz(uyari) {
   const cb = id => sm ? '<input type="checkbox" class="gcb" data-g="sec" data-id="' + esc(id) + '"' + (durum.secim.has(id) ? ' checked' : '') + ' style="width:22px;height:22px;flex:none;margin-right:10px" aria-label="Seç">' : '';
   const sonY = durum.son.filter(yeniMi), arsiv = durum.son.filter(k => !yeniMi(k));
   const otoCik = durum.sureDolan.filter(k => Date.now() - (k.ts || 0) < YEDI_GUN), otoArsiv = durum.sureDolan.filter(k => Date.now() - (k.ts || 0) >= YEDI_GUN);   // V11.67
-  const sureSatir = k => '<div class="gk"><div class="gf">' + cb(k.saleNo) + '<span style="flex:1"><b>' + esc(BY(k.musteri)) + '</b><small style="display:block;opacity:.7">' + esc(k.saleNo) + ' · ' + esc(k.urun || '') + '</small></span>' +
+  const sureSatir = k => '<div class="gk"><div class="gf">' + cb(k.saleNo) + '<span style="flex:1"><b>' + esc(BY(k.musteri)) + '</b><small style="display:block;opacity:.7">' + esc(gNo(k)) + ' · ' + esc(k.urun || '') + '</small></span>' +
     '<span style="text-align:right">' + esc(tarihSaat(k.ts)) + '<small style="display:block;opacity:.7">gönderilmedi</small></span></div><div class="gh2 u" style="margin-top:6px">2 gün içinde gönderilmedi · ' + bekKalanGun(k) + ' gün sonra silinir</div>' +
     (yon ? '<button class="gl" data-g="geriAl" data-id="' + esc(k.saleNo) + '">↩ Bekleyene geri al (yönetici)</button>' : '') + '</div>';
-  const gonderilenSatir = (k, tekrar) => '<div class="gk"><div class="gf">' + cb(k.saleNo) + '<span style="flex:1"><b>' + esc(BY(k.musteri)) + '</b><small style="display:block;opacity:.7">' + esc(k.saleNo) + ' · ' + esc(k.urun || '') + '</small></span>' +
+  const gonderilenSatir = (k, tekrar) => '<div class="gk"><div class="gf">' + cb(k.saleNo) + '<span style="flex:1"><b>' + esc(BY(k.musteri)) + '</b><small style="display:block;opacity:.7">' + esc(gNo(k)) + ' · ' + esc(k.urun || '') + '</small></span>' +
     '<span style="text-align:right">' + esc(tarihSaat(k.gonderimT)) + '<small style="display:block;opacity:.7">' + esc(String(k.gonderenAd || k.gonderen || '').split('@')[0]) + ' · ' + esc(KANAL[k.kanal] || k.kanal || '') + (k.tekrarSayisi ? ' · ' + (k.tekrarSayisi + 1) + '. gönderim' : '') + '</small></span></div>' +
     (tekrar ? '' : '<div class="gh2 u" style="margin-top:6px">' + kalanGun(k) + ' gün sonra silinir</div>') +
     (tekrar && yon && k.pdf && izinTamam(k) ? '<button class="gl" data-g="tekrar" data-id="' + esc(k.saleNo) + '">↻ Yeniden gönder (yönetici)</button>' : '') + sil(k.saleNo) + '</div>';
@@ -193,7 +195,7 @@ function listeCiz(uyari) {
       '<div class="gh2" style="margin-top:10px"><b>Gönderilmeyen belgeler</b> (7–15 gün; 15. günde silinir)</div>' + (otoArsiv.length ? otoArsiv.map(sureSatir).join('') : '<div class="gk" style="text-align:center;opacity:.8">Yok.</div>');
   } else if (durum.sekme === 'cikarilan') {
     idler = durum.cik.map(k => k.saleNo).concat(otoCik.map(k => k.saleNo));
-    const elle = k => '<div class="gk"><div class="gf">' + cb(k.saleNo) + '<span style="flex:1"><b>' + esc(BY(k.musteri)) + '</b><small style="display:block;opacity:.7">' + esc(k.saleNo) + ' · ' + esc(k.urun || '') + '</small></span>' +
+    const elle = k => '<div class="gk"><div class="gf">' + cb(k.saleNo) + '<span style="flex:1"><b>' + esc(BY(k.musteri)) + '</b><small style="display:block;opacity:.7">' + esc(gNo(k)) + ' · ' + esc(k.urun || '') + '</small></span>' +
       '<span style="text-align:right">' + esc(tarihSaat(k.iptalT)) + '<small style="display:block;opacity:.7">' + esc(String(k.iptalEden || '').split('@')[0]) + '</small></span></div><div class="gh2 u" style="margin-top:6px">Neden: ' + esc(k.iptalNeden || '—') + '</div>' + sil(k.saleNo) + '</div>';
     ic = (otoCik.length ? '<div class="gh2"><b>2 gündür gönderilmeyenler</b> (7. günde Arşiv\'e geçer, 15. günde silinir)</div>' + otoCik.map(sureSatir).join('') : '') +
       (durum.cik.length ? (otoCik.length ? '<div class="gh2" style="margin-top:6px"><b>Elle çıkarılanlar</b></div>' : '') + durum.cik.map(elle).join('') : '') +
@@ -202,8 +204,8 @@ function listeCiz(uyari) {
     idler = L.map(k => k.saleNo);
     const durumYazi = k => (!izinTamam(k) ? 'onay eksik' : (!telE164(k.telNorm || k.telefon) ? 'numara eksik' : 'bekliyor'));
     ic = L.length ? L.map(k => sm
-      ? '<div style="display:flex;align-items:center;gap:8px">' + cb(k.saleNo).replace('margin-right:10px', 'margin-right:0') + '<button class="gr" data-g="detay" data-id="' + esc(k.saleNo) + '" style="flex:1"><span><b>' + esc(BY(k.musteri)) + '</b><small>' + esc(k.saleNo) + ' · ' + esc(k.urun || '') + ' · ' + esc(tarihSaat(k.ts)) + '</small></span><span class="gp">' + durumYazi(k) + '</span></button></div>'
-      : '<button class="gr" data-g="detay" data-id="' + esc(k.saleNo) + '"><span><b>' + esc(BY(k.musteri)) + '</b><small>' + esc(k.saleNo) + ' · ' + esc(k.urun || '') + ' · ' + esc(tarihSaat(k.ts)) + '</small></span>' +
+      ? '<div style="display:flex;align-items:center;gap:8px">' + cb(k.saleNo).replace('margin-right:10px', 'margin-right:0') + '<button class="gr" data-g="detay" data-id="' + esc(k.saleNo) + '" style="flex:1"><span><b>' + esc(BY(k.musteri)) + '</b><small>' + esc(gNo(k)) + ' · ' + esc(k.urun || '') + ' · ' + esc(tarihSaat(k.ts)) + '</small></span><span class="gp">' + durumYazi(k) + '</span></button></div>'
+      : '<button class="gr" data-g="detay" data-id="' + esc(k.saleNo) + '"><span><b>' + esc(BY(k.musteri)) + '</b><small>' + esc(gNo(k)) + ' · ' + esc(k.urun || '') + ' · ' + esc(tarihSaat(k.ts)) + '</small></span>' +
       '<span class="gp">' + durumYazi(k) + '</span></button>').join('')
       : '<div class="gk" style="text-align:center;opacity:.8">Gönderilecek belge yok.</div>';
   }
@@ -214,7 +216,7 @@ function listeCiz(uyari) {
   o.innerHTML = baslik('Belge gönderimi (WhatsApp)') + '<div class="gb">' +
     '<div class="gt2">' + sekmeBtn('bekleyen', 'Bekleyen', L.length) + sekmeBtn('gonderilen', 'Gönderilen', durum.sonYuk ? sonY.length : null) + sekmeBtn('cikarilan', 'Çıkarılan', durum.cikYuk ? durum.cik.length + otoCik.length : (otoCik.length || null)) + (yon ? sekmeBtn('arsiv', 'Arşiv', durum.sonYuk ? arsiv.length + otoArsiv.length : (otoArsiv.length || null)) : '') + '</div>' +
     (uyari ? '<div class="gh2 e">' + esc(uyari) + '</div>' : '') +
-    (durum.sekme === 'bekleyen' ? '<div class="gh2">Müşteri onayı (KVKK aydınlatma + WhatsApp izni) alınmış satışlar burada bekler. Belge <b>kişisel verileri maskeli</b> PDF olarak gider. <b>2 gün içinde gönderilmeyen belge Çıkarılan\'a geçer</b> (7. günde Arşiv, 15. günde silinir).</div>' : '') +
+    (durum.sekme === 'bekleyen' ? '<div class="gh2">Müşteri onayı (KVKK aydınlatma + WhatsApp izni) alınmış satışlar ve <b>teklifler</b> burada bekler. Teklif yalnız <b>metin</b> olarak gider. Belge <b>kişisel verileri maskeli</b> PDF olarak gider. <b>2 gün içinde gönderilmeyen belge Çıkarılan\'a geçer</b> (7. günde Arşiv, 15. günde silinir).</div>' : '') +
     secBar + ic + '<button class="gx g" data-g="yenile">↻ Yenile</button></div>';
 }
 function detayCiz(extra) {
@@ -231,7 +233,12 @@ function detayCiz(extra) {
   const pdfSatir = hz === 'hazirlaniyor' ? '<div class="gh2 u">⏳ PDF arka planda hazırlanıyor…</div>'
     : hz === 'hata' ? '<div class="gh2 e">PDF hazırlanamadı: ' + esc(durum.hazirHata) + '</div><button class="gx g" data-g="pdftekrar">↻ PDF’i tekrar hazırla</button>' : '';
   let alt = '';
-  if (!tam) alt = '';
+  if (k.tur === 'teklif' && tam && no) {   // V14.7: teklif = yalnız metin; PDF/paylaşım adımı yok
+    alt = a === 'hazir'
+      ? '<label class="gc"><input type="checkbox" id="gnd-dogru"' + (durum.dogru ? ' checked' : '') + '><span>Yukarıdaki <b>numarayı</b> kontrol ettim; teklif bu numaraya gönderilecek.</span></label>' +
+        (durum.dogru ? '<a class="gx" data-g="sohbet" href="' + href + '"' + hedef + '>💬 Sohbeti aç ve hazır teklifi gönderin</a>' : '<button class="gx" data-g="sohbet0" disabled>💬 Sohbeti aç ve hazır teklifi gönderin</button>')
+      : '<div class="gh2">Sohbette teklif mesajını gönderdiniz mi? (Mesaj panoya da kopyalandı; sohbette boş çıkarsa yapıştırın.)</div><button class="gx" data-g="gonderildi" data-kanal="sohbet">✅ Evet, gönderildi</button><a class="gl" data-g="sohbet" href="' + href + '"' + hedef + '>↩ Sohbeti yeniden aç</a>';
+  } else if (!tam) alt = '';
   else if (!no) alt = '<div class="gh2 u">Telefon numarası geçersiz/eksik; bu belge WhatsApp ile gönderilemez. Kuyruktan çıkarabilirsiniz.</div>';
   else if (a === 'hazir') {
     alt = '<label class="gc"><input type="checkbox" id="gnd-dogru"' + (durum.dogru ? ' checked' : '') + '><span>Yukarıdaki <b>numarayı</b> müşteriyle teyit ettim; belge bu numaraya gönderilecek.</span></label>' + pdfSatir +
@@ -250,7 +257,7 @@ function detayCiz(extra) {
       '<button class="gx g" data-g="paylas2">↩ Hayır, tekrar paylaş</button>';
   }
   o.innerHTML = baslik(BY(k.musteri), true) + '<div class="gb">' +
-    '<div class="gk"><div class="gf"><span>Satış</span><span>' + esc(k.saleNo) + '</span></div><div class="gf"><span>Ürün</span><span>' + esc(k.urun || '') + '</span></div><div class="gf"><span>Satış tarihi</span><span>' + esc(tarihSaat(k.ts)) + '</span></div></div>' +
+    '<div class="gk"><div class="gf"><span>' + (k.tur === 'teklif' ? 'Kayıt' : 'Satış') + '</span><span>' + esc(gNo(k)) + '</span></div><div class="gf"><span>Ürün</span><span>' + esc(k.urun || '') + '</span></div><div class="gf"><span>' + (k.tur === 'teklif' ? 'Teklif tarihi' : 'Satış tarihi') + '</span><span>' + esc(tarihSaat(k.ts)) + '</span></div></div>' +
     '<div class="gk"><div style="opacity:.7;text-align:center">Gönderilecek numara</div><div class="gt" id="gnd-no">' + esc(no ? telGoster(k.telNorm || k.telefon) : '—') + '</div></div>' +
     izinSatir + (extra ? '<div class="gh2 e">' + esc(extra) + '</div>' : '') + alt +
     (k.durum === 'gonderildi' ? '<div class="gh2 u">Bu belge daha önce gönderilmiş (yönetici tekrar gönderimi).</div>' : '<button class="gl" data-g="iptal">Kuyruktan çıkar (gönderilmeyecek)</button>') +
@@ -315,7 +322,7 @@ async function tikla(e) {
   if (g === 'detay') {
     durum.acik = el.dataset.id; durum.dosya = null; durum.dogru = false; durum.adim = 'hazir'; durum.hazir = 'yok'; durum.jeton++;
     const k = kayitBul(durum.acik);
-    if (k && izinTamam(k) && telE164(k.telNorm || k.telefon)) hazirla(k);
+    if (k && k.tur !== 'teklif' && izinTamam(k) && telE164(k.telNorm || k.telefon)) hazirla(k);
     return detayCiz();
   }
   if (g === 'tekrar') {   // yönetici: son 2 gündeki gönderilmiş belgeyi yeniden gönder
