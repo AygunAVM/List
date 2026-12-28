@@ -265,7 +265,7 @@ _auth.authStateReady().then(() => {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V14.8-20261228-0525';
+const APP_BUILD_VERSION = 'V14.10-20261228-1553';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -308,7 +308,10 @@ async function _checkForNewBuild() {
     if (data?.build && data.build !== APP_BUILD_VERSION) {
       console.warn('Yeni sürüm bulundu: ' + data.build + ' (bu sekme: ' + APP_BUILD_VERSION + ') — sayfa yenileniyor.');
       try { showToast('🔄 Yeni sürüm mevcut, sayfa birazdan otomatik yenilenecek…', 'warning'); } catch (_) { /* yoksay */ }
-      setTimeout(() => (window.__guvenliYenile || (() => location.reload()))(), 2500);
+      // V14.10: yenileme döngüsü koruması — CDN eski dosya verirse 10 dk içinde en çok 2 kez yenile, sonra yalnız bilgi ver
+      let _yn = 0; try { const k = JSON.parse(localStorage.getItem('aygun_yenile_say') || '{}'); _yn = (Date.now() - (k.t || 0) < 600000) ? (k.n || 0) : 0; if (_yn < 2) localStorage.setItem('aygun_yenile_say', JSON.stringify({ t: (_yn ? k.t : Date.now()), n: _yn + 1 })); } catch (_e) { /* yoksay */ }
+      if (_yn < 2) setTimeout(() => (window.__guvenliYenile || (() => location.reload()))(), 2500);
+      else { try { showToast('Yeni sürüm var ama yüklenemedi. Biraz sonra sayfayı elle yenileyin.', 'warning'); } catch (_e) { /* yoksay */ } }
     }
   } catch (e) { /* ağ hatası — sessiz geç, bir sonraki kontrolde tekrar denenecek */ }
   finally { _buildCheckInFlight = false; }
@@ -7061,7 +7064,7 @@ async function tahDuzenle(id) {
   window._abTah = window._abTah.map(x => x.id === id ? { ...r, id } : x); abakusSelection = null; _abKaydirKoru(() => calcAbakus());
 }
 // V12.93: Parçalı kart — açık mı (admin her zaman; personel için Admin → Prim → Ayarlar anahtarı) ve mağaza kartları (taksit → en düşük oran, Abaküsle aynı kaynak)
-function _parcaliAcik() { try { return isAdmin() || !!(window.Prim && window.Prim.ayar && window.Prim.ayar().parcaliKart); } catch (_e) { return false; } }
+function _parcaliAcik() { return true; }   // V14.9: parçalı ödeme tüm kullanıcılara açık (eskiden Prim ayarı 0 iken yalnız admin görüyordu)
 function parcaliKartListe() {
   const harita = {};
   (typeof allRates !== 'undefined' ? allRates : []).filter(r => !_ucPSatirMi(r) && String(r.Tip || '').toLowerCase() !== 'kredi' && r.Kart).forEach(r => {
@@ -8126,8 +8129,18 @@ async function _obDene(saleNo) {
   try {
     if (!e.salesAck) {
       e.asama = 'satis-belgesi';
-      try { await rest('sales', saleNo, e.sale); }
-      catch (er) { if (_obKod(er) === 'permission-denied') throw er; await _obZaman(setDoc(doc(_db, 'sales', saleNo), _fbSerialize(e.sale)), 10000); }
+      try {
+        const _d = await rest('sales', saleNo, e.sale);
+        if (_d === 'var') {   // V14.10: 409 = "ben zaten yazmıştım" mı, "bu numarayı başka satış aldı" mı? Sunucudaki belgeyle karşılaştır; farklıysa sessizce başarı sayma
+          let _sn = null; try { _sn = await _obZaman(getDocFromServer(doc(_db, 'sales', saleNo)), 8000); } catch (_re) { _sn = null; /* okunamadı (kural/ağ): eski davranış */ }
+          const _m = _sn && _sn.exists() ? _sn.data() : null;
+          if (_m && (String(_m.ts || '') !== String(e.sale.ts || '') || String(_m.user || '') !== String(e.sale.user || ''))) {
+            e.hata = 'numara-cakisti'; e.cakisma = true; _obYaz(o);
+            throw Object.assign(new Error('numara-cakisti'), { code: 'numara-cakisti' });
+          }
+        }
+      }
+      catch (er) { if (_obKod(er) === 'permission-denied' || _obKod(er) === 'numara-cakisti') throw er; await _obZaman(setDoc(doc(_db, 'sales', saleNo), _fbSerialize(e.sale)), 10000); }
       e.salesAck = true;
     }
     if (e.svk && !e.svkAck) {
@@ -9224,9 +9237,9 @@ function renderProposals(container, forceAll, searchQ) {
 
       renderHtml += '<div class="prop-group">'
         + '<div class="prop-group-header" onclick="togglePropGroup(\'' + grpId + '\')">' 
-        + '<span class="prop-group-avatar">' + (rep.custName||'?').slice(0,2).toUpperCase() + '</span>'
+        + '<span class="prop-group-avatar">' + _escH((rep.custName||'?').slice(0,2).toUpperCase()) + '</span>'
         + '<div class="prop-group-info">'
-        + '<span class="prop-group-name">' + (rep.custName||'—') + '</span>'
+        + '<span class="prop-group-name">' + _escH(rep.custName||'—') + '</span>'
         + '<span class="prop-group-sub">' + (rep.phone||'—') + ' &nbsp;·&nbsp; ' + group.length + ' teklif' + (bekCnt>0?' &nbsp;·&nbsp; '+bekCnt+' bekliyor':'') + '</span>'
         + '</div>'
         + '<span class="prop-group-chevron" id="' + grpId + '_chv">▼</span>'
@@ -9805,7 +9818,7 @@ function _showNoteToast(custName, noteText) {
     ].join(';');
     document.body.appendChild(toast);
   }
-  toast.innerHTML = '📌 <strong>Yeni not eklendi:</strong> <span style="opacity:.9">' + custName + '</span><br><span style="opacity:.7;font-size:.68rem">' + noteText.slice(0,60) + (noteText.length>60?'…':'') + '</span>';
+  toast.innerHTML = '📌 <strong>Yeni not eklendi:</strong> <span style="opacity:.9">' + _escH(custName) + '</span><br><span style="opacity:.7;font-size:.68rem">' + _escH(noteText.slice(0,60)) + (noteText.length>60?'…':'') + '</span>';
   requestAnimationFrame(() => {
     toast.style.opacity = '1';
     toast.style.transform = 'translateX(-50%) translateY(0)';
@@ -14176,7 +14189,7 @@ function _renderFunnelHTML(cont, aktifFiltre, s) {
 loadFunnelAnaliz.filtre = 'saha';
 
 window.switchAdminTab = (...a) => switchAdminTab(...a);   // V13.0: yönetici özet ekranından doğrudan sekme açma
-window.openAdmin = async function() {
+window.openAdmin = async function(hedef) {
   console.log("Admin Paneli Açılıyor, Kullanıcı:", currentUser?.Email);
   
   // Rol kontrolü (büyük/küçük harf duyarsız)
@@ -14194,6 +14207,12 @@ window.openAdmin = async function() {
   const modal = document.getElementById('admin-modal');
   if (!modal) {
     console.error("HATA: 'admin-modal' ID'li element HTML içinde bulunamadı!");
+    return;
+  }
+
+  // V14.10: Admin ve Prim düğmeleri aynı pencereyi açar; pencere zaten açıksa yalnız doğru sekmeye geçilir
+  if (modal.classList.contains('open') && modal.style.display !== 'none') {
+    try { await switchAdminTab(hedef === 'prim' ? 'prim' : (modal.classList.contains('prim-modu') ? 'overview' : null) || document.querySelector('.admin-tab.active')?.dataset.tab || 'overview'); } catch (_e) { /* yoksay */ }
     return;
   }
 
@@ -14289,6 +14308,7 @@ window.openAdmin = async function() {
   // panel açık kalırken tekrar güncellemek isterseniz "Yenile" butonu
   // (refreshAdminPanel()) kullanılır.
   if (window._adminRefreshTimer) { clearInterval(window._adminRefreshTimer); window._adminRefreshTimer = null; }
+  try { await switchAdminTab(hedef === 'prim' ? 'prim' : 'overview'); } catch (_e) { /* yoksay */ }   // V14.10: Admin her zaman Özet'le, Prim her zaman Prim'le açılır (önceki sekme kalmaz)
 };
 function closeAdmin() {
   const m=document.getElementById('admin-modal');
@@ -15111,7 +15131,7 @@ function renderArchivedProposals() {
     return `<div style="display:flex;align-items:flex-start;gap:10px;padding:9px 12px;border-bottom:1px solid var(--border);font-size:.76rem;">
       <span style="font-size:1rem;margin-top:1px">${statusLabel[p.durum]||'📄'}</span>
       <div style="flex:1">
-        <div style="font-weight:700;display:flex;gap:6px;align-items:center">${p.custName||'—'} ${snapshotTag}</div>
+        <div style="font-weight:700;display:flex;gap:6px;align-items:center">${_escH(p.custName||'—')} ${snapshotTag}</div>
         <div style="font-size:.65rem;color:var(--text-3)">${p.user?.split('@')[0]||'—'} · ${fmtDate(p.archivedAt)}</div>
         ${iptalNeden}
       </div>
@@ -16005,7 +16025,7 @@ function openEditProp(id) {
         <div class="wa-grid">
           <div class="footer-field">
             <label>Müşteri Adı</label>
-            <input type="text" id="ep-name" value="${p.custName||''}">
+            <input type="text" id="ep-name" value="${_escH(p.custName||'')}">
           </div>
           <div class="footer-field">
             <label>Telefon</label>
@@ -16034,7 +16054,7 @@ function openEditProp(id) {
           </div>
           <div class="footer-field full">
             <label>Not</label>
-            <textarea id="ep-not" rows="2">${p.not||''}</textarea>
+            <textarea id="ep-not" rows="2">${_escH(p.not||'')}</textarea>
           </div>
         </div>
         <div class="wa-section-divider">Ürünler</div>

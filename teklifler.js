@@ -257,7 +257,7 @@
             style="width:15px;height:15px;accent-color:var(--red);cursor:pointer;border-radius:3px">
         </label>
         <span class="proposal-status ${statusCls[p.durum]||'status-bekliyor'}">${statusMap[p.durum]||p.durum}</span>
-        <span class="proposal-name">${p.custName}</span>
+        <span class="proposal-name">${esc(p.custName)}</span>
         <span class="proposal-meta">${fmtDate(p.ts)}</span>
       </div>
       <div class="proposal-body">
@@ -274,7 +274,7 @@
     </div>`;
   } catch(e) {
     console.error('Teklifler.kart hatası:', e, p);
-    return `<div class="proposal-card" style="padding:10px;color:#dc2626">⚠️ ${p.custName||'?'} — render hatası: ${e.message}</div>`;
+    return `<div class="proposal-card" style="padding:10px;color:#dc2626">⚠️ ${esc(p.custName||'?')} — render hatası: ${esc(e.message)}</div>`;
   }
   }
 

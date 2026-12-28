@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.8-20261228-0525';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.8-20261228-0525';
+import * as P from './prim.js?v=V14.10-20261228-1553';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.10-20261228-1553';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -530,7 +530,7 @@ function primDugme() {   // V14.6: yönetici için alt çubukta ayrı 💰 Prim 
   if (!b) {
     b = document.createElement('button'); b.className = 'tab-btn'; b.id = 'tab-btn-prim'; b.type = 'button'; b.title = 'Prim — yönetici'; b.style.position = 'relative';
     b.innerHTML = '<span class="tab-icon" style="position:relative">💰</span><span class="tab-label">Prim</span>';
-    b.onclick = () => { try { Promise.resolve(window.openAdmin()).then(() => { try { window.switchAdminTab('prim'); } catch (_e) { /* */ } }); } catch (_e) { /* */ } };
+    b.onclick = () => { try { window.openAdmin('prim'); } catch (_e) { /* */ } };   // V14.10
     adm.insertAdjacentElement('afterend', b);
   }
   b.style.display = 'flex'; return b;
@@ -2286,9 +2286,11 @@ function ozetKur() {
   setInterval(ozetGorunum, 700);
   anlikBaslat(); ayarYukle(false).then(ozetGorunum).catch(() => {}); ozetSonucYukle(false); setInterval(() => { if (document.body.classList.contains('oz13-ac')) ozetSonucYukle(false); }, 600000); ozetGorunum();
 }
-const ozetKurZ = setInterval(() => { try { ozetKur(); if (ozetKurulu) clearInterval(ozetKurZ); } catch (_e) { /* yoksay */ } }, 2000);   // V14.2: kurulunca yoklama durur
+let ozetKurZ = null, ozetKurAralik = 2000;
+function ozetKurTik() { try { ozetKur(); if (ozetKurulu) { clearInterval(ozetKurZ); return; } const ap = document.getElementById('app-content'); if (ap && ap.style.display !== 'none' && !yonetici() && ozetKurAralik < 20000) { ozetKurAralik = 20000; clearInterval(ozetKurZ); ozetKurZ = setInterval(ozetKurTik, ozetKurAralik); } } catch (_e) { /* yoksay */ } }
+ozetKurZ = setInterval(ozetKurTik, ozetKurAralik);   // V14.10: kurulunca yoklama durur; personelde 2 sn yerine 20 sn (yönetici girişi yine yakalanır)
 
-W.PrimAdmin = { ozetGit, anlikTara, xlsxIndir, otoYayin, arkaPlan, ac, yenile: () => { taslak = null; return ac(modu); }, versiyon: 'V12.11' };
+W.PrimAdmin = { ozetGit, anlikTara, xlsxIndir, otoYayin, arkaPlan, ac, yenile: () => { taslak = null; return ac(modu); }, versiyon: 'V14.10' };
 
 // ── V12.7: Premium admin teması (tüm admin paneli) ───────────────────────────
 (function premiumTema() {
