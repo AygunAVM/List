@@ -11,7 +11,7 @@
 //  · "Gönderildi" işareti DAİMA personel beyanıdır (paylaşımın başarısı kesin bilinemez). Çift gönderim işlemle engellenir.
 //  · Kayıt gönderilince PDF snapshot'ı (kişisel veri) silinir; yalnız kim/ne zaman/hangi kanal kalır.
 // ═══════════════════════════════════════════════════════════════
-import { B, esc, dec, eposta, kullanici, gonderimYetkili, yonetici } from './sevkiyat-veri.js?v=V14.7-20261227-2105';
+import { B, esc, dec, eposta, kullanici, gonderimYetkili, yonetici } from './sevkiyat-veri.js?v=V14.8-20261228-0525';
 
 const COL = 'gonderimKuyrugu';
 const LIB = new URL('./vendor/html2pdf.bundle.min.js', import.meta.url).href;
@@ -99,7 +99,25 @@ async function cikarilanlar() {
 }
 
 // ── Rozet: ekran açılışında en fazla 2 dk'da bir tek "count" okuması ──
-function rozetCiz() { const e = $('svk-gnd-rozet'); if (!e) return; e.textContent = rozetN > 99 ? '99+' : String(rozetN); e.style.display = rozetN > 0 ? 'block' : 'none'; }
+function rozetCiz() {
+  for (const id of ['svk-gnd-rozet', 'gnd-hdr-rozet']) { const e = $(id); if (!e) continue; e.textContent = rozetN > 99 ? '99+' : String(rozetN); e.style.display = rozetN > 0 ? (id === 'gnd-hdr-rozet' ? 'flex' : 'block') : 'none'; }
+}
+// V14.8: ana ekran üst başlığında 📲 "Müşteriye gönderim" düğmesi (yalnız gönderim yetkilisi: yönetici + destek); rozet = bekleyen sayısı
+export function baslikGuncelle() {
+  try {
+    let b = $('gnd-hdr-btn');
+    if (!gonderimYetkili()) { if (b) b.style.display = 'none'; return; }
+    if (!b) {
+      const kap = $('kapanis-btn'), sag = document.querySelector('.header-right'); if (!sag) return;
+      b = document.createElement('button'); b.type = 'button'; b.id = 'gnd-hdr-btn'; b.className = 'hdr-btn'; b.title = 'Müşteriye gönderim (WhatsApp): satış belgeleri ve teklifler'; b.setAttribute('aria-label', 'Müşteriye gönderim');
+      b.style.cssText = 'font-size:1rem'; b.innerHTML = '📲<span id="gnd-hdr-rozet" class="hdr-btn-badge" style="display:none"></span>';
+      b.onclick = () => { try { ac(); } catch (_e) { /* yoksay */ } };
+      sag.insertBefore(b, kap || sag.firstChild);
+    }
+    b.style.display = 'flex';
+    if (!document.hidden) rozet();
+  } catch (_e) { /* görünüm süsü */ }
+}
 export async function rozet() {
   if (!gonderimYetkili()) return;
   rozetCiz();
@@ -423,4 +441,4 @@ async function iptalEt() {
   durum.acik = null; durum.dosya = null; listeCiz();
 }
 
-window.Gonderim = { ac, kapat, rozet, mesajMetni, pdfUret, telE164 };
+window.Gonderim = { ac, kapat, rozet, baslikGuncelle, mesajMetni, pdfUret, telE164 };

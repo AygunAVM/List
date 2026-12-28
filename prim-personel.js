@@ -6,7 +6,7 @@
 //   · Satışa damga (window.Prim.damga) — app.js yalnız bunu çağırır
 //  CSS'ini kendi içine enjekte eder. Dil: personelin anlayacağı sade Türkçe.
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.7-20261227-2105';
+import * as P from './prim.js?v=V14.8-20261228-0525';
 export { P };
 
 const W = window;
@@ -439,12 +439,16 @@ async function anketTikla(ev, ay) {
     catch (e) { t.disabled = false; t.textContent = 'Kaydedilemedi — tekrar dene'; }
   }
 }
-export function ac() {
+export function ac(sek) {
   cssEkle(); ayarYukle(false); korumaBagla();
   let m = $('prim-puan');
   if (!m) {
     m = document.createElement('div'); m.id = 'prim-puan'; m.className = 'pm-ov';
-    m.innerHTML = '<div class="pm-sheet"><div class="pm-head"><h3>🏆 ' + SOZLUK.ekran + '</h3><button type="button" class="pm-x" id="pm-kapat">✕</button></div><div class="pm-aylar" id="pm-aylar"></div><div class="pm-body" id="pm-icerik"></div></div>';
+    m.innerHTML = '<div class="pm-sheet"><div class="pm-head"><h3 id="pm-baslik">🏆 ' + SOZLUK.ekran + '</h3><button type="button" class="pm-x" id="pm-kapat">✕</button></div>'
+      + '<div class="pm-sek" id="pm-sek"><button type="button" data-sek="puan" class="on">🏆 Skor Kartım</button><button type="button" data-sek="satis">📊 Satışlarım</button></div>'
+      + '<div class="pm-aylar" id="pm-aylar"></div><div class="pm-body" id="pm-icerik"></div><div class="pm-body" id="pm-satis" style="display:none"></div></div>';
+    sekCss();
+    m.querySelectorAll('#pm-sek button').forEach(bt => { bt.onclick = () => sekSec(bt.dataset.sek); });
     document.body.appendChild(m);
     m.addEventListener('click', e => { if (e.target === m) kapat(); });
     $('pm-kapat').onclick = kapat;
@@ -453,7 +457,25 @@ export function ac() {
   $('pm-aylar').innerHTML = '<button type="button" data-ay="' + b + '">Bu ay</button><button type="button" data-ay="' + o + '">Geçen ay</button>';
   $('pm-aylar').querySelectorAll('button').forEach(bt => { bt.onclick = () => { seciliAy = bt.dataset.ay; ekranYenile(false); }; });
   m.classList.add('on'); document.body.style.overflow = 'hidden'; filigranYenile(); clearInterval(wmZ); wmZ = setInterval(filigranYenile, 30000);
-  ekranYenile(false);
+  const satisVar = satisSekmesiVar(); { const sk = $('pm-sek'); if (sk) sk.style.display = satisVar ? 'flex' : 'none'; const bs = $('pm-baslik'); if (bs) bs.textContent = satisVar ? '📊 Performansım' : '🏆 ' + SOZLUK.ekran; }
+  if (sek === 'satis' && satisVar) { sekSec('satis'); ekranYenile(false); } else { sekSec('puan'); ekranYenile(false); }
+}
+// V14.8: Performansım + Skor Kartım tek ekran — iki sekme: Skor Kartım (puanım) · Satışlarım (eski Performansım içeriği)
+const satisSekmesiVar = () => { const b = $('tab-btn-mystats'); return !!(b && b.dataset.var === '1' && W.Performans && W.Performans.ac); };
+function sekCss() {
+  if ($('pm-sek-css')) return; const st = document.createElement('style'); st.id = 'pm-sek-css';
+  st.textContent = '.pm-sek{display:flex;gap:6px;padding:10px 16px 0}.pm-sek button{flex:1;border:1.5px solid #d4d4d8;background:#fff;border-radius:14px;min-height:46px;font:800 .9rem inherit;font-family:inherit;color:#52525b;cursor:pointer}.pm-sek button.on{background:#18181b;color:#f2d27a;border-color:#18181b}#pm-satis{padding:12px 14px 20px}#pm-satis .mystats-body{padding:0;max-height:none;overflow:visible}';
+  document.head.appendChild(st);
+}
+function sekSec(sek) {
+  const sat = sek === 'satis' && satisSekmesiVar();
+  document.querySelectorAll('#pm-sek button').forEach(b => b.classList.toggle('on', b.dataset.sek === (sat ? 'satis' : 'puan')));
+  const a = $('pm-aylar'), i = $('pm-icerik'), v = $('pm-satis'); if (!a || !i || !v) return;
+  a.style.display = sat ? 'none' : 'flex'; i.style.display = sat ? 'none' : ''; v.style.display = sat ? '' : 'none';
+  if (sat) {
+    const mb = document.getElementById('mystats-body'); if (mb && mb.parentNode !== v) v.appendChild(mb);   // eski Performansım içeriği bu sekmeye taşınır
+    try { W.Performans.ac(false); } catch (_e) { /* yoksay */ }
+  }
 }
 export function kapat() { const m = $('prim-puan'); if (m) { m.classList.remove('on'); m.classList.remove('pm-blur'); } document.body.style.overflow = ''; clearInterval(wmZ); }
 
@@ -461,11 +483,12 @@ export function kapat() { const m = $('prim-puan'); if (m) { m.classList.remove(
 function dugme() {
   const var_ = !!kullanici() && personelMi() && AYAR.personelEkran === true;
   let b = $('tab-btn-puan');
+  document.body.classList.toggle('pm-birlesik', !!var_);   // V14.8: alttaki ayrı "Performans" düğmesi gizlenir; tek düğme iki sekmeli ekranı açar
   if (!var_) { if (b) b.style.display = 'none'; return; }
   if (!b) {
     const ref = $('tab-btn-mystats') || $('tab-btn-teklifler'); if (!ref) return;
     b = document.createElement('button'); b.className = 'tab-btn'; b.id = 'tab-btn-puan'; b.title = SOZLUK.ekran;
-    b.innerHTML = '<span class="tab-icon">🏆</span><span class="tab-label">' + SOZLUK.menu + '</span>'; b.onclick = () => ac();
+    b.innerHTML = '<span class="tab-icon">📊</span><span class="tab-label">Performans</span>'; b.title = 'Performansım'; b.onclick = () => ac();
     ref.insertAdjacentElement('afterend', b);
   }
   b.style.display = 'flex';
@@ -682,6 +705,6 @@ export function baslat() {
   if (!kuruldu) { kuruldu = true; setTimeout(dugme, 1500); setTimeout(dugme, 6000); }
 }
 
-W.Prim = { seritYenile, urunPrim, damga: damgala, indirimLimit: kal => P.indirimLimitHesapla(AYAR, kal), ayar, ayarYukle, baslat, sepetKocluk, rozet, ac, kapat, sozluk: SOZLUK, puan: puanYaz, satisKutla, konfeti, haftaPopup, sorunTara: sl => P.satisSorunlari(sl), destekHazirla: P.destekHazirla, destekAciklamaEkle: P.destekAciklamaEkle, destekKullanimi: P.destekKullanimi, destekKalan: P.destekKalan, destekLimit: P.destekLimit, destekDurum: P.destekDurum, destekListe: () => P.destekHazirla(AYAR.destekler), odemeListe: () => P.odemeListe(AYAR.odemeKamp), odemeBul: P.odemeBul, odemeAktif: P.odemeAktif, bugun: () => P.gunStr(Date.now()), versiyon: 'V12.11' };
+W.Prim = { acSatis: () => ac('satis'), seritYenile, urunPrim, damga: damgala, indirimLimit: kal => P.indirimLimitHesapla(AYAR, kal), ayar, ayarYukle, baslat, sepetKocluk, rozet, ac, kapat, sozluk: SOZLUK, puan: puanYaz, satisKutla, konfeti, haftaPopup, sorunTara: sl => P.satisSorunlari(sl), destekHazirla: P.destekHazirla, destekAciklamaEkle: P.destekAciklamaEkle, destekKullanimi: P.destekKullanimi, destekKalan: P.destekKalan, destekLimit: P.destekLimit, destekDurum: P.destekDurum, destekListe: () => P.destekHazirla(AYAR.destekler), odemeListe: () => P.odemeListe(AYAR.odemeKamp), odemeBul: P.odemeBul, odemeAktif: P.odemeAktif, bugun: () => P.gunStr(Date.now()), versiyon: 'V12.11' };
 // Modül yüklendiğinde oturum zaten açıksa (sayfa yenileme) otomatik başlat
 setTimeout(() => { try { baslat(); } catch (_e) { /* yoksay */ } }, 2500);

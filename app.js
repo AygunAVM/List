@@ -265,7 +265,7 @@ _auth.authStateReady().then(() => {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V14.7-20261227-2105';
+const APP_BUILD_VERSION = 'V14.8-20261228-0525';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -1733,7 +1733,8 @@ function _kapanisBtnGuncelle() {
   const btn = document.getElementById('kapanis-btn'); if (!btn) return;
   let goster = false;
   try {
-    if (currentUser && currentUser.KapanisYetkili === true) {
+    if (currentUser && isAdmin()) goster = true;   // V14.8: yönetici her saatte görür
+    else if (currentUser && currentUser.KapanisYetkili === true) {
       const bas = Number.isFinite(Number(currentUser.KapanisBas)) && currentUser.KapanisBas !== '' && currentUser.KapanisBas != null ? Number(currentUser.KapanisBas) : 21;
       const bit = Number.isFinite(Number(currentUser.KapanisBit)) && currentUser.KapanisBit !== '' && currentUser.KapanisBit != null ? Number(currentUser.KapanisBit) : 23;
       const saat = Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Europe/Istanbul' }));
@@ -1741,6 +1742,7 @@ function _kapanisBtnGuncelle() {
     }
   } catch (_e) { goster = false; }
   btn.style.display = goster ? 'inline-flex' : 'none';
+  try { window.Gonderim && window.Gonderim.baslikGuncelle && window.Gonderim.baslikGuncelle(); } catch (_e) { /* yoksay */ }   // V14.8: başlıktaki 📲 gönderim düğmesi
 }
 window._kapanisBtnGuncelle = _kapanisBtnGuncelle;
 if (!window._kapanisBtnTimer) { window._kapanisBtnTimer = setInterval(() => { try { _kapanisBtnGuncelle(); } catch (_e) { /* yoksay */ } }, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { try { _kapanisBtnGuncelle(); } catch (_e) { /* yoksay */ } } }); }
@@ -1900,7 +1902,7 @@ async function showApp() {
 
   // Performansım: sadece satis ve destek rollerine görünür
   const tabMyStatsBtn = document.getElementById('tab-btn-mystats');
-  if (tabMyStatsBtn) tabMyStatsBtn.style.display = (isSahaPersonel() || isDestek()) ? 'flex' : 'none';
+  if (tabMyStatsBtn) { const _var = (isSahaPersonel() || isDestek()); tabMyStatsBtn.dataset.var = _var ? '1' : ''; tabMyStatsBtn.style.display = _var ? 'flex' : 'none'; }   // V14.8: Skor Kartı ekranı varsa bu düğme CSS ile gizlenir (birleşik ekran)
 
   // Çıkış: sadece admin DEĞİL kullanıcılar
   const lb = document.getElementById('logout-btn');
@@ -14307,6 +14309,7 @@ async function switchAdminTab(tab, force = false) {
   if (TANIM.includes(tab)) { try { localStorage.setItem('aygun_tanim_son', tab); } catch (_e) { /* yoksay */ } }
   { const alt = document.getElementById('tanim-alt'); if (alt) { alt.style.display = TANIM.includes(tab) ? 'flex' : 'none'; alt.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.sub === tab)); } }
   const _ustSekme = TANIM.includes(tab) ? 'tanim' : tab;
+  try { const _am = document.getElementById('admin-modal'), _pm = (tab === 'prim'); if (_am) _am.classList.toggle('prim-modu', _pm); const _hn = document.getElementById('admin-header-name'), _hi = document.getElementById('admin-header-icon'); if (_hn) _hn.textContent = _pm ? 'Prim' : 'Admin Paneli'; if (_hi) _hi.textContent = _pm ? '💰' : '⚙️'; } catch (_e) { /* yoksay */ }   // V14.8: Prim ayrı ekran gibi açılır (sekme çubuğu gizli)
 
   document.querySelectorAll('.admin-tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===_ustSekme));
   document.querySelectorAll('.admin-tab-content').forEach(c=>c.classList.toggle('active',c.id==='tab-'+(tab==='uyg'?'prim':tab)));   // V12.79: Uygulamalar sekmesi Prim modülünün 'özel' görünümünü açar
@@ -17861,6 +17864,7 @@ async function fetchWeeklyStar() {
 // ── MyStats Modal Aç ──────────────────────────────────────────
 async function openMyStats() {
   haptic(18);
+  if (document.body.classList.contains('pm-birlesik') && window.Prim && window.Prim.acSatis) { window.Prim.acSatis(); return; }   // V14.8: birleşik Performansım ekranı
   const modal = document.getElementById('mystats-modal');
   if (!modal) return;
   modal.style.display = 'flex';

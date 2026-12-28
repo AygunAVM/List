@@ -469,6 +469,21 @@ td > .sig-rozet{display:table;margin-bottom:3px}
 #siparis-nav-badge{background:#2563eb!important;color:#fff!important}
 .bottom-tab-bar #tab-btn-prim .tab-label{white-space:nowrap}
 </style>
+<style id="v148">
+body.pm-birlesik #tab-btn-mystats{display:none!important}
+#kapanis-btn.hdr-btn{font-size:1rem}
+.adm-kat{border:1px solid var(--border,#e5e7eb);border-radius:14px;padding:0}
+.adm-kat>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 14px;font-weight:800;font-size:.9rem}
+.adm-kat>summary::-webkit-details-marker{display:none}
+.adm-kat>summary small{font-weight:600;opacity:.55;font-size:.7rem}
+.adm-kat>summary:after{content:"▾";opacity:.6;margin-left:auto;padding-left:8px;transition:transform .2s}
+.adm-kat[open]>summary:after{transform:rotate(180deg)}
+.adm-kat[open]>summary{border-bottom:1px solid var(--border,#e5e7eb)}
+.adm-kat>*:not(summary){margin-left:14px;margin-right:14px}
+.adm-kat>*:last-child{margin-bottom:14px}
+#admin-modal.prim-modu .admin-tabs{display:none}
+#admin-modal.prim-modu #admin-stok-btn{display:none}
+</style>
 </head>
 <body>
 
@@ -521,7 +536,7 @@ td > .sig-rozet{display:table;margin-bottom:3px}
         </div>
       </div>
       <div class="header-right">
-        <button type="button" id="kapanis-btn" class="kapanis-btn" style="display:none" title="Kapanış raporunu kopyala" aria-label="Kapanış raporunu kopyala" onclick="window.kapanisRaporuKopyala && window.kapanisRaporuKopyala(this)">🏁</button>
+        <button type="button" id="kapanis-btn" class="kapanis-btn hdr-btn" style="display:none" title="Kapanış raporunu kopyala" aria-label="Kapanış raporunu kopyala" onclick="window.kapanisRaporuKopyala && window.kapanisRaporuKopyala(this)">🏁</button>
         <span id="v-tag">—</span>
       </div>
     </header>
@@ -1171,9 +1186,9 @@ td > .sig-rozet{display:table;margin-bottom:3px}
     <div class="admin-header">
       <div class="admin-header-info">
         <div class="admin-header-title">
-          <span class="admin-header-icon">⚙️</span>
+          <span class="admin-header-icon" id="admin-header-icon">⚙️</span>
           <div>
-            <div class="admin-header-name">Admin Paneli</div>
+            <div class="admin-header-name" id="admin-header-name">Admin Paneli</div>
             <div class="admin-header-sub" id="admin-header-user">—</div>
           </div>
         </div>
@@ -1204,7 +1219,6 @@ td > .sig-rozet{display:table;margin-bottom:3px}
     </div>
     <div class="admin-tabs">
       <button class="admin-tab active"  data-tab="overview"   onclick="switchAdminTab('overview')">📊 Özet</button>
-      <button class="admin-tab"         data-tab="prim"       onclick="switchAdminTab('prim')">💰 Prim</button>
       <button class="admin-tab"         data-tab="uyg"        onclick="switchAdminTab('uyg')">🧩 Uygulamalar</button>
       <button class="admin-tab"         data-tab="analiz"     onclick="switchAdminTab('analiz')">📈 Analiz</button>
       <button class="admin-tab"         data-tab="tanim"      onclick="switchAdminTab('tanim')">⚙️ Tanımlamalar</button>
@@ -1271,11 +1285,18 @@ td > .sig-rozet{display:table;margin-bottom:3px}
           <div class="daily-chart"><div class="chart-bars" id="admin-daily-chart"></div></div>
         </div>
 
-        <!-- 🛍️ VİTRİN / KAMPANYA ÜRÜNLERİ YÖNETİMİ -->
+        
+
+        
+
+        <!-- 📈 BUGÜN (gerçek satıştan) — V12.15 -->
         <div class="admin-section" style="margin-top:12px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
-            <div class="admin-section-header" style="margin:0">🛍️ Öne Çıkanlar</div>
-          </div>
+          <div id="analiz-bugun"><div class="admin-empty" style="padding:16px">📈 Yükleniyor…</div></div>
+        </div>
+
+        <!-- V14.8: düzenleme bölümleri izleme bölümlerinin altına alındı ve kapalı başlar -->
+        <details class="admin-section adm-kat" style="margin-top:12px;"><summary class="adm-kat-s">🛍️ Öne çıkanlar<small>vitrin düzenle</small></summary>
+          
           <p style="font-size:.68rem;color:var(--text-3);margin:0 0 8px">
             Listeden seçin — nakit fiyat otomatik gelir, sepete at çalışır.
           </p>
@@ -1326,13 +1347,9 @@ td > .sig-rozet{display:table;margin-bottom:3px}
           <div id="admin-vitrin-list">
             <div class="admin-empty" style="padding:8px">Yükleniyor…</div>
           </div>
-        </div>
-
-        <!-- 📢 KAYAN YAZI (MOTD) YÖNETİMİ -->
-        <div class="admin-section" style="margin-top:12px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
-            <div class="admin-section-header" style="margin:0">📢 Kayan Yazı Mesajları</div>
-          </div>
+        </details>
+        <details class="admin-section adm-kat" style="margin-top:12px;"><summary class="adm-kat-s">📢 Kayan yazı ve karşılama<small>duyuru düzenle</small></summary>
+          
           <!-- Yeni mesaj ekleme -->
           <!-- Karşılama Metni Yönetimi -->
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;
@@ -1370,12 +1387,7 @@ td > .sig-rozet{display:table;margin-bottom:3px}
           <p style="font-size:.65rem;color:var(--text-3);margin-top:6px">
             💡 Mesajlar arama kutusunda kayan yazı olarak görünür. Tüm personele iletilir.
           </p>
-        </div>
-
-        <!-- 📈 BUGÜN (gerçek satıştan) — V12.15 -->
-        <div class="admin-section" style="margin-top:12px;">
-          <div id="analiz-bugun"><div class="admin-empty" style="padding:16px">📈 Yükleniyor…</div></div>
-        </div>
+        </details>
       </div>
 
       <!-- PERSONEL PERFORMANSI -->
@@ -1452,14 +1464,14 @@ td > .sig-rozet{display:table;margin-bottom:3px}
   </div>
 </div>
 
-<script type="module" src="app.js?v=V14.7-20261227-2105"></script>
-<script type="module" src="sevkiyat.js?v=V14.7-20261227-2105"></script>
-<script type="module" src="gonderim.js?v=V14.7-20261227-2105"></script>
-<script type="module" src="prim-personel.js?v=V14.7-20261227-2105"></script>
-<script type="module" src="prim-admin.js?v=V14.7-20261227-2105"></script>
-<script type="module" src="analiz.js?v=V14.7-20261227-2105"></script>
-<script type="module" src="teklifler.js?v=V14.7-20261227-2105"></script>
-<script type="module" src="performans.js?v=V14.7-20261227-2105"></script>
+<script type="module" src="app.js?v=V14.8-20261228-0525"></script>
+<script type="module" src="sevkiyat.js?v=V14.8-20261228-0525"></script>
+<script type="module" src="gonderim.js?v=V14.8-20261228-0525"></script>
+<script type="module" src="prim-personel.js?v=V14.8-20261228-0525"></script>
+<script type="module" src="prim-admin.js?v=V14.8-20261228-0525"></script>
+<script type="module" src="analiz.js?v=V14.8-20261228-0525"></script>
+<script type="module" src="teklifler.js?v=V14.8-20261228-0525"></script>
+<script type="module" src="performans.js?v=V14.8-20261228-0525"></script>
 
 <!-- ═══════ MYSTATS MODAL ═══════ -->
 <div id="mystats-modal" class="modal-overlay" style="display:none">
