@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════
 //  AYGÜN AVM — sevkiyat-belge.js  (Rev 11.0 — yazdırılabilir belgeler + WhatsApp)
 // ═══════════════════════════════════════════════════════════════
-import { B, svkNo, esc, tarihTR, kalemListe, tl, teslimTuru, kalemSerisiz, saatSira, kalemTur, gruplar, grupTeslim, grupPartileri, servisAdlari, TUR_KISA } from './sevkiyat-veri.js?v=V14.12-20261229-1131';
+import { B, svkNo, esc, tarihTR, kalemListe, tl, teslimTuru, kalemSerisiz, saatSira, kalemTur, gruplar, grupTeslim, grupPartileri, servisAdlari, TUR_KISA } from './sevkiyat-veri.js?v=V14.13-20261229-2206';
 
 const IMZA_OK = u => typeof u === 'string' && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(u) && u.length < 60000;
 
@@ -119,6 +119,7 @@ const tahListe = o => (Array.isArray(o && o.tahsilatlar) ? o.tahsilatlar : []).f
 export function bedelsizF(f) {
   try {
     if (!f || !Array.isArray(f.kalemler) || !Array.isArray(f.dis) || !f.dis.length) return f;
+    if (!f.dis.some(d => d && d.tur === 'proje')) return f;   // V14.13: yalnız ❖/proje; elle 3P (tur:'elle') ürünleri bedelsiz yapmaz (AYGNN261229011: 1.050/550/17.400 yerine 6.350×3 çıkıyordu)
     const o = f.odeme || {};
     if (!((Number(f.netNakit) || 0) <= 0.5 && (Number(o.toplam) || 0) <= 1)) return f;
     const ks = f.kalemler.map(k => (!k.dis && Number(k.net) > 0) ? { ...k, net: 0, indirim: Math.max(Number(k.indirim) || 0, Number(k.liste) || 0), _bedelsiz: true } : k);

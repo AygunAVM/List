@@ -6,7 +6,7 @@
 //   · Satışa damga (window.Prim.damga) — app.js yalnız bunu çağırır
 //  CSS'ini kendi içine enjekte eder. Dil: personelin anlayacağı sade Türkçe.
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.12-20261229-1131';
+import * as P from './prim.js?v=V14.13-20261229-2206';
 export { P };
 
 const W = window;
@@ -573,6 +573,7 @@ export function sepetKocluk() {
   if (kc.ekstraPrim > 0) g += '<div class="pk-satir">⭐ Bu sepette ' + SOZLUK.ozelUrun + ' var: <b>+' + PN(PUAN(kc.ekstraPrim, pk)) + ' puan</b></div>';
   let uy = '';
   if (kc.ozelEngel) { const adetN = Number(AYAR.ozelToplamAdet) || 1; uy = '<div class="pk-uyari">⭐ ' + ({ feragat: 'Destekli (indirimli) fiyat verirsen özel puan verilmez.', tek: 'Özel puanlı ürün tek başına satılırsa puan verilmez. Yanına başka ürün ekle.', adet: 'Bir satışta en çok ' + adetN + ' adet ürün özel puan getirir.' }[kc.ozelEngel] || '') + '</div>'; }   // V14.0
+  if (kc.aksesuarNot) { const an = kc.aksesuarNot; uy += '<div class="pk-uyari">' + (an.neden === 'ek-aksesuar' ? 'Eklediğin 2. aksesuar ayrı puan getirmez; 1. aksesuarın puanından ' + PN(PUAN(an.ekKesinti, pk)) + ' puan eksilir.' : 'Bu sepette aksesuar puanı sınırlandı: ' + PN(PUAN(an.kirpilan, pk)) + ' puan eksik sayılır.') + '</div>'; }   // V14.13
   if (kc.oneri) {
     const o = kc.oneri;
     g += '<div class="pk-oneri">Sepette telefon/TV gibi nitelikli sayılmayan ürün var. Yanına yaklaşık <b>' + TL(o.tutar) + '</b>\'lik ekran koruyucu, aksesuar veya sigorta eklersen nitelikli oran <b>' + PY(kc.nitelikliYuzde) + ' → ' + PY(o.nitelikliYuzdeSonra) + '</b> olur, '

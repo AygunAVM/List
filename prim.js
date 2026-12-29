@@ -30,6 +30,8 @@ export function varsayilanAyar() {
     surum: 2,
     personelEkran: false,                          // true olunca personelde "Puan Durumum" + sepet koçluğu açılır (Admin → Ayarlar; varsayılan KAPALI = hiçbir görünür değişiklik yok)
     disSay: true,                                  // V12.4: dış ödeme (Samsung ❖ proje fiyatı / 3P) prim ve hedefe SEPET fiyatıyla sayılır
+    feragatAksesuarTavan: { aktif: false, oran: 25 },   // V14.13: kâr feragatli satışta aksesuar primi toplam primin en çok %oran'ı (yalnız yeni k14 satışlar)
+    aksesuarIlkSonrasi: { aktif: false },            // V14.13: feragatsiz satışta 2. ve sonraki aksesuarın fiyatı 1. aksesuarın fiyatından düşer
     selale: true,                                  // V12.4: indirim/eksik tutar EN YÜKSEK primli kalemden düşer (kalem en az 1 ₺'ye kadar); fazla tutar en yüksek primli kaleme eklenir. false → liste oranında (eski)
     sevkiyatsizSay: false,                         // true → sevkiyat kaydı HİÇ açılmamış satışlar (elden/aksesuar vb.) SATIŞ tarihiyle sayılır
     golge: true,                                   // ilk ay: indirim etkisi hak edişe UYGULANMAZ (yalnız Admin görür)
@@ -179,6 +181,34 @@ export function selalePaylar(listeler, oranlar, netToplam, sabitler) {
 
 // ── DAMGA: satış kaydına yazılacak prim özeti (sonradan oran/gam değişse geçmiş KAYMAZ) ──
 // sale: kaydedilmiş satış ({ fiyat:{kalemler,netNakit,...}, urunler, nakit }); urunBul(kod) → ürün satırı | null (marka için)
+
+// V14.13: AKSESUAR KURALLARI (kalem listesi üzerinde yerinde çalışır; damga ve sepet koçluğu AYNI fonksiyonu kullanır)
+// A) feragat varsa aksesuar primi toplamın en çok %oran'ı  B) feragat yoksa 1. aksesuardan sonrakilerin fiyatı 1.'nin fiyatından düşer
+export function aksesuarKurallari(kalemler, ayar, feragat) {
+  const ks = Array.isArray(kalemler) ? kalemler : [], son = { aktif: false, oran: 0, kirpilan: 0, neden: '', ekKesinti: 0 };
+  const aks = ks.filter(k => k && k.kategori === 'AKSESUAR' && k.tur !== 'sigorta');
+  if (!aks.length) return son;
+  const A = (ayar && ayar.feragatAksesuarTavan) || {}, B = (ayar && ayar.aksesuarIlkSonrasi) || {}, topla2 = (a, f) => Math.round(a.reduce((s, x) => s + (Number(f(x)) || 0), 0) * 100) / 100;
+  if (feragat) {
+    const oran = Number(A.oran) > 0 ? Math.min(Number(A.oran), 99) / 100 : 0;
+    if (A.aktif !== true || !oran) return son;
+    const N = topla2(ks.filter(k => aks.indexOf(k) < 0), k => k.prim), AP = topla2(aks, k => k.prim);
+    if (!(N > 0) || !(AP > 0)) return son;
+    const tavan = Math.round(N * oran / (1 - oran) * 100) / 100;
+    if (AP <= tavan + 0.005) return { ...son, aktif: true, oran: oran * 100, neden: 'feragat', tavan };
+    aks.forEach(k => { k.primHam = k.prim; k.prim = Math.round(k.prim * tavan / AP * 100) / 100; k.primKirpilan = Math.round((k.primHam - k.prim) * 100) / 100; });
+    return { aktif: true, oran: oran * 100, kirpilan: Math.round((AP - topla2(aks, k => k.prim)) * 100) / 100, neden: 'feragat', ekKesinti: 0, tavan };
+  }
+  if (B.aktif !== true) return son;
+  const birim = aks.reduce((a, k) => a + (Number(k.adet) > 0 ? Number(k.adet) : 1), 0);
+  if (birim < 2) return son;
+  const ilk = aks.slice().sort((a, b) => (b.netKdvsiz / (Number(b.adet) > 0 ? Number(b.adet) : 1)) - (a.netKdvsiz / (Number(a.adet) > 0 ? Number(a.adet) : 1)))[0];
+  const ilkAdet = Number(ilk.adet) > 0 ? Number(ilk.adet) : 1, ilkBirim = ilk.netKdvsiz / ilkAdet, toplamNet = topla2(aks, k => k.netKdvsiz), ek = toplamNet - ilkBirim;
+  const kalanNet = Math.max(0, ilkBirim - ek), eski = topla2(aks, k => k.prim);
+  aks.forEach(k => { k.primHam = k.prim; if (k === ilk) k.prim = Math.round(kalanNet * (Number(k.oran) || 0) / 100 * 100) / 100; else { k.prim = 0; k.ekAksesuar = true; } k.primKirpilan = Math.round((k.primHam - k.prim) * 100) / 100; });
+  const yeni = topla2(aks, k => k.prim);
+  return { aktif: true, oran: 0, kirpilan: 0, neden: 'ek-aksesuar', ekKesinti: Math.round((eski - yeni) * 100) / 100 };
+}
 export function damga(sale, ayar0, urunBul) {
   const ayar = ayarBirlestir(ayar0), f = sale && sale.fiyat ? sale.fiyat : null;
   let ks = f && Array.isArray(f.kalemler) && f.kalemler.length ? f.kalemler.map(k => ({ kod: k.kod, urun: k.urun, adet: Number(k.adet) > 0 ? Number(k.adet) : 1, liste: Number(k.liste) || 0, dis: k.dis === true, net: Number(k.net) || 0 })) : null;
@@ -255,14 +285,16 @@ export function damga(sale, ayar0, urunBul) {
     }
   }
   const listeToplam = topla(ks, k => k.liste);
+  const feragatD = feragatVarMi(sale, ayar), aksK = aksesuarKurallari(kalemler, ayar, feragatD);
   return {
-    v: 10, k14: true, feragat: feragatVarMi(sale, ayar), t: new Date().toISOString(), golgeKdv: ayar.kdv,
+    v: 10, k14: true, feragat: feragatD, t: new Date().toISOString(), golgeKdv: ayar.kdv,
     kalemler, listeToplam, odenenToplam: r2(netToplamHam), sepetToplam: r2(paylar.reduce((a, b) => a + b, 0)), disSayilan: disToplam > 0.005 ? disToplam : 0,
     kampInd: f ? r2(kampIndSon) : 0, personelInd: r2(personelInd), fiyatCekme, cekmeDahil,
     toplamKdvsiz: topla(kalemler, x => x.netKdvsiz),
     nitelikliKdvsiz: topla(kalemler.filter(x => x.grup === 'nitelikli'), x => x.netKdvsiz),
     verimsizKdvsiz: topla(kalemler.filter(x => x.grup === 'verimsiz'), x => x.netKdvsiz),
     brutPrim: topla(kalemler, x => x.prim),
+    ...(aksK.aktif && (aksK.kirpilan > 0 || aksK.ekKesinti > 0) ? { aksesuarTavan: aksK } : {}),
     ...(masrafTop > 0 ? { masraf: masrafTop } : {})
   };
 }
@@ -758,7 +790,7 @@ export const ozetDocId = (ay, email) => ay + '__' + String(email).toLowerCase().
 export function sepetKocluk(sepet, ayar0, ozet, urunBul) {
   const ayar = ayarBirlestir(ayar0), liste = (sepet || []).filter(x => x && x.kod !== undefined);
   if (!liste.length) return null;
-  let ciro = 0, nit = 0, vsz = 0, prim = 0, ekstra = 0, ozelEngel = ''; const bugun = gunStr(Date.now()), kulS = {};
+  let ciro = 0, nit = 0, vsz = 0, prim = 0, ekstra = 0, ozelEngel = ''; const aksL = []; const bugun = gunStr(Date.now()), kulS = {};
   const feragatS = feragatVarMi({ urunler: liste, destekKullanim: (() => { try { return destekKullanimi(liste, destekHazirla(ayar.destekler)); } catch (_e) { return []; } })() }, ayar);
   const baskaUrunS = !(Number(ayar.ozelDigerMin) > 0) || liste.some(u => { const sn0 = kalemSinifi(ayar, { kod: u.kod, gam: u.gam, _hizmet: u._hizmet }), x0 = ekstraTutar(ayar, u.kod, bugun), n0 = u._projeNakit !== undefined ? Number(u._projeNakit) || 0 : Math.max(0, (Number(u.nakit || u.fiyat) || 0) - (Number(u.itemDisc) || 0)) * (Number(u.adet) > 0 ? Number(u.adet) : 1); return sn0.tur !== 'sigorta' && !(x0.tutar + x0.tekil > 0) && n0 >= Number(ayar.ozelDigerMin); });
   let kalanS = Number(ayar.ozelToplamAdet) > 0 ? Math.floor(Number(ayar.ozelToplamAdet)) : Infinity;
@@ -772,10 +804,11 @@ export function sepetKocluk(sepet, ayar0, ozet, urunBul) {
     if (eS.tutar + eS.tekil > 0) { if (feragatS) { adetS = 0; ozelEngel = 'feragat'; } else if (!baskaUrunS) { adetS = 0; ozelEngel = 'tek'; } else if (kalanS !== Infinity) { const a2 = Math.min(adetS, kalanS); if (a2 < adetS) ozelEngel = ozelEngel || 'adet'; adetS = a2; kalanS -= a2; } }   // V14.0
     if (limS > 0) kulS[kS] = (kulS[kS] || 0) + adetS;
     const normal = sn.tur === 'sigorta' && sn.sabit > 0 ? sn.sabit : kz * sn.oran / 100;
-    prim += eS.tekil > 0 ? normal * (adet0S - adetS) / adet0S : normal; ekstra += (eS.tutar + eS.tekil) * adetS;
+    const pS = eS.tekil > 0 ? normal * (adet0S - adetS) / adet0S : normal; prim += pS; aksL.push({ prim: pS, kategori: sn.kategori, tur: sn.tur, adet: adet0S, netKdvsiz: kz, oran: sn.oran }); ekstra += (eS.tutar + eS.tekil) * adetS;
   }
+  const aksR = aksesuarKurallari(aksL, ayar, feragatS); if (aksR.aktif) prim = aksL.reduce((a, x) => a + x.prim, 0);
   const yuzde = ciro > 0 ? nit / ciro * 100 : 0;
-  const o = { ciro: r2(ciro), nitelikli: r2(nit), verimsiz: r2(vsz), nitelikliYuzde: r2(yuzde), brutPrim: r2(prim + ekstra), ekstraPrim: r2(ekstra), ozelEngel, oneri: null };
+  const o = { aksesuarNot: aksR.aktif && (aksR.kirpilan > 0 || aksR.ekKesinti > 0) ? aksR : null, ciro: r2(ciro), nitelikli: r2(nit), verimsiz: r2(vsz), nitelikliYuzde: r2(yuzde), brutPrim: r2(prim + ekstra), ekstraPrim: r2(ekstra), ozelEngel, oneri: null };
   if (vsz > 0 && yuzde < 100) {   // IT/Elektronik var → ekran koruyucu / sigorta / aksesuar önerisi
     const ekle = Math.max(300, r2(vsz * 0.1)), aks = ayar.kategoriler && ayar.kategoriler['AKSESUAR'] ? sayiya(ayar.kategoriler['AKSESUAR'].oran) : 11, ekleKz = kdvsizYap(ekle, ayar.kdv);
     const yeni = (nit + ekleKz) / (ciro + ekleKz) * 100;

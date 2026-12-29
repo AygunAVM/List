@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.12-20261229-1131';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.12-20261229-1131';
+import * as P from './prim.js?v=V14.13-20261229-2206';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.13-20261229-2206';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -239,6 +239,29 @@ async function gorulenYaz(ekle, sil) {
   try { await ayarKaydetBelge({ sorunGorulen: m }); mesaj = ''; hata = ''; } catch (e) { hata = 'Kaydedilemedi: ' + (e && e.message); }
   yeniden();
 }
+// V14.13: sorun listesi satış kaydındaki `sorun` alanına DEĞİL, her zaman satışın kendisine dayanır. Kayıtta `sorun` yoksa (satış anında tespit
+// çalışmadı / kural sonradan eklendi / eski sürümde kaydedildi) aynı kural satıştan yeniden hesaplanır. Böylece bir satış, kaydedildiği anın
+// koşullarına bağlı olarak sorunlu listesine düşmeden doğrudan primlere geçemez. Satış anı destek-limiti kayıtları (tip 'destek') korunur.
+const _sorunOnb = new WeakMap();
+function satisSorunK(sl) {
+  if (!sl || typeof sl !== 'object') return [];
+  const kayit = sl.sorun && Array.isArray(sl.sorun.k) ? sl.sorun.k : null;
+  if (kayit && kayit.length) return kayit;
+  if (_sorunOnb.has(sl)) return _sorunOnb.get(sl);
+  let r = []; try { const s = P.satisSorunlari(sl); r = s && Array.isArray(s.k) ? s.k : []; } catch (_e) { r = []; }
+  _sorunOnb.set(sl, r); return r;
+}
+// V14.13: aynı müşteri + aynı gün birden fazla aksesuarlı satış → yalnız İŞARET (otomatik kesinti yok; yönetici karar verir). Yüklü ay verisiyle çalışır, ek okuma yapmaz.
+const _aksAnahtar = sl => { const tn = String((sl && (sl.telNorm || sl.custPhone || sl.phone)) || '').replace(/\D/g, '').slice(-10), t = sl && sl.ts, g = t ? new Date(typeof t === 'number' ? t : (t.toMillis ? t.toMillis() : t)).toISOString().slice(0, 10) : ''; return tn.length >= 10 && g ? tn + '|' + g : ''; };
+function ayniMusteriAksesuar(x) {
+  try {
+    const sl = satisBul(x.saleNo), an = _aksAnahtar(sl); if (!an) return false;
+    const aksVar = d2 => (d2 && d2.kalemler || []).some(l => l.kategori === 'AKSESUAR' && l.tur !== 'sigorta' && (l.prim || 0) > 0);
+    if (!aksVar(x.d)) return false;
+    let n = 0; sonuc.kisiler.forEach(k => k.kalemler.forEach(y => { if (aksVar(y.d) && _aksAnahtar(satisBul(y.saleNo)) === an) n++; }));
+    return n > 1;
+  } catch (_e) { return false; }
+}
 function sorunlar(x, k) {
   const d = x.d, A = ayar(), u = []; if (!d) return u;
   const yz = d.listeToplam > 0 ? indToplam(d) / d.listeToplam * 100 : 0;
@@ -258,7 +281,10 @@ function sorunlar(x, k) {
     const sl2 = satisBul(x.saleNo), ide = sl2 && sl2.indirimDenetim;
     if (ide && ide.asim > 0) u.push(['🎟', ide.kod ? 'İndirim kodu ' + ide.kod + ' · ' + TL(ide.asim) + ' aşım' + (ide.gerekce ? ' · ' + ide.gerekce : '') : 'İndirim sınırı aşıldı (kodsuz) · ' + TL(ide.asim), ide.kod ? 0 : 2]);
   } catch (_e) { /* yoksay */ }
-  try { const sl3 = satisBul(x.saleNo); if (sl3 && sl3.sorun && Array.isArray(sl3.sorun.k)) sl3.sorun.k.forEach(q => u.push(['🔔', q.metin + ' −' + TL(q.tutar), 2])); } catch (_e) { /* yoksay */ }   // V12.65: satış anında tespit edilen sorunlar
+  try { const sl3 = satisBul(x.saleNo), sk = satisSorunK(sl3); sk.forEach(q => u.push(['🔔', q.metin + ' −' + TL(q.tutar), 2])); } catch (_e) { /* yoksay */ }   // V12.65: satış anında tespit edilen sorunlar (V14.13: kayıtta yoksa yeniden hesaplanır)
+  if (d.aksesuarTavan && d.aksesuarTavan.kirpilan > 0) u.push(['🧺', 'Şüpheli: feragatli satışta aksesuar puanı sınırlandı −' + TL(d.aksesuarTavan.kirpilan), 2]);   // V14.13
+  if (d.aksesuarTavan && d.aksesuarTavan.ekKesinti > 0) u.push(['🧺', 'Şüpheli: ek aksesuar kesintisi −' + TL(d.aksesuarTavan.ekKesinti), 1]);
+  if (ayniMusteriAksesuar(x)) u.push(['🧺', 'Şüpheli: aynı müşteri, aynı gün birden fazla aksesuarlı satış', 2]);
   if (d.duzeltme) u.push(['✏️', 'Yönetici düzeltti', 0]);
   return u;
 }
@@ -1731,7 +1757,11 @@ function ozelKuralHtml() {
     + '<div class="pa-sat" style="grid-template-columns:1fr 90px"><span>Bir satışta özel puan verilecek toplam adet <small>(0 = sınırsız)</small></span>' + gir(['ozelToplamAdet'], T.ozelToplamAdet == null ? 1 : T.ozelToplamAdet) + '</div>'
     + '<p class="pa-not" style="margin-top:8px">Kâr feragati sayılan ⌗ bağımsız destek ID\'leri (virgülle). Aygun (firma) desteği zaten feragattir.</p>' + metin(['feragatKodlari'], T.feragatKodlari == null ? 'KARFERGT' : T.feragatKodlari, 'KARFERGT')
     + '<p class="pa-not" style="margin-top:8px">Ürüne özel sınır — aynı üründen özel puan verilecek en çok adet. Biçim: <b>KOD=adet</b>, birden fazlaysa virgülle.</p>' + metin(['ozelAdetMetin'], T.ozelAdetMetin, 'SCREENSAVER150ML=1')
-    + '<p class="pa-not" style="margin-top:8px">Bu kurallar yalnız yeni satışlara işler; geçmiş satışların primi değişmez.</p></div>';
+    + '<p class="pa-not" style="margin-top:8px">Bu kurallar yalnız yeni satışlara işler; geçmiş satışların primi değişmez.</p></div>'
+    + '<div class="pa-kart oz-kural"><h4>Aksesuar sınırı</h4><p class="pa-not">Aksesuar doldurularak puan şişirilmesini önler. Yalnız yeni satışlara işler.</p>'
+    + onoff(['feragatAksesuarTavan', 'aktif'], !!(T.feragatAksesuarTavan && T.feragatAksesuarTavan.aktif), 'Kâr feragatli satışta aksesuar primi sınırlı olsun')
+    + '<div class="pa-sat" style="grid-template-columns:1fr 90px"><span>Aksesuar primi toplam primin en çok yüzde kaçı olsun <small>(25 = dörtte biri)</small></span>' + gir(['feragatAksesuarTavan', 'oran'], T.feragatAksesuarTavan && T.feragatAksesuarTavan.oran != null ? T.feragatAksesuarTavan.oran : 25) + '</div>'
+    + onoff(['aksesuarIlkSonrasi', 'aktif'], !!(T.aksesuarIlkSonrasi && T.aksesuarIlkSonrasi.aktif), 'Feragatsiz satışta 2. ve sonraki aksesuar ayrı puan getirmesin (fiyatı 1. aksesuardan düşer)') + '</div>';
 }
 function ozelSekmeHtml() {
   const IKo = {};
@@ -1829,6 +1859,8 @@ function ayarTemizle(T) {
   o.ozelToplamAdet = T.ozelToplamAdet == null || String(T.ozelToplamAdet).trim() === '' ? 1 : Math.max(0, Math.floor(sayi(T.ozelToplamAdet)));
   o.ozelDigerMin = T.ozelDigerMin == null || String(T.ozelDigerMin).trim() === '' ? 250 : Math.max(0, sayi(T.ozelDigerMin));
   o.feragatKodlari = String(T.feragatKodlari == null ? '' : T.feragatKodlari).trim().toUpperCase();
+  o.feragatAksesuarTavan = { aktif: !!(T.feragatAksesuarTavan && T.feragatAksesuarTavan.aktif), oran: Math.min(90, Math.max(1, sayi(T.feragatAksesuarTavan && T.feragatAksesuarTavan.oran) || 25)) };
+  o.aksesuarIlkSonrasi = { aktif: !!(T.aksesuarIlkSonrasi && T.aksesuarIlkSonrasi.aktif) };
   o.parcaliKart = Number(T.parcaliKart) ? 1 : 0;
   o.firsatPuan = Math.max(0, Number(T.firsatPuan) || 0);
   o.odemeKamp = (T.odemeKamp || []).filter(e => String(e.kod || '').trim() && Array.isArray(e.kos) && e.kos.length).map(e => ({ grup: String(e.grup || ''), kos: e.kos.map(c => ({ kart: String(c.kart), taksit: Number(c.taksit), ...(Array.isArray(c.taksitler) && c.taksitler.length ? { taksitler: c.taksitler.map(Number) } : {}), erteleme: Number(c.erteleme) || 0, pct: Number(c.pct) || 0 })), kod: String(e.kod).trim(), tur: e.tur === 'kredi' ? 'kredi' : 'indirim', tutar: sayi(e.tutar), oran: Number(e.oran) || 0, bas: e.bas || '', bit: e.bit || '', ad: String(e.ad || '').trim(), aktif: e.aktif !== false, ...(e.arsiv === true ? { arsiv: true } : {}) }));
