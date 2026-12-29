@@ -60,13 +60,13 @@ import {
   eposta, yonetici, depoYetkili, gonderimYetkili, seriYetkili, kodAnahtar, kodEs, kalemListe, kalemTamam, durumHesapla, teslimTuru, gecikmeGun, kalemTur, gruplar, grupTeslim, markaServisleri, tumServisAdlari, kalemMarka, servisAdlari, MARKA_SERVIS, kalemKilitli, kismiTeslim, hepsiTeslim, grupPartileri, TUR_AD, TUR_KISA,
   state, kancalar, seriState, seriYukle, seriDogrula, seriSahibi, kalemSerisiz, bilinenOgren, durumEtiket, normSeri, cikisDurumu, tekYenile,
   yukle, gecmisYukle, aralikYukle, guncelle, olustur as olusturKayit, kayitUret, yeniIsSayisi, yetimSatislar, seriKilitleriniEsitle, maskeKimlik, maskeEposta, saticiAdi, csvAyristir, iceAktarPlan, iceAktarYaz, iceGrupDogrula, iceSunucuDenetim, iceCakisma, iceMevcutSatirlar, belgeNoDegistir, saticiNoktaDegistir, fiyatYaz, kisileriGetir, dosyaSatirlari, iceSayi, iceTarih, ICE_BASLIK, telNorm, dec
-} from './sevkiyat-veri.js?v=V14.10-20261228-1553';
-import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni, bedelsizF, eskiUrunKodlari } from './sevkiyat-belge.js?v=V14.10-20261228-1553';
-import { kameraTara } from './sevkiyat-kamera.js?v=V14.10-20261228-1553';
-import { stilEkle, ic } from './sevkiyat-stil.js?v=V14.10-20261228-1553';
-import * as Magaza from './sevkiyat-magaza.js?v=V14.10-20261228-1553';
-import * as Talep from './sevkiyat-talep.js?v=V14.10-20261228-1553';
-import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V14.10-20261228-1553';
+} from './sevkiyat-veri.js?v=V14.12-20261229-1131';
+import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni, bedelsizF, eskiUrunKodlari } from './sevkiyat-belge.js?v=V14.12-20261229-1131';
+import { kameraTara } from './sevkiyat-kamera.js?v=V14.12-20261229-1131';
+import { stilEkle, ic } from './sevkiyat-stil.js?v=V14.12-20261229-1131';
+import * as Magaza from './sevkiyat-magaza.js?v=V14.12-20261229-1131';
+import * as Talep from './sevkiyat-talep.js?v=V14.12-20261229-1131';
+import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V14.12-20261229-1131';
 
 const $ = id => document.getElementById(id);
 const SAYIM_MS = 4 * 60 * 1000;
@@ -961,7 +961,7 @@ function detayHtml(s) {
 
   // V11.11: her teslim grubu (servis / müşteri) ayrı panel: kendi ürünleri, teslim alan, imza, zaman
   const teslimPanel = (tur, no) => {
-    const gk = k.filter(x => kalemTur(s, x) === tur), te = grupTeslim(s, tur), ad = TUR_AD[tur];
+    const gk = k.filter(x => kalemTur(s, x) === tur), te = grupTeslim(s, tur), ad = TUR_AD[tur];   // (hizmet kalemi aynı gruptaysa listelenir, teslimi grubu bekletmez)
     const teslimler = gk.filter(x => x.teslim), kalan = gk.filter(x => !x.teslim && !te);
     const hazir = kalan.filter(kalemTamam), eksik = kalan.filter(x => !kalemTamam(x));
     const td0 = taslak.g[tur], secili = hazir.filter(x => !td0.hayir.has(x.n));
@@ -1953,6 +1953,15 @@ async function otomatikKapat() {
   try {
     otoDurdu = !seriVeriGuvenli();
     if (otoDurdu) { console.warn('otomatik kapanış durdu: stok verisi beklenmedik biçimde küçüldü'); return 0; }
+    // V14.12: tüm fiziki ürünler teslim edildiği halde servisTeslim yazılmamış (sigorta grubu yüzünden takılmış) kayıtları onar
+    const takili = [...state.list.values()].filter(x => !x.servisTeslim && !x.kapali && !x.iptal && !x.iade && !x.silindi && hepsiTeslim(x)).slice(0, 25);
+    for (const x of takili) {
+      await guncelle(x, sunucu => {
+        if (sunucu.kapali || sunucu.servisTeslim || !hepsiTeslim(sunucu)) return { hata: 'onarım gerekmiyor', tur: 'eksik' };
+        const son = gruplar(sunucu).map(g => grupTeslim(sunucu, g)).filter(Boolean).sort((a, b) => (b.t || 0) - (a.t || 0))[0];
+        return son ? { yaz: { servisTeslim: son } } : { hata: 'teslim kaydı yok', tur: 'eksik' };
+      }, 'servise_teslim', 'hizmet kalemi teslim gerektirmediği için tamamlandı olarak işaretlendi', { hata: () => { /* sessiz */ } });
+    }
     const adaylar = [...state.list.values()].filter(x => x.servisTeslim && !x.kapali && !x.iptal && !x.iade && !x.silindi && cikisDurumu(x).hazir).slice(0, 25);
     let n = 0;
     for (const x of adaylar) {

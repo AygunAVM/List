@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.10-20261228-1553';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.10-20261228-1553';
+import * as P from './prim.js?v=V14.12-20261229-1131';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.12-20261229-1131';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -588,7 +588,12 @@ function anlikHtml() {   // üst özet şeridi: uyarılar artık aşağıdaki So
   if (anlikMesaj) h += '<div class="pa-not" style="margin:-4px 2px 10px">' + esc(anlikMesaj) + '</div>';
   return h;
 }
-function bekleyenHtml(q) {
+function bekleyenHtml(q) {   // V14.10: uzun liste varsayılan KAPALI; başlıkta sayı görünür (arama/kişi süzgecinde açık gelir)
+  const ic = bekleyenIc(q); if (!ic) return '';
+  const say = (ic.match(/Teslim bekleyen uyarılı satışlar · (\d+)/) || [])[1] || '';
+  return '<details class="pa2-det" data-pa-det="bek"' + ((detAcik.has('bek') || q || sorunKisi) ? ' open' : '') + '><summary>🕓 Teslim bekleyen uyarılı satışlar · ' + say + '</summary>' + ic.replace(/<div class="pa2-bek-b">[\s\S]*?<\/small><\/div>/, '<div class="pa2-alt" style="margin:0 0 8px">Satış anında tespit edildi. Teslim edilince prim hesaplanır ve satırlar listeye normal düşer.</div>') + '</details>';
+}
+function bekleyenIc(q) {
   let l = anlikBekleyen(); if (sorunKisi) l = l.filter(x => String((x.sale && x.sale.user) || '').toLowerCase() === String(sorunKisi).toLowerCase()); if (q) l = l.filter(x => P.norm([x.id, musteriAd(x.sale), x.sale.userAd].join(' ')).includes(q));
   if (!l.length) return '';
   return '<div class="pa2-bek"><div class="pa2-bek-b">🕓 Teslim bekleyen uyarılı satışlar · ' + l.length + '<small>Satış anında tespit edildi. Teslim edilince prim hesaplanır ve bu satırlar listeye normal satır olarak düşer.</small></div>'
@@ -1645,7 +1650,6 @@ function topluHtml() {
     + '<div class="oz-yuk"><button type="button" class="pa-btn gri" id="pa-oz-sablon">📄 Şablonu indir (mevcutlarla)</button><input type="file" id="pa-oz-dosya" accept=".xlsx" class="pa-giris"><button type="button" class="pa-btn" id="pa-oz-yukle">📤 Yükle ve önizle</button></div>' + (ozYuk ? ozYukHtml() : '')
     + elleEkleBar() + '<div class="oz-secili"><span id="pa-oz-say">' + ozSec.size + ' seçili</span> · satırları işaretleyip ilgili bölümün düğmelerini kullanın</div>'
     + ozAraHtml(ozSayMetin(T)) + ozSekmeBar() + aktifListe
-    + '<div class="pa-sat" style="grid-template-columns:1fr 120px;margin:10px 0"><span>💳 <b>Parçalı kart ödemesi</b> <small>(0 = yalnız admin görür, 1 = personel de kullanır; iki kartla ödemede)</small></span>' + gir(['parcaliKart'], T.parcaliKart || 0) + '</div>'
     + '<div class="pa-sat" style="grid-template-columns:1fr 120px;margin:10px 0"><span>🎯 <b>Fırsat satışı puanı</b> <small>(teklif en az 1 gün sonra satışa dönünce, teklifi veren personele)</small></span>' + gir(['firsatPuan'], T.firsatPuan || 0) + '</div>'
     + '<p class="pa-not" style="margin-top:8px">🏷 <b>Firma (feragat)</b> karlılıktan verilen özel fiyattır, mahsup faturasına girmez, "karlılık feragatı" raporunda görünür. 🏭 <b>Marka</b> sübvansiyonu mahsup raporuna girer. Adet limiti ÜRÜN başınadır (ID kampanya adıdır; mağaza geneli sayılır).</p></div>';
 }

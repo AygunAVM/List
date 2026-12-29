@@ -119,14 +119,18 @@ export const teslimTuru = s => s.teslimTuru || (s.atananServis === 'Müşteriye 
 export const kalemTur = (s, k) => (k && k.teslimSekli === 'musteri') ? 'musteri' : (k && k.teslimSekli === 'servis') ? 'servis' : teslimTuru(s);
 export const TUR_AD = { servis: 'Servis yetkilisine teslim', musteri: 'Müşteriye teslim' };
 export const TUR_KISA = { servis: 'Servis götürür', musteri: 'Müşteri alır' };
-export function gruplar(s) { const t = new Set(kalemListe(s).map(k => kalemTur(s, k))); return ['servis', 'musteri'].filter(x => t.has(x)); }
+// V14.12: SC+ Sigorta gibi hizmet kalemleri FİZİKİ TESLİM istemez. Teslim grupları ve “grup tamam mı” kararı yalnız fiziki ürünlere bakar
+// (sevkiyatta fiziki ürün yoksa hizmetler de sayılır). Eskiden sigorta “servis götürür” grubunda kalıp hiç teslim edilemediği için
+// telefon müşteriye teslim edilse bile sevkiyat “Kısmi Teslim”de takılıyor, prim hiç oluşmuyordu.
+export const teslimKalemleri = s => { const l = kalemListe(s), f = l.filter(x => !hizmetKalemi(x)); return f.length ? f : l; };
+export function gruplar(s) { const t = new Set(teslimKalemleri(s).map(k => kalemTur(s, k))); return ['servis', 'musteri'].filter(x => t.has(x)); }
 // V11.21: ADET/ÜRÜN BAZLI KISMİ TESLİM — teslim edilen her ürün satırında kalem.teslim = { t, u, alan, imza? } bulunur.
 // Bir grup, ancak (çıkarılmamış) tüm satırları teslim edilince “teslim edilmiş” sayılır; son teslim kaydı grubun kaydı olur.
 export const kalemTeslimi = k => (k && k.teslim) || null;
 export function grupTeslim(s, tur) {
   if (s.teslimler && s.teslimler[tur]) return s.teslimler[tur];
   if (s.kalemler) {   // satır bazlı teslimlerin hepsi tamamsa grup tamamdır (sanal kayıt = en son teslim)
-    const gk = kalemListe(s).filter(x => kalemTur(s, x) === tur);
+    const gk = teslimKalemleri(s).filter(x => kalemTur(s, x) === tur);
     if (gk.length && gk.every(x => x.teslim)) return gk.map(x => x.teslim).sort((a, b) => (b.t || 0) - (a.t || 0))[0];
   }
   if (s.teslimler) return null;
@@ -279,6 +283,7 @@ export function durumHesapla(s) {
   if (s.iade) return 'iade';
   if (s.teslimEdildi) return 'teslim_edildi';
   if (s.servisTeslim) return 'serviste';
+  if (hepsiTeslim(s)) return 'serviste';   // V14.12: tüm fiziki ürünler teslim (hizmet kalemi grubu bekletmez)
   if (kismiTeslim(s)) return 'kismi';
   const k = kalemListe(s);
   const tamam = k.filter(kalemTamam).length;
