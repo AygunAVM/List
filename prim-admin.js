@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.15-20261230-0310';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.15-20261230-0310';
+import * as P from './prim.js?v=V14.16-20261230-0833';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.16-20261230-0833';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -2286,7 +2286,7 @@ function ozetCss() {
   document.head.appendChild(s);
 }
 function ozetGorunum() {
-  try {
+  try { if (document.hidden) return;   // V14.16: gizli sekmede 700 ms yoklama çalışmasın
     if (!ozetKurulu) return; const s = document.getElementById('search'), ac = yonetici() && !ozetKapali && !(s && s.value.trim()) && !W._campAraAktif && (typeof W._aktifMainTab === 'undefined' || W._aktifMainTab === 'urunler') && document.getElementById('app-content') && document.getElementById('app-content').style.display !== 'none';
     document.body.classList.toggle('oz13-ac', !!ac); if (ac) ozetYenile(true);
   } catch (_e) { /* görünüm */ }
