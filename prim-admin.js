@@ -5,13 +5,14 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.16-20261230-0833';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.16-20261230-0833';
+import * as P from './prim.js?v=V14.17-20261230-1405';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.17-20261230-1405';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
 let destekListesi = [], destekVeri = null;
 let alt = 'hesap', ay = P.ayStr(Date.now()), kapGun = P.gunStr(Date.now());
+let hedefSurumT = 0;   // V14.17: yüklenen primHedefler belgesinin 'guncelleme' damgası (kayıpsız yazma kontrolü)
 let taslak = null, hedefTaslak = {}, hedeflerYuklendi = false, kisiListesi = null, tumKisiler = [];
 const detAcik = new Set();
 let ksFiltre = 'hepsi', kisiAcik = '', duzeltmeler = {}, dzAcik = '', sorunFiltre = 'acik', sorunAra = '', sorunKisi = '', sorunSira = 'onerilen', dzTaslak = null, dzHata = '';
@@ -34,7 +35,7 @@ const hataYaz = (on, e) => on + (e && e.adim ? ' (' + e.adim + ' okunamadı)' : 
 
 // ── Firestore ──
 async function hedefleriYukle() {
-  const b = kopru(); try { const sn = await b.getDoc(b.doc(b.db, 'meta', 'primHedefler')); hedefTaslak = sn.exists() && sn.data().hedefler ? kopya(sn.data().hedefler) : {}; duzeltmeler = sn.exists() && sn.data().duzeltmeler ? kopya(sn.data().duzeltmeler) : {}; gorunumler = sn.exists() && sn.data().gorunum ? kopya(sn.data().gorunum) : {}; hedeflerYuklendi = true; }
+  const b = kopru(); try { const sn = await b.getDoc(b.doc(b.db, 'meta', 'primHedefler')); hedefTaslak = sn.exists() && sn.data().hedefler ? kopya(sn.data().hedefler) : {}; duzeltmeler = sn.exists() && sn.data().duzeltmeler ? kopya(sn.data().duzeltmeler) : {}; gorunumler = sn.exists() && sn.data().gorunum ? kopya(sn.data().gorunum) : {}; hedefSurumT = sn.exists() ? Number(sn.data().guncelleme) || 0 : 0; hedeflerYuklendi = true; }
   catch (e) { hata = 'Hedefler okunamadı: ' + (e && e.message); }
 }
 async function kisileriYukle() {
@@ -443,9 +444,17 @@ function ayTahmin(k, hedefKaydi) {
     return { tahmin, sat, calisGun, izinSay: izin.size, kalanGun };
   } catch (_e) { return { yok: '—' }; }
 }
+async function hedefSurumKontrol() {
+  const b = kopru(), ref = b.doc(b.db, 'meta', 'primHedefler');
+  try { const sn = await b.getDoc(ref); if (sn.exists() && (Number(sn.data().guncelleme) || 0) > hedefSurumT) { hedeflerYuklendi = false; throw new Error('Bu bilgiler başka bir yönetici ya da başka bir ekranda az önce değiştirildi; sizin kaydınız onun düzeltmelerini silmesin diye yapılmadı. Prim ekranında Yenile\'ye basıp işlemi tekrar yapın.'); } }
+  catch (e) { if (e && /başka bir yönetici/.test(String(e.message))) throw e; /* okuma başarısızsa eski davranış: yazmayı dene */ }
+}
 async function hedefDocYaz(hd) {   // meta/primHedefler: hedefler + düzeltmeler + görünüm TEK belgede (her yazış hepsini korur)
-  const b = kopru();
-  await b.setDoc(b.doc(b.db, 'meta', 'primHedefler'), kopya({ hedefler: hd || hedefTaslak, duzeltmeler, gorunum: gorunumler, guncelleme: Date.now(), guncelleyen: (kullanici() || {}).Email || '' }));
+  const b = kopru(), ref = b.doc(b.db, 'meta', 'primHedefler');
+  await hedefSurumKontrol();
+  const t = Date.now();
+  await b.setDoc(ref, kopya({ hedefler: hd || hedefTaslak, duzeltmeler, gorunum: gorunumler, guncelleme: t, guncelleyen: (kullanici() || {}).Email || '' }));
+  hedefSurumT = t;
 }
 const duzeltmeYaz = () => hedefDocYaz();
 const aktifDonem = () => (ozelAcik && ozelBas && ozelBit && ozelBas <= ozelBit ? { bas: ozelBas, bit: ozelBit } : null);
@@ -710,7 +719,7 @@ function destekKart() {
     + '<div class="pa4-chips"><span>Skor <b>' + Math.round(d.skor) + '</b>/100</span><span>%' + Math.round(d.yuzde) + ' oran</span><span>' + (d.anketN ? 'Anket: ' + d.anketN + ' kişi · ' + String(d.anketOrt).replace('.', ',') + '/5' : 'Anket yok') + '</span>' + (d.sinirli ? '<span class="uy">satış ekibi sınırına takıldı</span>' : '') + (d.kaynak === 'varsayilan' ? '<span class="uy">veri yok → nötr skor</span>' : '') + '</div>'
     + '<div class="pa4-gor"><small>Görünüm · kılık kıyafet · düzen</small><div class="pa4-pil">' + [1, 2, 3, 4, 5].map(n => '<button type="button" class="' + (d.gorunum === n ? 'on' : '') + '" data-pa-dgor="' + esc(d.email) + '|' + n + '">' + n + '</button>').join('') + '</div></div>'
     + (d.anketN ? '<div class="pa4-sor">' + P.DESTEK_SORU.map(s => esc(s.ad) + ' <b>' + (d.sorular[s.k] != null ? String(d.sorular[s.k]).replace('.', ',') : '—') + '</b>').join(' · ') + '</div>' : '') + '</div>').join('')
-    + '<p class="pa-not" style="margin-top:8px">Hak ediş = satış ekibi ortalaması (' + TL(L[0] ? L[0].havuzOrt : 0) + ') × oran; satış ekibinin en düşüğünden düşük, en yükseğinden yüksek olamaz. Anket sonuçları anonimdir. ' + 'Personele <b>Yayınla</b> ile gider.' + '</p></div>';
+    + '<p class="pa-not" style="margin-top:8px">Hak ediş = hedefi tanımlı satış ekibinin ortalaması (' + TL(L[0] ? L[0].havuzOrt : 0) + ') × oran; satış ekibinin en düşüğünden düşük, en yükseğinden yüksek olamaz. Anket sonuçları anonimdir. ' + 'Personele <b>Yayınla</b> ile gider.' + '</p></div>';
 }
 function destekAyarHtml(T) {
   const D = T.destek || {};
@@ -1892,6 +1901,7 @@ async function ayarKaydet() {
       if (etki) satirlar.push('📊 ' + P.ayAdi(ay) + ' satışları (' + etki.satisSayisi + ') bu ayarla hesaplansaydı toplam hak ediş ' + TL(etki.eski) + ' → ' + TL(etki.yeni) + ' (' + (etki.yuzde > 0 ? '+' : '') + PY(etki.yuzde) + ').' + (etki.kisiler.length ? '\nEn çok etkilenen: ' + etki.kisiler.slice(0, 3).map(x => x.ad + ' ' + TL(x.eski) + ' → ' + TL(x.yeni)).join(' · ') : ''));
       if (!(await onay('🛡 Prim Sigortası: kaydetmeden önce kontrol edin\n\n' + satirlar.join('\n\n') + '\n\nYine de kaydedilsin mi?'))) { mesaj = 'Kaydedilmedi; ayarları gözden geçirebilirsiniz.'; return (yeniden(), enUste()); }
     }
+    await hedefSurumKontrol();   // V14.17: çakışma varsa ayarlar da yarım yazılmasın
     await ayarKaydetBelge(t);
     const hd = {}; const emails = new Set([...Object.keys(hedefTaslak)]);
     emails.forEach(em => { const x = hedefTaslak[em] || {}, tut = sayi(x.tutar), ak = {}; Object.keys(x.aylik || {}).forEach(a => { const v = sayi(x.aylik[a]); if (v > 0) ak[a] = v; }); const iz = {}; Object.keys(x.izin || {}).forEach(a => { const v = String(x.izin[a] || '').trim(); if (v && a >= ay) iz[a] = v.slice(0, 60); }); const hzk = (Array.isArray(x.haftaIzin) ? x.haftaIzin : []).filter(d0 => d0 >= 0 && d0 <= 6); if (tut > 0 || Object.keys(ak).length || Object.keys(iz).length || hzk.length) hd[em.toLowerCase()] = { ad: x.ad || em, tutar: tut, ...(hzk.length ? { haftaIzin: hzk } : {}), ...(Object.keys(ak).length ? { aylik: ak } : {}), ...(Object.keys(iz).length ? { izin: iz } : {}) }; });

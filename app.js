@@ -270,7 +270,7 @@ _auth.authStateReady().then(() => {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V14.16-20261230-0833';
+const APP_BUILD_VERSION = 'V14.17-20261230-1405';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -5303,166 +5303,91 @@ function updateCartUI() {
     return;
   }
 
-  area.innerHTML = isNakitSepet() ? _buildAdminCartHTML() : _buildUserCartHTML();
+  area.innerHTML = _buildUserCartHTML(isNakitSepet());   // V14.17: tek tasarım
   try { window.Prim && window.Prim.sepetKocluk(); } catch (_e) { /* V12: sepet koçluğu */ }
   try { if (typeof checkUpsellOpportunities === 'function') checkUpsellOpportunities(); } catch (e) { /* yoksay */ }
   try { renderEnIyiUyari(); } catch (e) { console.warn('en iyi uyarı:', e); }
 }
 
-// ── Admin sepet HTML ─────────────────────────────────────────
-function _buildAdminCartHTML() {
+// ── V14.17: TEK SEPET ÇİZİMİ — herkes aynı tasarımı görür; Nakit sepet tipi (nk) olanlara ek işlevler aynı kartın içinde eklenir ──
+function _buildAdminCartHTML() { return _buildUserCartHTML(true); }   // eski ad (geri uyum)
+function _buildUserCartHTML(nk) {
   const t = Basket.totals();
-  const totalItemDisc = Basket.totalItemDisc();
+  const totalItemDisc = nk ? Basket.totalItemDisc() : 0;
+  const tile = (l, v) => (nk && !Number.isFinite(Number(v))) ? '' : `<td class="cart-price c-p" data-l="${l}">${fmt(v)}<\/td>`;   // nakit sepette olmayan fiyat kutusu "NaN" göstermesin
   let rows = '';
 
   basket.forEach((item, idx) => {
-    const itemDisc    = item.itemDisc || 0;
-    const projeAktif  = item._projeNakit !== undefined;
-    const hasOverride = item._nakitOverride !== undefined;
-    // Alt toplam metodu: liste bazı + proje farkı
-    const listeBase    = hasOverride ? item._nakitOverride : item.nakit;
-    const efektifFiyat = projeAktif
-                       ? listeBase + (item._projeNakit - listeBase)  // = item._projeNakit
-                       : listeBase;
-    const nakitNet    = Math.max(0, efektifFiyat - (projeAktif || hasOverride ? 0 : itemDisc));
-    const hasDisc     = !projeAktif && !hasOverride && itemDisc > 0;
-
-    const _kh = renderCampaignPills(item, idx) + sigortaSecimHtml(item, idx);   // V14.4: boş kampanya hücresi mobilde gizlenir
-    rows += `<tr class="${hasDisc ? 'row-has-disc' : ''}${projeAktif ? ' row-proje-aktif' : ''}${hasOverride ? ' row-override-aktif' : ''}">
-      <td class="c-chk" style="width:30px; text-align:center;">
-        <input type="checkbox" class="cart-item-checkbox" value="${idx}" style="width:18px; height:18px; cursor:pointer;">
-      <\/td>
-      <td class="c-urun"><span class="product-name" style="font-size:.74rem">${item.urun}</span><\/td>
-      <td class="c-stok ${item.stok === 0 ? 'cart-stok-0' : ''}" data-l="Stok" style="font-size:.71rem">${item._hizmet ? '—' : item.stok}<\/td>
-      <td class="c-kamp${_kh.trim() ? '' : ' c-bos'}" style="max-width:150px;vertical-align:middle">
-        ${_kh}
-      <\/td>
-      <td class="c-liste" data-l="Liste fiyatı" style="padding:3px 5px;vertical-align:middle">
+    let nkHucre = '', rowCls = '';
+    const _kamp = nk ? renderCampaignPills(item, idx) + sigortaSecimHtml(item, idx) : String(item.aciklama == null ? '' : item.aciklama).replace(/[-\s]/g, '') + sigortaSecimHtml(item, idx);
+    if (nk) {
+      const itemDisc = item.itemDisc || 0, projeAktif = item._projeNakit !== undefined, hasOverride = item._nakitOverride !== undefined;
+      const listeBase = hasOverride ? item._nakitOverride : item.nakit, efektif = projeAktif ? item._projeNakit : listeBase;
+      const nakitNet = Math.max(0, efektif - (projeAktif || hasOverride ? 0 : itemDisc)), hasDisc = !projeAktif && !hasOverride && itemDisc > 0;
+      rowCls = (hasDisc ? 'row-has-disc' : '') + (projeAktif ? ' row-proje-aktif' : '') + (hasOverride ? ' row-override-aktif' : '');
+      const grupEt = (item._projeGrup || 'Proje').replace(/\s+[\d.,\[\]\s]+.*$/, '').trim() || 'Proje';
+      nkHucre = `<td class="c-liste" data-l="Liste fiyatı" style="padding:3px 5px;vertical-align:middle">
         <div style="display:flex;align-items:center;gap:2px">
-          <input type="number" class="item-nakit-override" data-idx="${idx}"
-            value="${hasOverride ? item._nakitOverride : ''}"
-            placeholder="${item.nakit}"
-            onblur="setNakitOverride(${idx},this.value)"
-            onkeydown="if(event.key==='Enter'){setNakitOverride(${idx},this.value);this.blur()}"
-            style="width:72px;padding:3px 5px;
-              border:1.5px solid ${hasOverride ? '#f97316' : projeAktif ? '#c4b5fd' : 'var(--border)'};
-              border-radius:5px;font-size:.68rem;text-align:right;font-family:inherit;
-              background:${hasOverride ? '#fff7ed' : projeAktif ? '#f5f3ff' : 'var(--surface)'};
-              color:${hasOverride ? '#c2410c' : projeAktif ? '#7c3aed' : 'var(--text-1)'};
-              font-weight:${hasOverride || projeAktif ? '700' : '400'}">
+          <input type="number" class="item-nakit-override" data-idx="${idx}" value="${hasOverride ? item._nakitOverride : ''}" placeholder="${item.nakit}"
+            onblur="setNakitOverride(${idx},this.value)" onkeydown="if(event.key==='Enter'){setNakitOverride(${idx},this.value);this.blur()}"
+            style="width:72px;padding:3px 5px;border:1.5px solid ${hasOverride ? '#f97316' : projeAktif ? '#c4b5fd' : 'var(--border)'};border-radius:5px;font-size:.68rem;text-align:right;font-family:inherit;background:${hasOverride ? '#fff7ed' : projeAktif ? '#f5f3ff' : 'var(--surface)'};color:${hasOverride ? '#c2410c' : projeAktif ? '#7c3aed' : 'var(--text-1)'};font-weight:${hasOverride || projeAktif ? '700' : '400'}">
           ${hasOverride ? `<button onclick="setNakitOverride(${idx},'')" style="background:none;border:none;color:#f97316;cursor:pointer;padding:1px;font-size:.75rem" title="Sıfırla">✕</button>` : ''}
         </div>
       <\/td>
-      <td class="c-ind" data-l="Satır indirimi" style="padding:4px 6px">
-        ${projeAktif
-          ? (() => {
-              // SATIR İND. kısmına indirim tutarı değil kampanya kimliği (grup) gösterilir
-              // Örn: EA+SFS 159.999 → "❖ EA+SFS"
-              const grupEtiketi = (item._projeGrup || 'Proje').replace(/\s+[\d.,\[\]\s]+.*$/, '').trim() || 'Proje';
-              return `<span style="
-                display:inline-flex;align-items:center;gap:3px;
-                font-size:.60rem;color:#7c3aed;font-weight:700;
-                background:#f5f3ff;border:1px solid #c4b5fd;
-                border-radius:5px;padding:2px 7px;white-space:nowrap;
-                letter-spacing:.01em">${item._hizmet ? '🛡 ' + grupEtiketi : grupEtiketi + '❖'}</span>`;
-            })()
-          : `<div style="display:flex;align-items:center;gap:3px">
+      <td class="c-ind" data-l="Satır indirimi" style="padding:4px 6px">${projeAktif
+        ? `<span style="display:inline-flex;align-items:center;gap:3px;font-size:.60rem;color:#7c3aed;font-weight:700;background:#f5f3ff;border:1px solid #c4b5fd;border-radius:5px;padding:2px 7px;white-space:nowrap;letter-spacing:.01em">${item._hizmet ? '🛡 ' + grupEt : grupEt + '❖'}</span>`
+        : `<div style="display:flex;align-items:center;gap:3px">
           <input type="number" class="item-disc-input" data-idx="${idx}" min="0" value="${Math.max(0,(itemDisc||0)-(item._campDisc||0)) || ''}" placeholder="ind."
-            onblur="setItemDisc(${idx}, this.value)"
-            onkeydown="if(event.key==='Enter'){setItemDisc(${idx}, this.value); this.blur()}"
+            onblur="setItemDisc(${idx}, this.value)" onkeydown="if(event.key==='Enter'){setItemDisc(${idx}, this.value); this.blur()}"
             style="width:52px;padding:3px 4px;border:1px solid ${hasDisc ? '#93c5fd' : 'var(--border)'};border-radius:5px;font-size:.67rem;text-align:right;background:${hasDisc ? '#eff6ff' : 'var(--surface)'};">
-          ${hasDisc ? '<button onclick="setItemDisc(' + idx + ', 0); clearAllCampaigns(' + idx + ');" style="background:none;border:none;color:#94a3b8;cursor:pointer;padding:1px;font-size:.75rem;line-height:1" title="İndirimi sıfırla">✕</button>' : ''}
+          ${hasDisc ? '<button onclick="setItemDisc(' + idx + ', 0); clearAllCampaigns(' + idx + ');" style="background:none;border:none;color:#94a3b8;cursor:pointer;padding:1px;font-size:.75rem;line-height:1" title="İndirimi kaldır">✕</button>' : ''}
         </div>`}
       <\/td>
-      <td class="cart-price c-net${hasDisc ? ' cart-price-net' : ''}" data-l="Net">${(hasDisc || projeAktif || hasOverride) ? fmt(nakitNet) : ''}<\/td>
-      <td class="c-sil"><button class="remove-btn haptic-btn" onclick="removeFromBasket(${idx})" aria-label="Ürünü sil">×</button><\/td>
-    <\/tr>`;
-  });
-
-  const baseAfterItemDisc = t.nakitNet - totalItemDisc;  // NET bazı: proje/override fiyatları
-  const listeBase          = t.nakit;                     // Liste bazı: override/nakit (❖ yok)
-  const discVal = getDisc(baseAfterItemDisc);
-  const nakitFinal = Math.max(0, baseAfterItemDisc - discVal);
-
-  let dr_item = totalItemDisc > 0 ? `<tr class="discount-row" style="background:#f0fdf4">
-    <td colspan="4" style="text-align:right;font-size:.68rem;color:#15803d">Satır İndirimleri Toplamı<\/td>
-    <td class="cart-price" style="text-decoration:none;color:#6b7280;font-size:.75rem">${fmt(listeBase)}<\/td>
-    <td><\/td>
-    <td class="cart-price" style="color:#16a34a;font-weight:700">-${fmt(totalItemDisc)}<\/td>
-    <td><\/td>
-  <\/tr>` : '';
-
-  let dr = discountAmount > 0 ? `<tr class="discount-row" style="background:#fff7ed">
-    <td colspan="4" style="text-align:right;font-size:.68rem;color:#c2410c">Alt İndirim ${discountType === 'PERCENT' ? '%' + discountAmount : fmt(discountAmount)}<\/td>
-    <td class="cart-price" style="color:#6b7280;font-size:.75rem">${fmt(baseAfterItemDisc)}<\/td>
-    <td><\/td>
-    <td class="cart-price" style="color:#f97316;font-weight:700">-${fmt(discVal)}<\/td>
-    <td><\/td>
-  <\/tr>` : '';
-
-  const hasAnyDisc = discountAmount > 0 || totalItemDisc > 0;
-  const tot = `<tr class="total-row">
-    <td colspan="4" style="text-align:right;font-weight:800;font-size:.78rem">NET TOPLAM<\/td>
-    <td class="cart-price" style="text-decoration:${hasAnyDisc ? 'line-through' : 'none'};opacity:${hasAnyDisc ? '.45' : '1'};font-size:.72rem">${fmt(listeBase)}<\/td>
-    <td><\/td>
-    <td class="cart-price" style="font-weight:800;color:var(--text-1);font-size:.85rem">${fmt(nakitFinal)}<\/td>
-    <td><\/td>
-  <\/tr>`;
-
-  return `<table class="cart-table ct-admin">
-    <thead>
-      <th style="width:30px"></th><th>Ürün</th><th>Stok</th><th>Kampanya</th><th>Liste</th><th style="min-width:70px">Satır İnd.</th><th>Net</th><th></th>
-    </thead>
-    <tbody>${rows}${dr_item}${dr}${tot}</tbody>
-  <\/table>`;
-}
-
-// ── Satış/Destek kullanıcısı sepet HTML ─────────────────────
-function _buildUserCartHTML() {
-  const t = Basket.totals();
-  let rows = '';
-
-  basket.forEach((item, idx) => {
-    const _kh2 = String(item.aciklama == null ? '' : item.aciklama).replace(/[-\s]/g, '') + sigortaSecimHtml(item, idx);
-    rows += `<tr>
+      <td class="cart-price c-net${hasDisc ? ' cart-price-net' : ''}" data-l="Net">${(hasDisc || projeAktif || hasOverride) ? fmt(nakitNet) : ''}<\/td>`;
+    }
+    rows += `<tr class="${rowCls}">
       <td class="c-chk" style="width:30px; text-align:center;">
         <input type="checkbox" class="cart-item-checkbox" value="${idx}" style="width:18px; height:18px; cursor:pointer;">
       <\/td>
       <td class="c-urun"><span class="product-name" style="font-size:.75rem">${item.urun}</span><\/td>
       <td class="c-stok ${item.stok === 0 ? 'cart-stok-0' : ''}" data-l="Stok">${item._hizmet ? '—' : item.stok}<\/td>
-      <td class="c-kamp${_kh2.trim() ? '' : ' c-bos'}" style="font-size:.65rem;color:var(--text-3);max-width:90px;word-break:break-word">${item.aciklama}${sigortaSecimHtml(item, idx)}<\/td>
-      <td class="cart-price c-p" data-l="D.Kart">${fmt(item.dk)}<\/td>
-      <td class="cart-price c-p" data-l="4T AWM">${fmt(item.awm)}<\/td>
-      <td class="cart-price c-p" data-l="Tek Çekim">${fmt(item.tek)}<\/td>
-      <td class="cart-price c-p" data-l="Nakit">${fmt(item.nakit)}<\/td>
+      <td class="c-kamp${_kamp.trim() ? '' : ' c-bos'}" style="${nk ? 'max-width:150px;vertical-align:middle' : 'font-size:.65rem;color:var(--text-3);max-width:90px;word-break:break-word'}">${nk ? _kamp : item.aciklama + sigortaSecimHtml(item, idx)}<\/td>
+      ${tile('D.Kart', item.dk)}${tile('4T AWM', item.awm)}${tile('Tek Çekim', item.tek)}${nk ? '' : tile('Nakit', item.nakit)}
+      ${nkHucre}
       <td class="c-sil"><button class="remove-btn haptic-btn" onclick="removeFromBasket(${idx})" aria-label="Ürünü sil">×</button><\/td>
     <\/tr>`;
   });
 
-  const discVal = getDisc(t.nakit);
+  // toplamlar: nakit sepette satır indirimi önce düşer (eski admin hesabıyla birebir), diğerlerinde eskisi gibi
+  const baseAfterItemDisc = nk ? t.nakitNet - totalItemDisc : t.nakit;
+  const discVal = getDisc(baseAfterItemDisc);
+  const nakitFinal = nk ? Math.max(0, baseAfterItemDisc - discVal) : t.nakit - discVal;
+  const bos = nk ? '<td><\/td><td><\/td><td><\/td>' : '';
+  let drItem = nk && totalItemDisc > 0 ? `<tr class="discount-row">
+    <td colspan="4" style="text-align:right;font-size:.69rem;color:#15803d">Satır İndirimleri Toplamı<\/td>
+    <td class="cart-price"><\/td><td class="cart-price"><\/td><td class="cart-price"><\/td>
+    <td class="cart-price" data-l="Nakit" style="color:#16a34a;font-weight:700">-${fmt(totalItemDisc)}<\/td>${bos}<td><\/td>
+  <\/tr>` : '';
   let dr = discountAmount > 0 ? `<tr class="discount-row">
     <td colspan="4" style="text-align:right;font-size:.69rem">İndirim ${discountType === 'PERCENT' ? '%' + discountAmount : fmt(discountAmount)}<\/td>
     <td class="cart-price">-${fmt(getDisc(t.dk))}<\/td>
     <td class="cart-price">-${fmt(getDisc(t.awm))}<\/td>
     <td class="cart-price">-${fmt(getDisc(t.tek))}<\/td>
-    <td class="cart-price">-${fmt(discVal)}<\/td>
+    <td class="cart-price">-${fmt(discVal)}<\/td>${bos}
     <td><\/td>
   <\/tr>` : '';
-
   const tot = `<tr class="total-row">
     <td colspan="4" style="text-align:right;font-weight:700">NET TOPLAM<\/td>
-    <td class="cart-price" data-l="D.Kart">${fmt(t.dk - getDisc(t.dk))}<\/td>
-    <td class="cart-price" data-l="4T AWM">${fmt(t.awm - getDisc(t.awm))}<\/td>
-    <td class="cart-price" data-l="Tek Çekim">${fmt(t.tek - getDisc(t.tek))}<\/td>
-    <td class="cart-price" data-l="Nakit">${fmt(t.nakit - discVal)}<\/td>
+    ${tile('D.Kart', t.dk - getDisc(t.dk))}${tile('4T AWM', t.awm - getDisc(t.awm))}${tile('Tek Çekim', t.tek - getDisc(t.tek))}
+    <td class="cart-price" data-l="Nakit">${fmt(nakitFinal)}<\/td>${bos}
     <td><\/td>
   <\/tr>`;
 
-  return `<table class="cart-table ct-user">
+  return `<table class="cart-table ct-user${nk ? ' ct-nk' : ''}">
     <thead>
-      <th style="width:30px"></th><th>Ürün</th><th>Stok</th><th>Açıklama</th><th>D.Kart</th><th>4T AWM</th><th>Tek Çekim</th><th>Nakit</th><th></th>
+      <th style="width:30px"></th><th>Ürün</th><th>Stok</th><th>${nk ? 'Kampanya' : 'Açıklama'}</th><th>D.Kart</th><th>4T AWM</th><th>Tek Çekim</th><th>Nakit</th>${nk ? '<th>Liste</th><th style="min-width:70px">Satır İnd.</th><th>Net</th>' : ''}<th></th>
     </thead>
-    <tbody>${rows}${dr}${tot}</tbody>
+    <tbody>${rows}${drItem}${dr}${tot}</tbody>
   <\/table>`;
 }
 

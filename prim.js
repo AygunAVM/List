@@ -723,7 +723,8 @@ export function destekSkor(anketler, yon, ayar0) {
 // destekler: [{email, ad}] · anketler: tüm ay kayıtları [{d, e, p}] · yonMap: { [email]: { gorunum } }
 export function destekPrimleri(sonuc, ayar0, destekler, anketler, yonMap) {
   const A = ayarBirlestir(ayar0).destek, K = (sonuc && sonuc.kisiler) || [];
-  let havuz = K.filter(k => Number(k.hakEdis) > 0); if (!havuz.length) havuz = K;
+  // V14.17: havuz = yalnız HEDEFİ TANIMLI satış personeli (hedefsiz ama satış yapan kişi dışarıda); hiç yoksa eski davranışa düşer
+  let havuz = K.filter(k => Number(k.hedef) > 0 && Number(k.hakEdis) > 0); if (!havuz.length) havuz = K.filter(k => Number(k.hakEdis) > 0); if (!havuz.length) havuz = K;
   const v = havuz.map(k => Number(k.hakEdis) || 0), ort = v.length ? v.reduce((a, c) => a + c, 0) / v.length : 0, mn = v.length ? Math.min(...v) : 0, mx = v.length ? Math.max(...v) : 0;
   const lo = Math.min(Number(A.min) || 0, Number(A.max) || 0), hi = Math.max(Number(A.min) || 0, Number(A.max) || 0);
   return (destekler || []).map(d => {
