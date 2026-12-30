@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.18-20261230-1902';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.18-20261230-1902';
+import * as P from './prim.js?v=V14.19-20261230-2228';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.19-20261230-2228';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -318,16 +318,25 @@ function sorunSatiri(it) {
   if (anlikSatisDa(x.saleNo)) h += anlikBtn(x.saleNo);
   if (!acik) return h + '<div class="pa2-satbtn">' + (!dz && u.some(z => z[2] >= 2) && !gorulduMu(it) ? '<button type="button" class="pa2-btn ikincil" data-pa-gor="' + esc(x.saleNo) + '">✓ Sorun yok</button>' : '') + '<button type="button" class="pa2-btn ikincil" data-pa-dzac="' + esc(x.saleNo) + '">' + (dz ? '✏️ Düzeltmeyi değiştir' : '✏️ Primi düzelt') + '</button>' + '' + '</div></div>';
   const tk = dzTaslak && dzTaslak.id === x.saleNo ? dzTaslak : null;   // V12.7: kayıt hatasında yazılanlar korunur
-  const mod = tk ? tk.mod : dz ? dz.mod : 'brut', neden0 = tk ? tk.neden : dz ? dz.neden : '', tutar0 = tk ? tk.tutar : String(dz ? dz.prim : sistem).replace('.', ',');
   const indT = indToplam(d), oran = d.listeToplam > 0 ? indT / d.listeToplam : 0, oR = v => Math.max(0, Math.min(sistem, P.r2(v)));
-  const oneriler = indT > 0 && sistem > 0 ? [['İndirim oranı kadar düşür (−%' + (oran * 100).toFixed(1).replace('.', ',') + ')', oR(sistem * (1 - oran))], ['Yarıya indir (−%50)', oR(sistem * 0.5)], ['Sembolik (%10)', oR(sistem * 0.1)]].filter((o, i, a) => o[1] < sistem && a.findIndex(z => z[1] === o[1]) === i) : [];
+  // V14.19: akıllı öneriler — şüpheli satışta öneri tutar hazır gelir, değilse sistem tutarı
+  const aksK = (d.kalemler || []).filter(l => l.kategori === 'AKSESUAR' && l.tur !== 'sigorta' && Number(l.prim) > 0).sort((a, b) => b.prim - a.prim);
+  const supheli = !dz && u.some(z => String(z[1]).indexOf('Şüpheli') === 0);
+  const aksOner = [];
+  if (aksK.length > 1 && sistem > 0) aksOner.push(['🧺 İlk aksesuar tam, diğerleri yok', oR(sistem - aksK.slice(1).reduce((a, l) => a + l.prim, 0))]);
+  if (aksK.length && sistem > 0) aksOner.push(['🧺 Aksesuar primi yarıya', oR(sistem - aksK.reduce((a, l) => a + l.prim, 0) * 0.5)]);
+  const genel = indT > 0 && sistem > 0 ? [['İndirim kadar düşür (−%' + (oran * 100).toFixed(1).replace('.', ',') + ')', oR(sistem * (1 - oran))], ['Yarıya indir (−%50)', oR(sistem * 0.5)], ['Sembolik (%25)', oR(sistem * 0.25)]] : [];
+  const oneriler = (supheli ? aksOner.concat(genel) : genel.concat(aksOner)).filter((o, i, a) => o[1] < sistem && a.findIndex(z => z[1] === o[1]) === i);
+  const oneri0 = supheli && oneriler.length ? oneriler[0] : null;
+  const mod = tk ? tk.mod : dz ? dz.mod : 'brut', neden0 = tk ? tk.neden : dz ? dz.neden : (oneri0 ? 'Şüpheli satış: ' + oneri0[0].replace(/^🧺 /, '') : ''), tutar0 = tk ? tk.tutar : String(dz ? dz.prim : oneri0 ? oneri0[1] : sistem).replace('.', ',');
   h += '<div class="pa2-edit"><div class="pa2-edit-b">Sistemin hesabı</div>'
     + '<div class="pa-kaydir"><table class="pa-tab"><thead><tr><th>Ürün</th><th>KDV\'siz tutar</th><th>Oran</th><th>Prim</th></tr></thead><tbody>'
     + (d.kalemler || []).map(l => '<tr><td style="white-space:normal;max-width:170px">' + esc(l.ad || l.kod) + '</td><td>' + TL2(l.netKdvsiz) + '</td><td>' + PY(l.oran) + '</td><td>' + TL2(l.prim) + '</td></tr>').join('')
     + '<tr><td><b>Toplam</b></td><td><b>' + TL2(d.toplamKdvsiz) + '</b></td><td></td><td><b>' + TL2(sistem) + '</b></td></tr></tbody></table></div>'
+    + (supheli ? '<div class="pa2-karar"><b>🧺 Şüpheli satış</b><span>' + (oneri0 ? 'Önerilen tutar hazır: <b>' + TL2(oneri0[1]) + '</b>. Uygunsa Kaydet\'e dokunun.' : 'Sorun görünmüyorsa onaylayın.') + '</span><button type="button" class="pa2-btn kucuk" data-pa-gor="' + esc(x.saleNo) + '">✅ Sorun yok, onayla (prim ' + TL2(sistem) + ' kalır)</button></div>' : '')
     + '<div class="pa2-edit-b" style="margin-top:12px">1 · Bu satıştan personele yazılacak prim (₺)</div>'
     + '<div class="pa2-tutar"><input class="pa-giris" id="pa-dz-tutar" inputmode="decimal" value="' + esc(tutar0) + '" placeholder="örn. 175,00"><button type="button" class="pa2-btn ikincil kucuk" data-pa-dzsistem="' + esc(String(sistem)) + '">Sistem tutarı</button><button type="button" class="pa2-btn ikincil kucuk" data-pa-dzsifir="1">₺0</button></div>'
-    + (oneriler.length ? '<div class="pa-not" style="margin-top:8px">💡 Önerilen (normal tutarın altında) — indirimli satışta prim indirimle orantılı düşürülür:</div><div class="pa2-oner">' + oneriler.map(o => '<button type="button" class="pa2-cip" data-pa-dzsistem="' + o[1] + '">' + esc(o[0]) + ' → <b>' + TL2(o[1]) + '</b></button>').join('') + '</div>' : '')
+    + (oneriler.length ? '<div class="pa-not" style="margin-top:8px">💡 Tek dokunuşla kırp (hesaplanan tutar yazılır, istersen değiştirirsin):</div><div class="pa2-oner">' + oneriler.map(o => '<button type="button" class="pa2-cip" data-pa-dzsistem="' + o[1] + '">' + esc(o[0]) + ' → <b>' + TL2(o[1]) + '</b></button>').join('') + '</div>' : '')
     + '<details class="pa2-sc-det"><summary>🛡 SC+ sonradan eklendi (nadir)</summary><div class="pa2-sc"><div class="pa2-sc-b">SC+ sonradan eklendi mi?</div><div class="pa2-tutar"><input class="pa-giris" id="pa-dz-sc" inputmode="decimal" placeholder="SC+ bedeli (KDV dahil)"><button type="button" class="pa2-btn ikincil kucuk" data-pa-dzsc="' + esc(String(sistem)) + '">SC+ primini ekle</button></div><div class="pa-not">Mevcut prime SC+ primi (Ayarlar → Sigorta) eklenir, neden otomatik yazılır; satış rakamları değişmez.</div></div></details>'
     + '<div class="pa2-edit-b" style="margin-top:12px">2 · Bu tutar nasıl sayılsın?</div>'
     + '<label class="pa2-sec"><input type="radio" name="pa-dz-mod" value="brut"' + (mod !== 'kesin' ? ' checked' : '') + '><span><b>Satış primi olarak</b><small>Normal satış primi gibi işlenir; fazla indirim ve verimlilik kuralları yine uygulanır. <i>(Çoğu durumda bunu seçin.)</i></small></span></label>'
@@ -2369,6 +2378,7 @@ W.PrimAdmin = { satisDamga: sl => { try { return P.damgaGecerli(sl.prim) || P.da
 #admin-modal .stat-card-clickable{transition:transform .15s,box-shadow .15s}
 #admin-modal .stat-card-clickable:hover{transform:translateY(-2px);box-shadow:0 2px 4px rgba(20,22,28,.05),0 12px 28px rgba(20,22,28,.12)}
 #admin-modal .pa2-fil-ara{display:flex;gap:8px;margin:8px 0}#admin-modal .pa2-fil-ara select{flex:1;min-width:0}
+#admin-modal .pa2-karar{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding:12px 14px;border-radius:14px;background:linear-gradient(135deg,#fffbeb,#fef3c7);border:1px solid #fcd34d;color:#78350f;font-size:.8rem}#admin-modal .pa2-karar b{font-size:.9rem}#admin-modal .pa2-karar .pa2-btn{align-self:flex-start}
 #admin-modal .pa2-oner{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}#admin-modal .pa2-oner button{font-size:.72rem}#admin-modal .pa2-dzhata{background:#fee2e2;color:#991b1b;border-radius:12px;padding:9px 12px;margin-top:10px;font-size:.78rem;font-weight:600}
 #admin-modal .pa2-sat{position:relative;background:var(--pr-card);border:1px solid var(--pr-line);border-radius:18px;box-shadow:var(--pr-sh);padding:14px 14px 12px 18px;overflow:hidden;margin-bottom:10px}
 #admin-modal .pa2-sh{background:linear-gradient(135deg,var(--pr-ink) 0%,var(--pr-ink2) 100%);color:#fff;border-radius:22px;padding:16px 16px 12px;margin-bottom:12px;box-shadow:var(--pr-sh);border:1px solid rgba(201,162,75,.35)}
