@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.13-20261229-2206';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.13-20261229-2206';
+import * as P from './prim.js?v=V14.15-20261230-0310';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.15-20261230-0310';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -1761,6 +1761,7 @@ function ozelKuralHtml() {
     + '<div class="pa-kart oz-kural"><h4>Aksesuar sınırı</h4><p class="pa-not">Aksesuar doldurularak puan şişirilmesini önler. Yalnız yeni satışlara işler.</p>'
     + onoff(['feragatAksesuarTavan', 'aktif'], !!(T.feragatAksesuarTavan && T.feragatAksesuarTavan.aktif), 'Kâr feragatli satışta aksesuar primi sınırlı olsun')
     + '<div class="pa-sat" style="grid-template-columns:1fr 90px"><span>Aksesuar primi toplam primin en çok yüzde kaçı olsun <small>(25 = dörtte biri)</small></span>' + gir(['feragatAksesuarTavan', 'oran'], T.feragatAksesuarTavan && T.feragatAksesuarTavan.oran != null ? T.feragatAksesuarTavan.oran : 25) + '</div>'
+    + onoff(['aksesuarListeTabani', 'aktif'], !!(T.aksesuarListeTabani && T.aksesuarListeTabani.aktif), 'Aksesuar primi liste fiyatını aşmasın (anlaşılan tutar artışı / pazarlık fazlası aksesuara yazılmaz)')
     + onoff(['aksesuarIlkSonrasi', 'aktif'], !!(T.aksesuarIlkSonrasi && T.aksesuarIlkSonrasi.aktif), 'Feragatsiz satışta 2. ve sonraki aksesuar ayrı puan getirmesin (fiyatı 1. aksesuardan düşer)') + '</div>';
 }
 function ozelSekmeHtml() {
@@ -1860,6 +1861,7 @@ function ayarTemizle(T) {
   o.ozelDigerMin = T.ozelDigerMin == null || String(T.ozelDigerMin).trim() === '' ? 250 : Math.max(0, sayi(T.ozelDigerMin));
   o.feragatKodlari = String(T.feragatKodlari == null ? '' : T.feragatKodlari).trim().toUpperCase();
   o.feragatAksesuarTavan = { aktif: !!(T.feragatAksesuarTavan && T.feragatAksesuarTavan.aktif), oran: Math.min(90, Math.max(1, sayi(T.feragatAksesuarTavan && T.feragatAksesuarTavan.oran) || 25)) };
+  o.aksesuarListeTabani = { aktif: !!(T.aksesuarListeTabani && T.aksesuarListeTabani.aktif) };
   o.aksesuarIlkSonrasi = { aktif: !!(T.aksesuarIlkSonrasi && T.aksesuarIlkSonrasi.aktif) };
   o.parcaliKart = Number(T.parcaliKart) ? 1 : 0;
   o.firsatPuan = Math.max(0, Number(T.firsatPuan) || 0);

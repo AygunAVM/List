@@ -270,7 +270,7 @@ _auth.authStateReady().then(() => {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V14.13-20261229-2206';
+const APP_BUILD_VERSION = 'V14.15-20261230-0310';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -750,7 +750,8 @@ async function refreshProposals() {
 async function refreshAdminPanel() {
   const btn = document.getElementById('admin-refresh-btn');
   if (btn) btn.classList.add('loading');
-  const activeTab = document.querySelector('.admin-tab.active')?.dataset?.tab || 'overview';
+  const _amod = document.getElementById('admin-modal');
+  const activeTab = (_amod && _amod.classList.contains('prim-modu')) ? 'prim' : (document.querySelector('.admin-tab.active')?.dataset?.tab || 'overview');   // V14.15: Prim ekranında Yenile Admin paneline atmasın
   const ok = await switchAdminTab(activeTab, true); // ✅ Rev 9.0: manuel Yenile — TTL'i görmezden gel
   if (btn) {
     btn.classList.remove('loading');
@@ -8030,6 +8031,7 @@ function openAbakusAction(mode) {
       if (_t && !_t.value) _t.value = _st.phone;
     }
     if (typeof musteriDoldur === "function") musteriDoldur();   // V12.84
+    if (mode === 'satis' && !window._satisRevize) { try { if (typeof _primOnizlemeCiz === 'function') setTimeout(_primOnizlemeCiz, 0); } catch (_e) { /* yoksay */ } }   // V14.15
     if (mode === 'satis' && window._satisRevize) {   // V11.84: revize — kayıtlı müşteri bilgisi ekrana düşer (salt okunur), teslimat formu yok
       const R = window._satisRevize, e2 = x => _esc(String(x || ''));
       if (title) title.textContent = '🧾 Satış Belgesi · ' + R.saleNo;
@@ -8121,7 +8123,7 @@ function _obOzet(e) {
 }
 function _obBilgi(m) { const k = document.getElementById('outbox-bilgi'); if (k) k.textContent = m || ''; }
 async function _obKopyala() {
-  const t = Object.values(_obOku()).map(_obOzet).join('\n\n— — —\n\n') + '\n\nYazım süreleri:\n' + _obSureMetni() + (() => { try { return '\n\nSon hatalar:\n' + JSON.parse(localStorage.getItem('aygun_hatalar') || '[]').slice(-10).map(x => x.t + ' ' + x.m).join('\n'); } catch (_e) { return ''; } })();
+  const t = Object.values(_obOku()).map(_obOzet).join('\n\n— — —\n\n') + '\n\nYazım süreleri:\n' + _obSureMetni() + (() => { try { return '\n\nOnay adımları:\n' + JSON.parse(localStorage.getItem('aygun_sure') || '[]').map(x => x.t.slice(11, 19) + ' ' + (x.a || []).join(' ')).join('\n'); } catch (_e) { return ''; } })() + (() => { try { return '\n\nSon hatalar:\n' + JSON.parse(localStorage.getItem('aygun_hatalar') || '[]').slice(-10).map(x => x.t + ' ' + x.m).join('\n'); } catch (_e) { return ''; } })();
   let ok = false;
   try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(t); ok = true; } } catch (_e) { ok = false; }   // V11.62: söz reddi artık yakalanır
   if (!ok) { try { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;left:0;top:0;opacity:0'; document.body.appendChild(ta); ta.focus(); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (_e) { ok = false; } }
@@ -8551,15 +8553,41 @@ function _sonSatisBul(imza) {
 function _sonSatisYaz(imza, no) { try { const a = (JSON.parse(localStorage.getItem(_SON_KEY) || '[]') || []).filter(x => x && Date.now() - x.t < _SON_MS); a.push({ imza, no, t: Date.now() }); localStorage.setItem(_SON_KEY, JSON.stringify(a.slice(-20))); } catch (_e) { /* yoksay */ } }
 // V11.36b: çift dokunma koruması — satış/teklif kaydı sürerken ikinci basış yok sayılır (çift satış + çift sevkiyat olmasın)
 let _finalizeMesgul = false, _finalizeT0 = 0;
+function _sureIsaret(ad) { try { (window._sureM = window._sureM || []).push(ad + ':' + (Date.now() - _finalizeT0) + 'ms'); } catch (_e) { /* yoksay */ } }   // V14.15: onay sonrası yavaşlığı adım adım ölçer
 async function finalizeAksiyon() {
   // V11.54: kayıt sürerken basış sessizce yutulmaz (düğme "ölü" görünmesin); 25 sn'den uzun takılı kalan kilit kendiliğinden açılır
   if (_finalizeMesgul) {
     if (Date.now() - _finalizeT0 < 120000) { try { showToast('Satış kaydediliyor, lütfen bekleyin…', 'info'); } catch (_e) { /* yoksay */ } return; }
     console.warn('finalizeAksiyon: önceki işlem 25 sn’den uzun sürdü, kilit açıldı');
   }
-  _finalizeMesgul = true; _finalizeT0 = Date.now();
+  _finalizeMesgul = true; _finalizeT0 = Date.now(); window._sureM = [];
   try { await _finalizeAksiyonIc(); }
-  finally { _finalizeMesgul = false; }
+  finally { _finalizeMesgul = false; _sureIsaret('bitti'); try { const a = JSON.parse(localStorage.getItem('aygun_sure') || '[]'); a.push({ t: new Date().toISOString(), a: window._sureM }); localStorage.setItem('aygun_sure', JSON.stringify(a.slice(-8))); } catch (_e) { /* yoksay */ } }
+}
+
+// V14.15: Satış onayı ÖNCESİ prim önizlemesi — kayıtla AYNI hesap (Prim.damga). Hata satışı/ekranı ASLA engellemez.
+function _primTaslak() {
+  const _dh = disHesap(), toplamIndirim = _dh.itemDisc + _dh.altIndirim;
+  const _ek = abakusSelection ? (abakusSelection.ekIndirim || 0) : (window._nakitEkIndirim || parseFloat(document.getElementById('ab-ek-indirim')?.value || '0') || 0);
+  const nakitTahsilat = Math.max(0, _dh.magaza - _ek);
+  const fiyat = fiyatBlokOlustur(basket, abakusSelection, { ek: _abOdemeEk(abakusSelection), netNakit: nakitTahsilat, toplamIndirim, ekIndirim: _ek, pazarlikNotu: '', odemeMetni: '', dis: _dh });
+  const urunler = basket.map(i => ({ ...i }));
+  return { id: 'ONIZLEME', tip: 'satis', ts: new Date().toISOString(), fiyat, urunler, nakit: nakitTahsilat, user: currentUser?.Email || '-', destekKullanim: destekKullanimHesapla(urunler) };
+}
+function _primOnizlemeCiz() {
+  try {
+    document.querySelectorAll('#prim-onizleme').forEach(e => e.remove());
+    const m = document.getElementById('wa-modal'); if (!m || !window.Prim || !window.Prim.onizleme) return;
+    const o = window.Prim.onizleme(_primTaslak()); if (!o) return;
+    const f = n => Number(n).toLocaleString('tr-TR'), kirmizi = o.kayip > 0;
+    const d = document.createElement('div'); d.id = 'prim-onizleme';
+    d.style.cssText = 'margin:0 0 12px;padding:14px 16px;border-radius:16px;color:#fff;background:linear-gradient(135deg,#1f2937,#0f172a);box-shadow:0 8px 24px rgba(15,23,42,.25);font-size:.9rem;line-height:1.5';
+    d.innerHTML = '<div style="font-size:.72rem;letter-spacing:.4px;opacity:.7">PUANIN</div><div style="font-size:1.7rem;font-weight:800;margin:2px 0">+' + f(o.puan) + ' puan</div>'
+      + (o.feragat && o.puanDesteksiz != null && o.puanDesteksiz !== o.puan ? '<div>Destek olmasaydı: <b>+' + f(o.puanDesteksiz) + ' puan</b></div>' : '')
+      + (o.feragat && o.destekTL > 0 ? '<div style="opacity:.85">Bu satışta şirket <b style="color:#fbbf24">' + f(Math.round(o.destekTL)) + ' ₺</b> destek verdi</div>' : '')
+      + (kirmizi ? '<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(244,63,94,.18);color:#fecdd3;font-weight:600">🔴 Aksesuar puanı sınırlandı: −' + f(o.kayip) + ' puan' + (o.kalemler.length ? '<br><span style="font-weight:500">' + o.kalemler.map(k => _esc(k.ad || '')).join(', ') + (o.kalemler.some(k => k.ek) ? ' · ek aksesuar puan getirmez' : '') + '</span>' : '') + '</div>' : '');
+    const hedef = m.querySelector('.wa-modal-body') || m; hedef.insertBefore(d, hedef.firstChild);
+  } catch (_e) { /* önizleme satışı ASLA engellemez */ }
 }
 async function _finalizeAksiyonIc() {
   haptic(22);
@@ -8849,7 +8877,9 @@ async function _finalizeAksiyonIc() {
       ...(_samsungFatura ? { faturaKesen: 'samsung', ...(_samsungKod ? { samsungKod: _samsungKod } : {}), faturaKesenAd: 'SAMSUNG ELECTRONICS İSTANBUL PAZ. VE TİC.LTD.ŞTİ.' } : {}),   // V12.3
       tip: 'satis'
     };
+    _sureIsaret('damga-oncesi');
     try { const _pd = window.Prim && window.Prim.damga ? window.Prim.damga(saleRecord) : null; if (_pd) saleRecord.prim = _pd; } catch (_e) { /* V12: prim damgası satışı ASLA engellemez */ }
+    _sureIsaret('damga-sonrasi');
     try { const _sr = window.Prim && window.Prim.sorunTara ? window.Prim.sorunTara(saleRecord) : null; if (_sr) saleRecord.sorun = _sr; } catch (_e) { /* V12.65: sorun tespiti satışı ASLA engellemez */ }
     try {   // V12.66: kullanılan destekler + yerel önbellekte limit zaten dolmuşsa sorunlu satış
       const _dk = destekKullanimHesapla(saleRecord.urunler);
@@ -8872,7 +8902,9 @@ async function _finalizeAksiyonIc() {
     else { try { showToast('Belge WhatsApp kuyruğuna alınmadı: ' + _gk.neden, 'info'); } catch (_e) { /* yoksay */ } }
     // ✅ Rev 10.0: sevkiyat kaydı (aynı SAT-no ile) — hata satışı engellemez
     let _svkOk = false, _svkHata = '';
+    _sureIsaret('sevkiyat-oncesi');
     if (svk && svk.ok) { try { await window.Sevkiyat.olustur(saleRecord, svk.veri, extraNote); _svkOk = true; } catch (_e) { _svkHata = _e && _e.message ? _e.message : 'bilinmeyen hata'; console.error('sevkiyat oluşturulamadı:', _e); } }
+    _sureIsaret('sevkiyat-sonrasi');
     // V11.54: istatistik yazımı (Firestore onayı) ağ/çevrimdışı yüzünden takılırsa satış akışı (sevkiyat ekranına geçiş) beklemesin
     try { await Promise.race([logSessionResult('satis'), new Promise(r => setTimeout(r, 2500))]); } catch (_e) { console.warn('logSessionResult:', _e && _e.message); }
     const _ack = await _obOnayBekle(saleNo, _salesSoz);   // V11.61: sunucu onayı (≤~9 sn); yoksa kalıcı kırmızı şerit + otomatik tekrar

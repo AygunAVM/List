@@ -60,13 +60,13 @@ import {
   eposta, yonetici, depoYetkili, gonderimYetkili, seriYetkili, kodAnahtar, kodEs, kalemListe, kalemTamam, durumHesapla, teslimTuru, gecikmeGun, kalemTur, gruplar, grupTeslim, markaServisleri, tumServisAdlari, kalemMarka, servisAdlari, MARKA_SERVIS, kalemKilitli, kismiTeslim, hepsiTeslim, grupPartileri, TUR_AD, TUR_KISA,
   state, kancalar, seriState, seriYukle, seriDogrula, seriSahibi, kalemSerisiz, bilinenOgren, durumEtiket, normSeri, cikisDurumu, tekYenile,
   yukle, gecmisYukle, aralikYukle, guncelle, olustur as olusturKayit, kayitUret, yeniIsSayisi, yetimSatislar, seriKilitleriniEsitle, maskeKimlik, maskeEposta, saticiAdi, csvAyristir, iceAktarPlan, iceAktarYaz, iceGrupDogrula, iceSunucuDenetim, iceCakisma, iceMevcutSatirlar, belgeNoDegistir, saticiNoktaDegistir, fiyatYaz, kisileriGetir, dosyaSatirlari, iceSayi, iceTarih, ICE_BASLIK, telNorm, dec
-} from './sevkiyat-veri.js?v=V14.13-20261229-2206';
-import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni, bedelsizF, eskiUrunKodlari } from './sevkiyat-belge.js?v=V14.13-20261229-2206';
-import { kameraTara } from './sevkiyat-kamera.js?v=V14.13-20261229-2206';
-import { stilEkle, ic } from './sevkiyat-stil.js?v=V14.13-20261229-2206';
-import * as Magaza from './sevkiyat-magaza.js?v=V14.13-20261229-2206';
-import * as Talep from './sevkiyat-talep.js?v=V14.13-20261229-2206';
-import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V14.13-20261229-2206';
+} from './sevkiyat-veri.js?v=V14.15-20261230-0310';
+import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni, bedelsizF, eskiUrunKodlari } from './sevkiyat-belge.js?v=V14.15-20261230-0310';
+import { kameraTara } from './sevkiyat-kamera.js?v=V14.15-20261230-0310';
+import { stilEkle, ic } from './sevkiyat-stil.js?v=V14.15-20261230-0310';
+import * as Magaza from './sevkiyat-magaza.js?v=V14.15-20261230-0310';
+import * as Talep from './sevkiyat-talep.js?v=V14.15-20261230-0310';
+import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V14.15-20261230-0310';
 
 const $ = id => document.getElementById(id);
 const SAYIM_MS = 4 * 60 * 1000;

@@ -31,6 +31,7 @@ export function varsayilanAyar() {
     personelEkran: false,                          // true olunca personelde "Puan Durumum" + sepet koçluğu açılır (Admin → Ayarlar; varsayılan KAPALI = hiçbir görünür değişiklik yok)
     disSay: true,                                  // V12.4: dış ödeme (Samsung ❖ proje fiyatı / 3P) prim ve hedefe SEPET fiyatıyla sayılır
     feragatAksesuarTavan: { aktif: false, oran: 25 },   // V14.13: kâr feragatli satışta aksesuar primi toplam primin en çok %oran'ı (yalnız yeni k14 satışlar)
+    aksesuarListeTabani: { aktif: false },           // V14.15: aksesuar primi liste fiyatını aşamaz; aşan tutar (anlaşılan tutar artışı/pazarlık) aksesuar dışı kalemlere net oranında dağılır
     aksesuarIlkSonrasi: { aktif: false },            // V14.13: feragatsiz satışta 2. ve sonraki aksesuarın fiyatı 1. aksesuarın fiyatından düşer
     selale: true,                                  // V12.4: indirim/eksik tutar EN YÜKSEK primli kalemden düşer (kalem en az 1 ₺'ye kadar); fazla tutar en yüksek primli kaleme eklenir. false → liste oranında (eski)
     sevkiyatsizSay: false,                         // true → sevkiyat kaydı HİÇ açılmamış satışlar (elden/aksesuar vb.) SATIŞ tarihiyle sayılır
@@ -188,6 +189,14 @@ export function aksesuarKurallari(kalemler, ayar, feragat) {
   const ks = Array.isArray(kalemler) ? kalemler : [], son = { aktif: false, oran: 0, kirpilan: 0, neden: '', ekKesinti: 0 };
   const aks = ks.filter(k => k && k.kategori === 'AKSESUAR' && k.tur !== 'sigorta');
   if (!aks.length) return son;
+  const E = (ayar && ayar.aksesuarListeTabani) || {};
+  if (E.aktif === true) {   // V14.15 Kural E: aksesuarın prim tabanı liste fiyatını (KDV'siz) geçemez; fazlalık diğer kalemlere net oranında yayılır
+    let fazla = 0; const diger = ks.filter(k => k && aks.indexOf(k) < 0 && (Number(k.netKdvsiz) || 0) > 0 && k.tur !== 'sigorta');
+    aks.forEach(k => { const lk = Number(k.listeKdvsiz), nk = Number(k.netKdvsiz); if (lk > 0 && nk > lk + 0.005) { fazla += nk - lk; k.primHam = k.primHam != null ? k.primHam : k.prim; k.prim = Math.round(lk * (Number(k.oran) || 0) / 100 * 100) / 100; k.primKirpilan = Math.round((k.primHam - k.prim) * 100) / 100; k.listeTaban = true; } });
+    const wT = diger.reduce((a, k) => a + k.netKdvsiz, 0);
+    if (fazla > 0 && wT > 0) diger.forEach(k => { k.prim = Math.round((k.prim + fazla * (k.netKdvsiz / wT) * (Number(k.oran) || 0) / 100) * 100) / 100; });
+    if (fazla > 0) son.listeTaban = Math.round(fazla * 100) / 100;
+  }
   const A = (ayar && ayar.feragatAksesuarTavan) || {}, B = (ayar && ayar.aksesuarIlkSonrasi) || {}, topla2 = (a, f) => Math.round(a.reduce((s, x) => s + (Number(f(x)) || 0), 0) * 100) / 100;
   if (feragat) {
     const oran = Number(A.oran) > 0 ? Math.min(Number(A.oran), 99) / 100 : 0;
@@ -197,7 +206,7 @@ export function aksesuarKurallari(kalemler, ayar, feragat) {
     const tavan = Math.round(N * oran / (1 - oran) * 100) / 100;
     if (AP <= tavan + 0.005) return { ...son, aktif: true, oran: oran * 100, neden: 'feragat', tavan };
     aks.forEach(k => { k.primHam = k.prim; k.prim = Math.round(k.prim * tavan / AP * 100) / 100; k.primKirpilan = Math.round((k.primHam - k.prim) * 100) / 100; });
-    return { aktif: true, oran: oran * 100, kirpilan: Math.round((AP - topla2(aks, k => k.prim)) * 100) / 100, neden: 'feragat', ekKesinti: 0, tavan };
+    return { aktif: true, oran: oran * 100, kirpilan: Math.round((AP - topla2(aks, k => k.prim)) * 100) / 100, neden: 'feragat', ekKesinti: 0, tavan, listeTaban: son.listeTaban || 0 };
   }
   if (B.aktif !== true) return son;
   const birim = aks.reduce((a, k) => a + (Number(k.adet) > 0 ? Number(k.adet) : 1), 0);
@@ -207,7 +216,7 @@ export function aksesuarKurallari(kalemler, ayar, feragat) {
   const kalanNet = Math.max(0, ilkBirim - ek), eski = topla2(aks, k => k.prim);
   aks.forEach(k => { k.primHam = k.prim; if (k === ilk) k.prim = Math.round(kalanNet * (Number(k.oran) || 0) / 100 * 100) / 100; else { k.prim = 0; k.ekAksesuar = true; } k.primKirpilan = Math.round((k.primHam - k.prim) * 100) / 100; });
   const yeni = topla2(aks, k => k.prim);
-  return { aktif: true, oran: 0, kirpilan: 0, neden: 'ek-aksesuar', ekKesinti: Math.round((eski - yeni) * 100) / 100 };
+  return { aktif: true, oran: 0, kirpilan: 0, neden: 'ek-aksesuar', ekKesinti: Math.round((eski - yeni) * 100) / 100, listeTaban: son.listeTaban || 0 };
 }
 export function damga(sale, ayar0, urunBul) {
   const ayar = ayarBirlestir(ayar0), f = sale && sale.fiyat ? sale.fiyat : null;
@@ -294,7 +303,7 @@ export function damga(sale, ayar0, urunBul) {
     nitelikliKdvsiz: topla(kalemler.filter(x => x.grup === 'nitelikli'), x => x.netKdvsiz),
     verimsizKdvsiz: topla(kalemler.filter(x => x.grup === 'verimsiz'), x => x.netKdvsiz),
     brutPrim: topla(kalemler, x => x.prim),
-    ...(aksK.aktif && (aksK.kirpilan > 0 || aksK.ekKesinti > 0) ? { aksesuarTavan: aksK } : {}),
+    ...((aksK.aktif && (aksK.kirpilan > 0 || aksK.ekKesinti > 0)) || aksK.listeTaban > 0 ? { aksesuarTavan: aksK } : {}),
     ...(masrafTop > 0 ? { masraf: masrafTop } : {})
   };
 }
@@ -804,11 +813,12 @@ export function sepetKocluk(sepet, ayar0, ozet, urunBul) {
     if (eS.tutar + eS.tekil > 0) { if (feragatS) { adetS = 0; ozelEngel = 'feragat'; } else if (!baskaUrunS) { adetS = 0; ozelEngel = 'tek'; } else if (kalanS !== Infinity) { const a2 = Math.min(adetS, kalanS); if (a2 < adetS) ozelEngel = ozelEngel || 'adet'; adetS = a2; kalanS -= a2; } }   // V14.0
     if (limS > 0) kulS[kS] = (kulS[kS] || 0) + adetS;
     const normal = sn.tur === 'sigorta' && sn.sabit > 0 ? sn.sabit : kz * sn.oran / 100;
-    const pS = eS.tekil > 0 ? normal * (adet0S - adetS) / adet0S : normal; prim += pS; aksL.push({ prim: pS, kategori: sn.kategori, tur: sn.tur, adet: adet0S, netKdvsiz: kz, oran: sn.oran }); ekstra += (eS.tutar + eS.tekil) * adetS;
+    const pS = eS.tekil > 0 ? normal * (adet0S - adetS) / adet0S : normal; prim += pS; aksL.push({ ad: String(u.urun || u.kod || '').slice(0, 40), prim: pS, kategori: sn.kategori, tur: sn.tur, adet: adet0S, netKdvsiz: kz, oran: sn.oran }); ekstra += (eS.tutar + eS.tekil) * adetS;
   }
   const aksR = aksesuarKurallari(aksL, ayar, feragatS); if (aksR.aktif) prim = aksL.reduce((a, x) => a + x.prim, 0);
+  const aksSatir = aksL.filter(x => x.ekAksesuar || x.primKirpilan > 0).map(x => ({ ad: x.ad, ek: !!x.ekAksesuar, kayip: r2(x.primKirpilan || 0) }));
   const yuzde = ciro > 0 ? nit / ciro * 100 : 0;
-  const o = { aksesuarNot: aksR.aktif && (aksR.kirpilan > 0 || aksR.ekKesinti > 0) ? aksR : null, ciro: r2(ciro), nitelikli: r2(nit), verimsiz: r2(vsz), nitelikliYuzde: r2(yuzde), brutPrim: r2(prim + ekstra), ekstraPrim: r2(ekstra), ozelEngel, oneri: null };
+  const o = { aksesuarSatir: aksSatir, feragat: !!feragatS, aksesuarNot: aksR.aktif && (aksR.kirpilan > 0 || aksR.ekKesinti > 0) ? aksR : null, ciro: r2(ciro), nitelikli: r2(nit), verimsiz: r2(vsz), nitelikliYuzde: r2(yuzde), brutPrim: r2(prim + ekstra), ekstraPrim: r2(ekstra), ozelEngel, oneri: null };
   if (vsz > 0 && yuzde < 100) {   // IT/Elektronik var → ekran koruyucu / sigorta / aksesuar önerisi
     const ekle = Math.max(300, r2(vsz * 0.1)), aks = ayar.kategoriler && ayar.kategoriler['AKSESUAR'] ? sayiya(ayar.kategoriler['AKSESUAR'].oran) : 11, ekleKz = kdvsizYap(ekle, ayar.kdv);
     const yeni = (nit + ekleKz) / (ciro + ekleKz) * 100;
