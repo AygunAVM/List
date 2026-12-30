@@ -39,8 +39,12 @@ function aralikAyarla(tip) {
 }
 
 // ── satış yardımcıları ──
-const satisTutar = s => { const f = s && s.fiyat; if (f && f.odeme && Number(f.odeme.toplam) > 0) return Number(f.odeme.toplam) + (Number(f.disToplam) || 0); return Number(s && s.nakit) || 0; };
+// V14.18: tek ciro tanımı = damga.toplamKdvsiz (Ana ekran ile aynı); tam 3P satışlar dahil. Tahsilat (KDV dahil) ayrı hesaplanır.
+const damgaOf = s => { try { return W.PrimAdmin && W.PrimAdmin.satisDamga ? W.PrimAdmin.satisDamga(s) : null; } catch (_e) { return null; } };
+const tahsilatTutar = s => { const f = s && s.fiyat; if (f && f.odeme && Number(f.odeme.toplam) > 0) return Number(f.odeme.toplam) + (Number(f.disToplam) || 0); return Number(s && s.nakit) || 0; };
+const satisTutar = s => { const d = damgaOf(s); if (d && isFinite(Number(d.toplamKdvsiz))) return Number(d.toplamKdvsiz); return tahsilatTutar(s); };
 const kalemler = s => {
+  const dg = damgaOf(s); if (dg && Array.isArray(dg.kalemler) && dg.kalemler.length) return dg.kalemler.map(k => ({ urun: String(k.ad || k.urun || ''), kod: String(k.kod || ''), adet: Number(k.adet) > 0 ? Number(k.adet) : 1, liste: Number(k.listeKdvsiz) || 0, net: Number(k.netKdvsiz) || 0 }));
   const f = s && s.fiyat;
   if (f && Array.isArray(f.kalemler) && f.kalemler.length) return f.kalemler.map(k => ({ urun: String(k.urun || ''), kod: String(k.kod || ''), adet: Number(k.adet) > 0 ? Number(k.adet) : 1, liste: Number(k.liste) || 0, net: Number(k.net) || 0 }));
   return (s.urunler || []).map(u => { const l = Number(u.nakit || u.fiyat) || 0; return { urun: String(u.urun || ''), kod: String(u.kod || ''), adet: Number(u.adet) > 0 ? Number(u.adet) : 1, liste: l, net: Math.max(0, l - (Number(u.itemDisc) || 0)) }; });
@@ -70,7 +74,7 @@ async function yukle(force, C = D) {
   const hepsi = sn.docs.map(d => ({ ...d.data(), id: d.id })).filter(s => !s.tip || s.tip === 'satis');
   hepsi.forEach(s => { if (!String(s.satisNoktasi || '').trim()) { const x = svk.get(s.id); if (x && String(x.satisNoktasi || '').trim()) s.satisNoktasi = String(x.satisNoktasi).trim(); } });   // V12.63: satış kaydında nokta boşsa sevkiyat kaydındaki nokta sayılır
   const gecerli = [], iptal = [];
-  hepsi.forEach(s => { const x = svk.get(s.id); (x && (x.iptal || x.iade || x.silindi) ? iptal : gecerli).push(s); });
+  hepsi.forEach(s => { const x = svk.get(s.id); (s.iptal || (x && (x.iptal || x.iade || x.silindi)) ? iptal : gecerli).push(s); });
   let urunler = W._cachedUrunler || [];
   if (!urunler.length && Y().urunler) { try { urunler = await Y().urunler(); } catch (_e) { /* ürün listesi yok → stok/gam gösterilmez */ } }
   let oturum = [];
@@ -91,7 +95,7 @@ function hesapla(ham, C = D) {
   const A = ozet(cur), B = ozet(onc);
   const noktalar = [...new Set(ham.gecerli.filter(s => aralikta(s, C.bas, C.bit)).map(nokta))].sort();
   const grup = (l, fn) => { const m = {}; l.forEach(s => { const k = fn(s); (m[k] = m[k] || []).push(s); }); return Object.entries(m).map(([k, v]) => ({ ad: k, ...ozet(v), liste: v })).sort((a, b) => b.ciro - a.ciro); };
-  const odeme = grup(cur, odemeTip), mag = grup(cur, nokta), kisi = grup(cur, s => String(s.user || '—').toLowerCase());
+  const odeme = grup(cur, odemeTip).map(g => ({ ...g, ciro: g.liste.reduce((q, s) => q + tahsilatTutar(s), 0) })).sort((x, y) => y.ciro - x.ciro),  mag = grup(cur, nokta), kisi = grup(cur, s => String(s.user || '—').toLowerCase());
   kisi.forEach(k => { k.gorunen = kisiAd(k.liste[0]); k.eposta = k.ad; });
   // günlük
   const gunluk = {}; for (let t = C.bas, i = 0; t <= C.bit && i < 800; t = tarihEkle(t, 1), i++) gunluk[t] = 0;
@@ -189,15 +193,15 @@ function sekmeler() {
 
 function ozetHtml(H) {
   const { A, B } = H, uz = gunFark(D.bas, D.bit) + 1;
-  let h = '<div class="an-kpis">' + kpi('Ciro', TL(A.ciro), '', fark(A.ciro, B.ciro)) + kpi('Satış', N(A.adet), N(A.kalem) + ' ürün adedi', fark(A.adet, B.adet)) + kpi('Ortalama sepet', TL(A.sepet), r1(A.kalemOrt) + ' ürün / satış', fark(A.sepet, B.sepet)) + kpi('Günlük ortalama', TL(A.ciro / uz), r1(A.adet / uz) + ' satış / gün') + '</div>';
+  let h = '<div class="an-kpis">' + kpi('Ciro (KDV hariç)', TL(A.ciro), 'Satış tarihine göre', fark(A.ciro, B.ciro)) + kpi('Satış', N(A.adet), N(A.kalem) + ' ürün adedi', fark(A.adet, B.adet)) + kpi('Ortalama sepet', TL(A.sepet), r1(A.kalemOrt) + ' ürün / satış', fark(A.sepet, B.sepet)) + kpi('Günlük ortalama', TL(A.ciro / uz), r1(A.adet / uz) + ' satış / gün') + '</div>';
   h += '<div class="an-pn">Karşılaştırma: önceki ' + uz + ' gün (' + tarihGoster(tarihEkle(D.bas, -uz)) + ' – ' + tarihGoster(tarihEkle(D.bas, -1)) + '). Tutarlar müşterinin ödediği toplamdır; iptal/iade edilen satışlar dahil değildir.</div>';
   const mx = Math.max(1, ...Object.values(H.gunluk));
   const gk = Object.entries(H.gunluk); const adim = Math.max(1, Math.ceil(gk.length / 60));
   const grup = []; for (let i = 0; i < gk.length; i += adim) { const p = gk.slice(i, i + adim); grup.push([p[0][0], p.reduce((a, x) => a + x[1], 0)]); }
   const gmx = Math.max(1, ...grup.map(x => x[1]));
   h += kart('📈 Ciro seyri', grup.length > 1 ? '<div class="an-spark">' + grup.map(([t, v]) => '<i title="' + tarihGoster(t) + ' · ' + TL(v) + '" style="height:' + Math.max(3, Math.round(v / gmx * 100)) + '%"></i>').join('') + '</div>' : bos('Tek gün seçili'), adim > 1 ? 'Her çubuk ' + adim + ' günü gösterir.' : '');
-  const om = Math.max(1, ...H.odeme.map(x => x.ciro));
-  h += kart('💳 Ödeme biçimi', H.odeme.length ? H.odeme.map(x => bar(esc(x.ad), x.ciro, om, TL(x.ciro) + ' <small>· ' + x.adet + ' satış · %' + Math.round(x.ciro / (A.ciro || 1) * 100) + '</small>')).join('') : bos('Bu aralıkta satış yok'));
+  const om = Math.max(1, ...H.odeme.map(x => x.ciro)), omT = H.odeme.reduce((q, x) => q + x.ciro, 0) || 1;
+  h += kart('💳 Tahsilat (KDV dahil)', H.odeme.length ? H.odeme.map(x => bar(esc(x.ad), x.ciro, om, TL(x.ciro) + ' <small>· ' + x.adet + ' satış · %' + Math.round(x.ciro / omT * 100) + '</small>')).join('') : bos('Bu aralıkta satış yok'));
   if (H.mag.length > 1 || (H.mag[0] && H.mag[0].ad !== 'Belirtilmemiş') || H.mag.some(x => x.ad === 'Belirtilmemiş')) { const mm = Math.max(1, ...H.mag.map(x => x.ciro)); h += kart('🏬 Mağaza', H.mag.map(x => bar(esc(x.ad), x.ciro, mm, TL(x.ciro) + ' <small>· ' + x.adet + ' satış · ort. ' + TL(x.sepet) + '</small>', '#2563eb')).join('') + (() => { const bg = H.mag.find(x => x.ad === 'Belirtilmemiş'); if (!bg) return ''; const L = bg.liste.slice().sort((a, b) => String(b.ts).localeCompare(String(a.ts))).slice(0, 80); return '<details class="an-det" style="margin-top:10px"><summary><b>⚠️ Mağazası belirtilmemiş ' + bg.adet + ' satış</b> — listeyi aç</summary><div style="font-size:.78rem;opacity:.8;margin:6px 0">Düzeltme: Sevkiyat → satışı aç → <b>Müşteri bilgisini düzenle</b> → Yönetici bölümü → <b>Satış noktası</b>.</div>' + L.map(s => '<div class="an-r" style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid rgba(127,127,127,.15);font-size:.8rem"><span><b>' + esc(s.satisNo || s.id) + '</b> · ' + esc(tarihGoster(tsTarih(s.ts))) + ' · ' + esc(kisiAd(s)) + '</span><span>' + TL(satisTutar(s)) + '</span></div>').join('') + (bg.adet > L.length ? '<div style="font-size:.75rem;opacity:.7;margin-top:4px">… ilk ' + L.length + ' satış gösteriliyor (en yeniden eskiye).</div>' : '') + '</details>'; })()); }
   const iT = H.iptal.reduce((a, s) => a + satisTutar(s), 0);
   h += kart('↩️ İptal / İade', H.iptal.length ? '<div class="an-big">' + H.iptal.length + ' satış · ' + TL(iT) + '</div>' : bos('İptal veya iade yok'), H.iptal.length ? 'Bu tutarlar yukarıdaki ciroya dahil değildir.' : '');
@@ -439,7 +443,7 @@ async function bugunKart(elId) {
     const ozet = t => { const x = l.filter(s => tsTarih(s.ts) === t), c = x.reduce((a, s) => a + satisTutar(s), 0); return { adet: x.length, ciro: c, sepet: x.length ? c / x.length : 0 }; };
     const A = ozet(bg), B = ozet(dn);
     el.innerHTML = '<div id="analiz-yeni-bugun" class="an-card" style="margin:0"><div class="an-ch">📈 Bugün <button class="an-chip" onclick="switchAdminTab(\'analiz\')">Detaylı analiz →</button></div><div class="an-kpis">' +
-      kpi('Ciro', TL(A.ciro), '', fark(A.ciro, B.ciro)) + kpi('Satış', N(A.adet), '', fark(A.adet, B.adet)) + '</div><div class="an-not">Dün: ' + TL(B.ciro) + ' · ' + B.adet + ' satış. Gerçek satış kayıtlarından; iptal/iade dahil değil.</div></div>';
+      kpi('Ciro (KDV hariç)', TL(A.ciro), 'Satış tarihine göre', fark(A.ciro, B.ciro)) + kpi('Satış', N(A.adet), '', fark(A.adet, B.adet)) + '</div><div class="an-not">Dün: ' + TL(B.ciro) + ' · ' + B.adet + ' satış. Gerçek satış kayıtlarından; iptal/iade dahil değil.</div></div>';
   } catch (e) { el.innerHTML = '<div class="admin-empty" style="padding:12px">Bugünün özeti okunamadı: ' + esc(e && e.message) + '</div>'; }
 }
 

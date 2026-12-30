@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.17-20261230-1405';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.17-20261230-1405';
+import * as P from './prim.js?v=V14.18-20261230-1902';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.18-20261230-1902';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -2331,14 +2331,14 @@ function ozetKur() {
   d.addEventListener('click', e => { const b = e.target.closest('[data-oz13-git]'); if (b) ozetGit(b.getAttribute('data-oz13-git')); });
   document.addEventListener('click', e => { const b = e.target.closest('.tab-btn[data-tab]'); if (!b) return; if (b.dataset.tab === 'urunler') { ozetKapali = !!(document.body.classList.contains('oz13-ac')); setTimeout(ozetGorunum, 30); } else setTimeout(ozetGorunum, 30); }, true);
   document.addEventListener('input', e => { if (e.target && e.target.id === 'search') { if (e.target.value.trim()) ozetKapali = false; ozetGorunum(); } });
-  setInterval(ozetGorunum, 700);
+  setInterval(ozetGorunum, 3000);
   anlikBaslat(); ayarYukle(false).then(ozetGorunum).catch(() => {}); ozetSonucYukle(false); setInterval(() => { if (document.body.classList.contains('oz13-ac')) ozetSonucYukle(false); }, 600000); ozetGorunum();
 }
 let ozetKurZ = null, ozetKurAralik = 2000;
 function ozetKurTik() { try { ozetKur(); if (ozetKurulu) { clearInterval(ozetKurZ); return; } const ap = document.getElementById('app-content'); if (ap && ap.style.display !== 'none' && !yonetici() && ozetKurAralik < 20000) { ozetKurAralik = 20000; clearInterval(ozetKurZ); ozetKurZ = setInterval(ozetKurTik, ozetKurAralik); } } catch (_e) { /* yoksay */ } }
 ozetKurZ = setInterval(ozetKurTik, ozetKurAralik);   // V14.10: kurulunca yoklama durur; personelde 2 sn yerine 20 sn (yönetici girişi yine yakalanır)
 
-W.PrimAdmin = { ozetGit, anlikTara, xlsxIndir, otoYayin, arkaPlan, ac, yenile: () => { taslak = null; return ac(modu); }, versiyon: 'V14.10' };
+W.PrimAdmin = { satisDamga: sl => { try { return P.damgaGecerli(sl.prim) || P.damga(sl, ayar(), urunBul); } catch (_e) { return null; } }, ozetGit, anlikTara, xlsxIndir, otoYayin, arkaPlan, ac, yenile: () => { taslak = null; return ac(modu); }, versiyon: 'V14.18' };
 
 // ── V12.7: Premium admin teması (tüm admin paneli) ───────────────────────────
 (function premiumTema() {

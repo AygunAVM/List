@@ -431,12 +431,6 @@ td > .sig-rozet{display:table;margin-bottom:3px}
   .c-kamp{grid-column:1/-1;grid-row:2}
   .c-kamp.c-bos{display:none!important}
   .c-liste{grid-column:1/3;grid-row:3}.c-ind{grid-column:3;grid-row:3}.c-net{grid-column:4/6;grid-row:3;text-align:right}
-  .ct-user tbody tr:not(.total-row):not(.discount-row){grid-template-columns:34px 1fr 1fr 40px}
-  .ct-user .c-urun{grid-column:2/3}.ct-user .c-stok{grid-column:3}.ct-user .c-sil{grid-column:4}
-  .ct-user .c-p{grid-row:auto;grid-column:span 2;font-size:.82rem}
-  .ct-nk .c-liste{grid-row:auto;grid-column:span 2}.ct-nk .c-ind{grid-row:auto;grid-column:span 2}.ct-nk .c-net{grid-row:auto;grid-column:1/-1;text-align:right}
-  .ct-nk .c-kamp{grid-row:auto}
-  .ct-user .c-kamp{grid-column:1/-1;font-size:.8rem!important;color:var(--text-2,#475569)!important}
   td[data-l]:not(.c-stok)::before{content:attr(data-l);display:block;font-size:.64rem;font-weight:700;color:var(--text-3,#64748b);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px}
   .c-liste input,.c-ind input{width:100%!important;min-height:44px;box-sizing:border-box;font-size:1rem!important;text-align:right;padding:0 10px!important;border-radius:12px!important}
   .c-liste>div,.c-ind>div{display:flex;align-items:center;gap:4px}
@@ -459,12 +453,25 @@ td > .sig-rozet{display:table;margin-bottom:3px}
   .cart-table tr.total-row{background:#0f172a;color:#fff}
   .cart-table tr.discount-row{background:#f0fdf4}
   .cart-table tr.total-row td,.cart-table tr.discount-row td{color:inherit!important}
-  .ct-admin tr.total-row td:not(:first-child):not(:nth-child(4)),.ct-admin tr.discount-row td:not(:first-child):not(:nth-child(4)){display:none!important}
-  .ct-admin tr.total-row td:nth-child(4){font-size:1.2rem!important;color:#fff!important}
-  .ct-user tr.total-row,.ct-user tr.discount-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-  .ct-user tr.total-row td:first-child,.ct-user tr.discount-row td:first-child{grid-column:1/-1;text-align:left!important}
-  .ct-user tr.total-row td:last-child,.ct-user tr.discount-row td:last-child{display:none!important}
-  .ct-user tr.total-row td[data-l]::before{color:rgba(255,255,255,.6)}
+}
+</style>
+<style id="sepet-v1418">
+.ct-sepet .sp-in{display:flex;align-items:center;gap:3px}
+.ct-sepet .sp-in input{width:76px;padding:3px 5px;border:1.5px solid var(--border,#e2e8f0);border-radius:6px;font-size:.72rem;text-align:right;font-family:inherit;background:var(--surface,#fff);color:inherit}
+.ct-sepet .sp-in input.item-nakit-override.on{border-color:#f97316;background:#fff7ed;color:#c2410c}
+.ct-sepet .sp-in input.item-disc-input{width:60px}
+.ct-sepet .sp-in input.item-disc-input.on{border-color:#93c5fd;background:#eff6ff}
+.ct-sepet .sp-x{background:none;border:none;color:#94a3b8;cursor:pointer;padding:1px 3px;font-size:.8rem;line-height:1}
+.ct-sepet .sp-proje{display:inline-flex;align-items:center;font-size:.64rem;color:#7c3aed;font-weight:700;background:#f5f3ff;border:1px solid #c4b5fd;border-radius:6px;padding:2px 8px;white-space:nowrap}
+.ct-sepet .c-net{font-family:'DM Mono',monospace;font-weight:800;color:#15803d;text-align:right}
+.ct-sepet .c-kamp{max-width:170px;vertical-align:middle}
+.ct-sepet .product-name{font-size:.78rem}
+.ct-sepet tr.total-row .t-et,.ct-sepet tr.discount-row .t-et{text-align:right;font-weight:700}
+.ct-sepet tr.total-row .t-v,.ct-sepet tr.discount-row .t-v{text-align:right;font-weight:800;white-space:nowrap}
+@media(max-width:768px){
+.ct-sepet tr.total-row .t-et,.ct-sepet tr.discount-row .t-et{text-align:left}
+.ct-sepet tr.total-row .t-v{font-size:1.2rem;color:#fff}
+.ct-sepet tr.discount-row .t-v{color:#16a34a}
 }
 </style>
 <style id="dock-v146">
@@ -1466,14 +1473,14 @@ body.pm-birlesik #tab-btn-mystats{display:none!important}
   </div>
 </div>
 
-<script type="module" src="app.js?v=V14.17-20261230-1405"></script>
-<script type="module" src="sevkiyat.js?v=V14.17-20261230-1405"></script>
-<script type="module" src="gonderim.js?v=V14.17-20261230-1405"></script>
-<script type="module" src="prim-personel.js?v=V14.17-20261230-1405"></script>
-<script type="module" src="prim-admin.js?v=V14.17-20261230-1405"></script>
-<script type="module" src="analiz.js?v=V14.17-20261230-1405"></script>
-<script type="module" src="teklifler.js?v=V14.17-20261230-1405"></script>
-<script type="module" src="performans.js?v=V14.17-20261230-1405"></script>
+<script type="module" src="app.js?v=V14.18-20261230-1902"></script>
+<script type="module" src="sevkiyat.js?v=V14.18-20261230-1902"></script>
+<script type="module" src="gonderim.js?v=V14.18-20261230-1902"></script>
+<script type="module" src="prim-personel.js?v=V14.18-20261230-1902"></script>
+<script type="module" src="prim-admin.js?v=V14.18-20261230-1902"></script>
+<script type="module" src="analiz.js?v=V14.18-20261230-1902"></script>
+<script type="module" src="teklifler.js?v=V14.18-20261230-1902"></script>
+<script type="module" src="performans.js?v=V14.18-20261230-1902"></script>
 
 <!-- ═══════ MYSTATS MODAL ═══════ -->
 <div id="mystats-modal" class="modal-overlay" style="display:none">

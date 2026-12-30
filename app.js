@@ -270,7 +270,7 @@ _auth.authStateReady().then(() => {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V14.17-20261230-1405';
+const APP_BUILD_VERSION = 'V14.18-20261230-1902';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -1011,10 +1011,6 @@ const Basket = {
   // Liste bazı (override veya nakit) + ❖ proje farkı
   totals() {
     return basket.reduce((t, i) => {
-      t.dk    += i.dk    || 0;
-      t.awm   += i.awm   || 0;
-      t.tek   += i.tek   || 0;
-
       // Liste bazı: override varsa override, yoksa ham nakit
       const listeBase = i._nakitOverride !== undefined ? i._nakitOverride : (i.nakit || 0);
       t.nakit    += listeBase;
@@ -1026,7 +1022,7 @@ const Basket = {
       }
 
       return t;
-    }, { dk:0, awm:0, tek:0, nakit:0, nakitNet:0 });
+    }, { nakit:0, nakitNet:0 });
   },
 
   // Satır indirimi toplamı
@@ -1815,7 +1811,7 @@ function _indirimCanliGuncelle() {
     clearTimeout(window._indGizle); window._indGizle = setTimeout(() => { const x = document.getElementById('ind-canli'); if (x) x.style.display = 'none'; }, 5000);
   } catch (_e) { if (sr) sr.style.display = 'none'; }
 }
-if (!window._indirimCanliTimer) window._indirimCanliTimer = setInterval(_indirimCanliGuncelle, 1200);
+if (!window._indirimCanliTimer) window._indirimCanliTimer = setInterval(_indirimCanliGuncelle, 2500);
 // V14.7: gruplara giden metinler her telefonda aynı görünsün — eski cihazlar/tarayıcılar emoji ve özel işaretlerde "�" gösteriyordu; yalnız düz harf, rakam, • ve WhatsApp kalın/italik işaretleri kalır
 function _waTemiz(t) {
   return String(t == null ? '' : t).replace(/[\u2018\u2019\u02BC]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[\u25AA\u25AB\u25CF\u25A0\u2023\u2043]/g, '•')
@@ -2188,7 +2184,6 @@ async function sha256hex(str) {
 // ─── V11.33: KULLANICI PROFİLİ = Firestore kullanicilar/{eposta} ──────────────
 const _KY_ROLLER = ['admin', 'destek', 'satis'];
 const _KY_MAGAZA = { AVM: 'AVM', CARSI: 'Çarşı' };
-const _KY_SEPET  = { NakitFiyat: 'Nakit', CokluFiyat: 'Çoklu fiyat' };
 const _kyH = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 // Eski/karışık yazımları ('Çarşı', 'carsi', 'ÇARŞI') tek biçime getirir: 'AVM' | 'CARSI' | ''
 function _kyMagazaNorm(v) {
@@ -2223,7 +2218,7 @@ function _profilDinle() {
     if (!currentUser) return;
     if (!snap.exists() || snap.data().Kilitli === true) { _profilAtil(); return; }
     const taze = _kyProfil(snap.data(), em);
-    const yetkiDegisti = ['Rol', 'MagazaTipi', 'SepetTipi'].some(k => String(currentUser[k] || '') !== String(taze[k] || ''));
+    const yetkiDegisti = ['Rol', 'MagazaTipi'].some(k => String(currentUser[k] || '') !== String(taze[k] || ''));
     currentUser = { ...currentUser, ...taze };
     try { window._kapanisBtnGuncelle && window._kapanisBtnGuncelle(); } catch (_e) { /* yoksay */ }
     const hatirla = !!localStorage.getItem('aygun_user');
@@ -2449,15 +2444,6 @@ function isAdmin() {
 }
 
 // ─── SEPET TİPİ YARDIMCISı ──────────────────────────────────────
-// kullanicilar.json'daki "SepetTipi": "CokluFiyat" | "NakitFiyat"
-// Tanımsızsa admin → NakitFiyat, diğerleri → CokluFiyat (geriye dönük uyum)
-function getSepetTipi() {
-  if (!currentUser) return 'CokluFiyat';
-  if (currentUser.SepetTipi) return currentUser.SepetTipi;
-  // Geriye dönük uyumluluk: admin varsayılan NakitFiyat, diğerleri CokluFiyat
-  return isAdmin() ? 'NakitFiyat' : 'CokluFiyat';
-}
-function isNakitSepet() { return getSepetTipi() === 'NakitFiyat'; }
 
 // ─── MAĞAZA TİPİ YARDIMCISı ─────────────────────────────────────
 function getMagazaTipi() {
@@ -3372,17 +3358,12 @@ function addToBasket(idx) {
   
   const keys = Object.keys(p);
   const urunKey = keys.find(k => norm(k) === 'urun') || '';
-  const kartKey = keys.find(k => k.includes('Kart')) || '';
-  const cekKey = keys.find(k => k.includes('ekim')) || '';
   const descKey = keys.find(k => norm(k) === 'aciklama') || '';
   const gamKey  = keys.find(k => norm(k).includes('gam')) || '';
 
   const newItem = {
     urun: p[urunKey] || '',
     stok: Number(p.Stok) || 0,
-    dk: parseFloat(p[kartKey]) || 0,
-    awm: parseFloat(p['4T AWM']) || 0,
-    tek: parseFloat(p[cekKey]) || 0,
     nakit: parseFloat(p.Nakit) || 0,
     aciklama: p[descKey] || '-',
     kod: String(p.Kod ?? ''),
@@ -4558,7 +4539,7 @@ function sigortaSenkron() {
     if (!it._uid) it._uid = 'u' + Date.now().toString(36) + (++_sigUid);
     let h = basket.find(x => x._hizmet && x._bag === it._uid);
     if (!h) {
-      h = { urun: o.ad + ' — ' + it.urun, stok: 999, dk: 0, awm: 0, tek: 0, nakit: o.sigorta, aciklama: '-', kod: 'SIG-' + String(it.kod) + '-' + o.yil, gam: 'Sigorta', _hizmet: true, _bag: it._uid, _campaigns: null, _selectedCamps: {} };
+      h = { urun: o.ad + ' — ' + it.urun, stok: 999, nakit: o.sigorta, aciklama: '-', kod: 'SIG-' + String(it.kod) + '-' + o.yil, gam: 'Sigorta', _hizmet: true, _bag: it._uid, _campaigns: null, _selectedCamps: {} };
       basket.splice(i + 1, 0, h); degisti = true;
     } else if (h.nakit !== o.sigorta || h.kod !== 'SIG-' + String(it.kod) + '-' + o.yil) {
       h.urun = o.ad + ' — ' + it.urun; h.nakit = o.sigorta; h.kod = 'SIG-' + String(it.kod) + '-' + o.yil; degisti = true;
@@ -5274,8 +5255,7 @@ function toggleCartDiscPanel() {
 // ═══════════════════════════════════════════════════════════════
 // SEPET UI — Katman Ayrımı
 // updateCartUI() → render fonksiyonlarını çağırır
-// _buildAdminCartHTML() — Admin görünümü
-// _buildUserCartHTML()  — Satış kullanıcısı görünümü
+// _buildUserCartHTML() — tek sepet çizimi
 // ═══════════════════════════════════════════════════════════════
 
 function updateCartUI() {
@@ -5303,90 +5283,62 @@ function updateCartUI() {
     return;
   }
 
-  area.innerHTML = _buildUserCartHTML(isNakitSepet());   // V14.17: tek tasarım
+  area.innerHTML = _buildUserCartHTML();   // V14.18: tek tasarım
   try { window.Prim && window.Prim.sepetKocluk(); } catch (_e) { /* V12: sepet koçluğu */ }
   try { if (typeof checkUpsellOpportunities === 'function') checkUpsellOpportunities(); } catch (e) { /* yoksay */ }
   try { renderEnIyiUyari(); } catch (e) { console.warn('en iyi uyarı:', e); }
 }
 
-// ── V14.17: TEK SEPET ÇİZİMİ — herkes aynı tasarımı görür; Nakit sepet tipi (nk) olanlara ek işlevler aynı kartın içinde eklenir ──
-function _buildAdminCartHTML() { return _buildUserCartHTML(true); }   // eski ad (geri uyum)
-function _buildUserCartHTML(nk) {
+// ── V14.18: TEK SEPET ÇİZİMİ — herkes aynı tasarımı görür (Ürün · Stok · Kampanya · Liste · Satır İnd. · Net · Sil) ──
+function _buildUserCartHTML() {
   const t = Basket.totals();
-  const totalItemDisc = nk ? Basket.totalItemDisc() : 0;
-  const tile = (l, v) => (nk && !Number.isFinite(Number(v))) ? '' : `<td class="cart-price c-p" data-l="${l}">${fmt(v)}<\/td>`;   // nakit sepette olmayan fiyat kutusu "NaN" göstermesin
+  const totalItemDisc = Basket.totalItemDisc();
   let rows = '';
 
   basket.forEach((item, idx) => {
-    let nkHucre = '', rowCls = '';
-    const _kamp = nk ? renderCampaignPills(item, idx) + sigortaSecimHtml(item, idx) : String(item.aciklama == null ? '' : item.aciklama).replace(/[-\s]/g, '') + sigortaSecimHtml(item, idx);
-    if (nk) {
-      const itemDisc = item.itemDisc || 0, projeAktif = item._projeNakit !== undefined, hasOverride = item._nakitOverride !== undefined;
-      const listeBase = hasOverride ? item._nakitOverride : item.nakit, efektif = projeAktif ? item._projeNakit : listeBase;
-      const nakitNet = Math.max(0, efektif - (projeAktif || hasOverride ? 0 : itemDisc)), hasDisc = !projeAktif && !hasOverride && itemDisc > 0;
-      rowCls = (hasDisc ? 'row-has-disc' : '') + (projeAktif ? ' row-proje-aktif' : '') + (hasOverride ? ' row-override-aktif' : '');
-      const grupEt = (item._projeGrup || 'Proje').replace(/\s+[\d.,\[\]\s]+.*$/, '').trim() || 'Proje';
-      nkHucre = `<td class="c-liste" data-l="Liste fiyatı" style="padding:3px 5px;vertical-align:middle">
-        <div style="display:flex;align-items:center;gap:2px">
-          <input type="number" class="item-nakit-override" data-idx="${idx}" value="${hasOverride ? item._nakitOverride : ''}" placeholder="${item.nakit}"
-            onblur="setNakitOverride(${idx},this.value)" onkeydown="if(event.key==='Enter'){setNakitOverride(${idx},this.value);this.blur()}"
-            style="width:72px;padding:3px 5px;border:1.5px solid ${hasOverride ? '#f97316' : projeAktif ? '#c4b5fd' : 'var(--border)'};border-radius:5px;font-size:.68rem;text-align:right;font-family:inherit;background:${hasOverride ? '#fff7ed' : projeAktif ? '#f5f3ff' : 'var(--surface)'};color:${hasOverride ? '#c2410c' : projeAktif ? '#7c3aed' : 'var(--text-1)'};font-weight:${hasOverride || projeAktif ? '700' : '400'}">
-          ${hasOverride ? `<button onclick="setNakitOverride(${idx},'')" style="background:none;border:none;color:#f97316;cursor:pointer;padding:1px;font-size:.75rem" title="Sıfırla">✕</button>` : ''}
+    const _kamp = renderCampaignPills(item, idx) + sigortaSecimHtml(item, idx);
+    const itemDisc = item.itemDisc || 0, projeAktif = item._projeNakit !== undefined, hasOverride = item._nakitOverride !== undefined;
+    const listeBase = hasOverride ? item._nakitOverride : item.nakit, efektif = projeAktif ? item._projeNakit : listeBase;
+    const nakitNet = Math.max(0, efektif - (projeAktif || hasOverride ? 0 : itemDisc)), hasDisc = !projeAktif && !hasOverride && itemDisc > 0;
+    const rowCls = (hasDisc ? 'row-has-disc' : '') + (projeAktif ? ' row-proje-aktif' : '') + (hasOverride ? ' row-override-aktif' : '');
+    const grupEt = (item._projeGrup || 'Proje').replace(/\s+[\d.,\[\]\s]+.*$/, '').trim() || 'Proje';
+    rows += `<tr class="${rowCls}">
+      <td class="c-chk"><input type="checkbox" class="cart-item-checkbox" value="${idx}" style="width:18px;height:18px;cursor:pointer;"><\/td>
+      <td class="c-urun"><span class="product-name">${item.urun}</span><\/td>
+      <td class="c-stok ${item.stok === 0 ? 'cart-stok-0' : ''}" data-l="Stok">${item._hizmet ? '—' : item.stok}<\/td>
+      <td class="c-kamp${_kamp.trim() ? '' : ' c-bos'}">${_kamp}<\/td>
+      <td class="c-liste" data-l="Liste fiyatı">
+        <div class="sp-in">
+          <input type="number" class="item-nakit-override${hasOverride ? ' on' : ''}" data-idx="${idx}" value="${hasOverride ? item._nakitOverride : ''}" placeholder="${item.nakit}"
+            onblur="setNakitOverride(${idx},this.value)" onkeydown="if(event.key==='Enter'){setNakitOverride(${idx},this.value);this.blur()}">
+          ${hasOverride ? `<button type="button" class="sp-x" onclick="setNakitOverride(${idx},'')" title="Sıfırla">✕</button>` : ''}
         </div>
       <\/td>
-      <td class="c-ind" data-l="Satır indirimi" style="padding:4px 6px">${projeAktif
-        ? `<span style="display:inline-flex;align-items:center;gap:3px;font-size:.60rem;color:#7c3aed;font-weight:700;background:#f5f3ff;border:1px solid #c4b5fd;border-radius:5px;padding:2px 7px;white-space:nowrap;letter-spacing:.01em">${item._hizmet ? '🛡 ' + grupEt : grupEt + '❖'}</span>`
-        : `<div style="display:flex;align-items:center;gap:3px">
-          <input type="number" class="item-disc-input" data-idx="${idx}" min="0" value="${Math.max(0,(itemDisc||0)-(item._campDisc||0)) || ''}" placeholder="ind."
-            onblur="setItemDisc(${idx}, this.value)" onkeydown="if(event.key==='Enter'){setItemDisc(${idx}, this.value); this.blur()}"
-            style="width:52px;padding:3px 4px;border:1px solid ${hasDisc ? '#93c5fd' : 'var(--border)'};border-radius:5px;font-size:.67rem;text-align:right;background:${hasDisc ? '#eff6ff' : 'var(--surface)'};">
-          ${hasDisc ? '<button onclick="setItemDisc(' + idx + ', 0); clearAllCampaigns(' + idx + ');" style="background:none;border:none;color:#94a3b8;cursor:pointer;padding:1px;font-size:.75rem;line-height:1" title="İndirimi kaldır">✕</button>' : ''}
+      <td class="c-ind" data-l="Satır indirimi">${projeAktif
+        ? `<span class="sp-proje">${item._hizmet ? '🛡 ' + grupEt : grupEt + '❖'}</span>`
+        : `<div class="sp-in">
+          <input type="number" class="item-disc-input${hasDisc ? ' on' : ''}" data-idx="${idx}" min="0" value="${Math.max(0,(itemDisc||0)-(item._campDisc||0)) || ''}" placeholder="ind."
+            onblur="setItemDisc(${idx}, this.value)" onkeydown="if(event.key==='Enter'){setItemDisc(${idx}, this.value); this.blur()}">
+          ${hasDisc ? '<button type="button" class="sp-x" onclick="setItemDisc(' + idx + ', 0); clearAllCampaigns(' + idx + ');" title="İndirimi kaldır">✕</button>' : ''}
         </div>`}
       <\/td>
-      <td class="cart-price c-net${hasDisc ? ' cart-price-net' : ''}" data-l="Net">${(hasDisc || projeAktif || hasOverride) ? fmt(nakitNet) : ''}<\/td>`;
-    }
-    rows += `<tr class="${rowCls}">
-      <td class="c-chk" style="width:30px; text-align:center;">
-        <input type="checkbox" class="cart-item-checkbox" value="${idx}" style="width:18px; height:18px; cursor:pointer;">
-      <\/td>
-      <td class="c-urun"><span class="product-name" style="font-size:.75rem">${item.urun}</span><\/td>
-      <td class="c-stok ${item.stok === 0 ? 'cart-stok-0' : ''}" data-l="Stok">${item._hizmet ? '—' : item.stok}<\/td>
-      <td class="c-kamp${_kamp.trim() ? '' : ' c-bos'}" style="${nk ? 'max-width:150px;vertical-align:middle' : 'font-size:.65rem;color:var(--text-3);max-width:90px;word-break:break-word'}">${nk ? _kamp : item.aciklama + sigortaSecimHtml(item, idx)}<\/td>
-      ${tile('D.Kart', item.dk)}${tile('4T AWM', item.awm)}${tile('Tek Çekim', item.tek)}${nk ? '' : tile('Nakit', item.nakit)}
-      ${nkHucre}
+      <td class="c-net${hasDisc ? ' cart-price-net' : ''}" data-l="Net">${(hasDisc || projeAktif || hasOverride) ? fmt(nakitNet) : ''}<\/td>
       <td class="c-sil"><button class="remove-btn haptic-btn" onclick="removeFromBasket(${idx})" aria-label="Ürünü sil">×</button><\/td>
     <\/tr>`;
   });
 
-  // toplamlar: nakit sepette satır indirimi önce düşer (eski admin hesabıyla birebir), diğerlerinde eskisi gibi
-  const baseAfterItemDisc = nk ? t.nakitNet - totalItemDisc : t.nakit;
+  // toplamlar: satır indirimi önce düşer, sonra alt indirim
+  const baseAfterItemDisc = t.nakitNet - totalItemDisc;
   const discVal = getDisc(baseAfterItemDisc);
-  const nakitFinal = nk ? Math.max(0, baseAfterItemDisc - discVal) : t.nakit - discVal;
-  const bos = nk ? '<td><\/td><td><\/td><td><\/td>' : '';
-  let drItem = nk && totalItemDisc > 0 ? `<tr class="discount-row">
-    <td colspan="4" style="text-align:right;font-size:.69rem;color:#15803d">Satır İndirimleri Toplamı<\/td>
-    <td class="cart-price"><\/td><td class="cart-price"><\/td><td class="cart-price"><\/td>
-    <td class="cart-price" data-l="Nakit" style="color:#16a34a;font-weight:700">-${fmt(totalItemDisc)}<\/td>${bos}<td><\/td>
-  <\/tr>` : '';
-  let dr = discountAmount > 0 ? `<tr class="discount-row">
-    <td colspan="4" style="text-align:right;font-size:.69rem">İndirim ${discountType === 'PERCENT' ? '%' + discountAmount : fmt(discountAmount)}<\/td>
-    <td class="cart-price">-${fmt(getDisc(t.dk))}<\/td>
-    <td class="cart-price">-${fmt(getDisc(t.awm))}<\/td>
-    <td class="cart-price">-${fmt(getDisc(t.tek))}<\/td>
-    <td class="cart-price">-${fmt(discVal)}<\/td>${bos}
-    <td><\/td>
-  <\/tr>` : '';
-  const tot = `<tr class="total-row">
-    <td colspan="4" style="text-align:right;font-weight:700">NET TOPLAM<\/td>
-    ${tile('D.Kart', t.dk - getDisc(t.dk))}${tile('4T AWM', t.awm - getDisc(t.awm))}${tile('Tek Çekim', t.tek - getDisc(t.tek))}
-    <td class="cart-price" data-l="Nakit">${fmt(nakitFinal)}<\/td>${bos}
-    <td><\/td>
-  <\/tr>`;
+  const nakitFinal = Math.max(0, baseAfterItemDisc - discVal);
+  const drItem = totalItemDisc > 0 ? `<tr class="discount-row"><td class="t-et" colspan="7">Satır İndirimleri Toplamı<\/td><td class="t-v">-${fmt(totalItemDisc)}<\/td><\/tr>` : '';
+  const dr = discountAmount > 0 ? `<tr class="discount-row"><td class="t-et" colspan="7">İndirim ${discountType === 'PERCENT' ? '%' + discountAmount : fmt(discountAmount)}<\/td><td class="t-v">-${fmt(discVal)}<\/td><\/tr>` : '';
+  const tot = `<tr class="total-row"><td class="t-et" colspan="7">NET TOPLAM<\/td><td class="t-v">${fmt(nakitFinal)}<\/td><\/tr>`;
 
-  return `<table class="cart-table ct-user${nk ? ' ct-nk' : ''}">
-    <thead>
-      <th style="width:30px"></th><th>Ürün</th><th>Stok</th><th>${nk ? 'Kampanya' : 'Açıklama'}</th><th>D.Kart</th><th>4T AWM</th><th>Tek Çekim</th><th>Nakit</th>${nk ? '<th>Liste</th><th style="min-width:70px">Satır İnd.</th><th>Net</th>' : ''}<th></th>
-    </thead>
+  return `<table class="cart-table ct-sepet">
+    <thead><tr>
+      <th class="th-chk"></th><th>Ürün</th><th>Stok</th><th>Kampanya</th><th>Liste</th><th>Satır İnd.</th><th>Net</th><th></th>
+    </tr></thead>
     <tbody>${rows}${drItem}${dr}${tot}</tbody>
   <\/table>`;
 }
@@ -5721,12 +5673,10 @@ function _qfUrunItem(idx) {
   const p = allProducts[idx]; if (!p) return null;
   const keys = Object.keys(p);
   const urunKey = keys.find(k => norm(k) === 'urun') || '';
-  const kartKey = keys.find(k => k.includes('Kart')) || '';
-  const cekKey  = keys.find(k => k.includes('ekim')) || '';
   const descKey = keys.find(k => norm(k) === 'aciklama') || '';
   const gamKey  = keys.find(k => norm(k).includes('gam')) || '';
-  return { urun: p[urunKey] || '', stok: Number(p.Stok) || 0, dk: parseFloat(p[kartKey]) || 0,
-    awm: parseFloat(p['4T AWM']) || 0, tek: parseFloat(p[cekKey]) || 0, nakit: parseFloat(p.Nakit) || 0,
+  return { urun: p[urunKey] || '', stok: Number(p.Stok) || 0,
+    nakit: parseFloat(p.Nakit) || 0,
     aciklama: p[descKey] || '-', kod: String(p.Kod ?? ''), gam: p[gamKey] || '' };
 }
 function _qfEnIyiHesapla(idx) {
@@ -11305,7 +11255,7 @@ async function logSepet(islem, tutar, urunAdi) {
       sepetAdet:    basket.length,
       tarih:        new Date().toISOString().split('T')[0],
       magazaTipi:   getMagazaTipi(),
-      sepetTipi:    getSepetTipi()
+      sepetTipi:    'Nakit'
     });
   } catch(e) { console.warn('logSepet:', e); }
 }
@@ -11554,7 +11504,7 @@ async function logSessionResult(sonuc, neden) {
       personelAd:      currentUser.Ad || currentUser.Email.split('@')[0],
       funnelRol:       funnelRol,
       magazaTipi:      getMagazaTipi(),
-      sepetTipi:       getSepetTipi(),
+      sepetTipi:       'Nakit',
       ts:              serverTimestamp(),
       tarih:           _tarih,
       gun:             _gun,
@@ -11640,7 +11590,7 @@ async function _fbWriteAnalytics(email, today, rec) {
   if(!_db) return;
   try {
     const docId = email.replace(/[^a-zA-Z0-9]/g,'_') + '_' + today;
-    await setDoc(doc(_db, 'analytics', docId), { email, date: today, magazaTipi: getMagazaTipi(), sepetTipi: getSepetTipi(), ...rec }, { merge: true });
+    await setDoc(doc(_db, 'analytics', docId), { email, date: today, magazaTipi: getMagazaTipi(), sepetTipi: 'Nakit', ...rec }, { merge: true });
   } catch(e) { /* sessiz */ }
 }
 
@@ -14438,7 +14388,7 @@ async function renderKullaniciYonetimi(force) {
       + '<div style="font-weight:700;font-size:.8rem;">' + (oturum ? '<span title="Şu an çevrimiçi" style="width:7px;height:7px;background:#16a34a;border-radius:50%;display:inline-block;margin-right:5px;vertical-align:middle"></span>' : '') + _kyH(u.Ad || u.Email.split('@')[0]) + (kapali ? ' <span style="color:#dc2626;font-size:.65rem;">• KAPALI</span>' : '') + (eski ? ' <span style="color:#dc2626;font-size:.62rem;font-weight:800;background:#fef2f2;border-radius:5px;padding:1px 6px">⚠️ Eski sürüm</span>' : '') + (oturum && oturum.appVersion ? ' <span style="color:#6b6b74;font-size:.6rem;font-weight:600;background:#F0F1F5;border-radius:5px;padding:1px 6px">' + _kyH(String(oturum.appVersion).split('-')[0]) + '</span>' : '') + '</div>'
       + '<div style="font-size:.68rem;color:var(--text-2,#666);overflow:hidden;text-overflow:ellipsis;">' + _kyH(u.Email) + '</div>'
       + '<div style="font-size:.66rem;color:var(--text-2,#666);margin-top:2px;">' + _kyH(u.Rol || '—')
-      + ' · ' + _kyH(_KY_MAGAZA[mt] || 'Mağaza yok') + ' · ' + _kyH(_KY_SEPET[u.SepetTipi] || 'Sepet varsayılan')
+      + ' · ' + _kyH(_KY_MAGAZA[mt] || 'Mağaza yok')
       + (u.Istisna ? ' · İstisna: ' + _kyH(u.Istisna) : '') + (u.sifreDegistir === true ? ' · ilk giriş bekliyor' : '') + '</div>'
       + '</div>'
       + (oturum ? '<button class="btn-reset" style="font-size:.64rem;padding:4px 8px;color:#dc2626;border-color:#fecaca;" data-ky="' + _kyH(u.Email) + '" onclick="adminForceLogout(this.dataset.ky)" title="Oturumu kapat">⏏ Çıkar</button>' : '')
@@ -14468,7 +14418,6 @@ function kullaniciDuzenle(email) {
     + '<div style="' + lbl + '">Ad Soyad</div><input id="ky-ad" type="text" value="' + _kyH(u.Ad || '') + '" style="' + inp + '">'
     + '<div style="' + lbl + '">Rol</div><select id="ky-rol" style="' + inp + '">' + _KY_ROLLER.map(r => '<option value="' + r + '"' + (r === u.Rol ? ' selected' : '') + '>' + r + '</option>').join('') + '</select>'
     + '<div style="' + lbl + '">Mağaza tipi</div><select id="ky-magaza" style="' + inp + '">' + opt(_KY_MAGAZA, _kyMagazaNorm(u.MagazaTipi), '— seçilmedi —') + '</select>'
-    + '<div style="' + lbl + '">Sepet tipi</div><select id="ky-sepet" style="' + inp + '">' + opt(_KY_SEPET, u.SepetTipi, '— varsayılan —') + '</select>'
     + '<div style="' + lbl + '">Marka istisnası (bu markaların değişiklik bildirimleri gizlenir)</div>'
     + '<div id="ky-ist" style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px;">'
     + markalar.map(m => '<label style="display:flex;align-items:center;gap:4px;font-size:13px;border:1px solid #ccc;border-radius:16px;padding:4px 10px;"><input type="checkbox" value="' + _kyH(m) + '"' + (seciliK.has(m.toLowerCase()) ? ' checked' : '') + '>' + _kyH(m) + '</label>').join('')
@@ -14497,7 +14446,7 @@ function kullaniciDuzenle(email) {
     if (benim && rol !== 'admin') { err.textContent = 'Kendi rolünüzü düşüremezsiniz.'; return; }
     const veri = {
       Email: em, Ad: q('#ky-ad').value.trim().slice(0, 60), Rol: rol,
-      MagazaTipi: q('#ky-magaza').value, SepetTipi: q('#ky-sepet').value,
+      MagazaTipi: q('#ky-magaza').value, SepetTipi: 'NakitFiyat',   // V14.18: tek sepet; alan sunucu uyumu için sabit
       Istisna: [...ov.querySelectorAll('#ky-ist input:checked')].map(c => c.value).join(',')
     };
     if (!yeni) {   // ASAMA-L: kapanış raporu butonu (yalnız düzenlemede; yeni kullanıcıda önce oluştur, sonra düzenle)
@@ -15641,26 +15590,16 @@ async function exportBasketToExcel() {
   }
 
   const rows = [
-    ['Ürün', 'Stok', 'Açıklama', 'D.Kart ('+_tlSym()+')', '4T AWM ('+_tlSym()+')', 'Tek Çekim ('+_tlSym()+')', 'Nakit ('+_tlSym()+')', 'Kod']
+    ['Ürün', 'Stok', 'Açıklama', 'Nakit ('+_tlSym()+')', 'Kod']
   ];
   basket.forEach(item => {
-    rows.push([
-      item.urun, item.stok, item.aciklama,
-      item.dk, item.awm, item.tek, item.nakit, item.kod||''
-    ]);
+    rows.push([item.urun, item.stok, item.aciklama, item.nakit, item.kod||'']);
   });
-  // İndirim satırı
   if(discountAmount > 0) {
     const getD = v => discountType==='TRY' ? discountAmount : v*discountAmount/100;
-    rows.push(['İNDİRİM ('+disc+')', '', '',
-      -getD(t.dk).toFixed(2), -getD(t.awm).toFixed(2),
-      -getD(t.tek).toFixed(2), -getD(t.nakit).toFixed(2), '']);
+    rows.push(['İNDİRİM ('+disc+')', '', '', -getD(t.nakit).toFixed(2), '']);
   }
-  // Toplam satırı
   rows.push(['NET TOPLAM', '', '',
-    (t.dk-( discountType==='TRY'?discountAmount:t.dk*discountAmount/100 )).toFixed(2),
-    (t.awm-(discountType==='TRY'?discountAmount:t.awm*discountAmount/100)).toFixed(2),
-    (t.tek-(discountType==='TRY'?discountAmount:t.tek*discountAmount/100)).toFixed(2),
     (t.nakit-(discountType==='TRY'?discountAmount:t.nakit*discountAmount/100)).toFixed(2),
     '']);
 
@@ -15704,8 +15643,6 @@ async function teklifSepeteEkle(propId, pObj) {   // V11.83: pObj verilirse (sat
   const _keys0  = allProducts.length ? Object.keys(allProducts[0]) : [];
   const _urunKey = _keys0.find(k => norm(k) === 'urun')    || '';
   const _kodKey  = _keys0.find(k => norm(k) === 'kod')     || 'Kod';
-  const _kartKey = _keys0.find(k => k.includes('Kart'))    || '';
-  const _cekKey  = _keys0.find(k => k.includes('ekim'))    || '';
   const _descKey = _keys0.find(k => norm(k) === 'aciklama')|| '';
   const _gamKey  = _keys0.find(k => norm(k).includes('gam')) || '';
 
@@ -15720,9 +15657,6 @@ async function teklifSepeteEkle(propId, pObj) {   // V11.83: pObj verilirse (sat
     });
 
     let nakit    = tu.nakit    || 0;
-    let dk       = tu.dk       || nakit;
-    let awm      = tu.awm      || nakit;
-    let tek      = tu.tek      || nakit;
     let aciklama = tu.aciklama || '-';
     let stok     = tu.stok     || 0;
     let kod      = tu.kod      || '';
@@ -15731,9 +15665,6 @@ async function teklifSepeteEkle(propId, pObj) {   // V11.83: pObj verilirse (sat
 
     if (guncel) {
       const yNakit = parseFloat(guncel.Nakit)          || nakit;
-      const yDk    = parseFloat(guncel[_kartKey])       || dk;
-      const yAwm   = parseFloat(guncel['4T AWM'])       || awm;
-      const yTek   = parseFloat(guncel[_cekKey])        || tek;
       const yAc    = (guncel[_descKey] !== undefined && guncel[_descKey] !== null)
                      ? String(guncel[_descKey]) : aciklama;
       const yStok  = (guncel.Stok !== undefined && guncel.Stok !== null && guncel.Stok !== '' && !isNaN(Number(guncel.Stok))) ? Number(guncel.Stok) : stok;   // V11.36b: güncel stok 0 ise eski teklif stoğu geri gelmesin
@@ -15745,12 +15676,12 @@ async function teklifSepeteEkle(propId, pObj) {   // V11.83: pObj verilirse (sat
         degisti = true;
       }
 
-      nakit = yNakit; dk = yDk; awm = yAwm; tek = yTek;
+      nakit = yNakit;
       aciklama = yAc; stok = yStok; kod = yKod; gam = yGam;
     }
 
     yeniUrunler.push({
-      urun: tu.urun, nakit, dk, awm, tek, aciklama, stok, kod, gam,
+      urun: tu.urun, nakit, aciklama, stok, kod, gam,
       _teklifFiyati: tu.nakit,
       _fiyatDegisti: degisti,
       // Kampanyalar güncel aciklama'dan yeniden parse edilecek — _campaigns: null ile tetiklenir
@@ -15836,8 +15767,6 @@ async function teklifRevizeSepet(propId) {
   const _keys0r  = allProducts.length ? Object.keys(allProducts[0]) : [];
   const _urunKeyR = _keys0r.find(k => norm(k) === 'urun')     || '';
   const _kodKeyR  = _keys0r.find(k => norm(k) === 'kod')      || 'Kod';
-  const _kartKeyR = _keys0r.find(k => k.includes('Kart'))     || '';
-  const _cekKeyR  = _keys0r.find(k => k.includes('ekim'))     || '';
   const _descKeyR = _keys0r.find(k => norm(k) === 'aciklama') || '';
   const _gamKeyR  = _keys0r.find(k => norm(k).includes('gam'))|| '';
 
@@ -15851,9 +15780,6 @@ async function teklifRevizeSepet(propId) {
     });
 
     let nakit    = tu.nakit    || 0;
-    let dk       = tu.dk       || nakit;
-    let awm      = tu.awm      || nakit;
-    let tek      = tu.tek      || nakit;
     let aciklama = tu.aciklama || '-';
     let stok     = tu.stok     || 0;
     let kod      = tu.kod      || '';
@@ -15862,9 +15788,6 @@ async function teklifRevizeSepet(propId) {
 
     if (guncel) {
       const yNakit = parseFloat(guncel.Nakit)           || nakit;
-      const yDk    = parseFloat(guncel[_kartKeyR])       || dk;
-      const yAwm   = parseFloat(guncel['4T AWM'])        || awm;
-      const yTek   = parseFloat(guncel[_cekKeyR])        || tek;
       const yAc    = (guncel[_descKeyR] !== undefined && guncel[_descKeyR] !== null)
                      ? String(guncel[_descKeyR]) : aciklama;
       const yStok  = Number(guncel.Stok)                 || stok;
@@ -15876,7 +15799,7 @@ async function teklifRevizeSepet(propId) {
         degisti = true;
       }
 
-      nakit = yNakit; dk = yDk; awm = yAwm; tek = yTek;
+      nakit = yNakit;
       aciklama = yAc; stok = yStok; kod = yKod; gam = yGam;
     }
 
@@ -15885,7 +15808,7 @@ async function teklifRevizeSepet(propId) {
     const manuelItemDisc = Math.max(0, (tu.itemDisc || 0) - (tu._campDisc || 0));
 
     yeniUrunler.push({
-      urun: tu.urun, nakit, dk, awm, tek, aciklama, stok, kod,
+      urun: tu.urun, nakit, aciklama, stok, kod,
       itemDisc: manuelItemDisc,  // teklifteki manuel indirim korunur
       _campDisc: 0,              // kampanya indirimi sıfır
       _selectedCamps: {},        // kampanya seçimleri temizlendi
@@ -16059,7 +15982,7 @@ async function saveEditProp(id) {
   urunRows.forEach(row => {
     const name  = row.querySelector('.edit-urun-name')?.value?.trim() || '';
     const nakit = parseFloat(row.querySelector('.edit-urun-nakit')?.value) || 0;
-    if(name) yeniUrunler.push({ urun:name, nakit, dk:nakit, awm:nakit, tek:nakit, stok:0, aciklama:'-', kod:'' });
+    if(name) yeniUrunler.push({ urun:name, nakit, stok:0, aciklama:'-', kod:'' });
   });
 
   const sureVal = document.getElementById('ep-sure')?.value;
@@ -16465,6 +16388,7 @@ async function logoutUser(silent = false) {
   window._siparisData = [];
   window._fbAnalytics = {};
   if(window._dataPollingTimer) { clearInterval(window._dataPollingTimer); window._dataPollingTimer=null; }
+  try { const _ic = document.getElementById('ind-canli'); if (_ic) _ic.style.display = 'none'; window._indSonAsim = 0; if (window._indGizle) clearTimeout(window._indGizle); } catch (_e) { /* yoksay */ }
   proposals = []; sales = [];
   // Admin paneli kapat
   const adminModal = document.getElementById('admin-modal');
