@@ -60,13 +60,13 @@ import {
   eposta, yonetici, depoYetkili, gonderimYetkili, seriYetkili, kodAnahtar, kodEs, kalemListe, kalemTamam, durumHesapla, teslimTuru, gecikmeGun, kalemTur, gruplar, grupTeslim, markaServisleri, tumServisAdlari, kalemMarka, servisAdlari, MARKA_SERVIS, kalemKilitli, kismiTeslim, hepsiTeslim, grupPartileri, TUR_AD, TUR_KISA,
   state, kancalar, seriState, seriYukle, seriDogrula, seriSahibi, kalemSerisiz, bilinenOgren, durumEtiket, normSeri, cikisDurumu, tekYenile,
   yukle, gecmisYukle, aralikYukle, guncelle, olustur as olusturKayit, kayitUret, yeniIsSayisi, yetimSatislar, seriKilitleriniEsitle, maskeKimlik, maskeEposta, saticiAdi, csvAyristir, iceAktarPlan, iceAktarYaz, iceGrupDogrula, iceSunucuDenetim, iceCakisma, iceMevcutSatirlar, belgeNoDegistir, saticiNoktaDegistir, fiyatYaz, kisileriGetir, dosyaSatirlari, iceSayi, iceTarih, ICE_BASLIK, telNorm, dec
-} from './sevkiyat-veri.js?v=V14.20-20261231-0002';
-import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, musteriMetni, bedelsizF, eskiUrunKodlari } from './sevkiyat-belge.js?v=V14.20-20261231-0002';
-import { kameraTara } from './sevkiyat-kamera.js?v=V14.20-20261231-0002';
-import { stilEkle, ic } from './sevkiyat-stil.js?v=V14.20-20261231-0002';
-import * as Magaza from './sevkiyat-magaza.js?v=V14.20-20261231-0002';
-import * as Talep from './sevkiyat-talep.js?v=V14.20-20261231-0002';
-import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V14.20-20261231-0002';
+} from './sevkiyat-veri.js?v=V14.21-20261231-2347';
+import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, servisMesajiMaskeli, servisGuncellemeMesaji, musteriMetni, bedelsizF, eskiUrunKodlari } from './sevkiyat-belge.js?v=V14.21-20261231-2347';
+import { kameraTara } from './sevkiyat-kamera.js?v=V14.21-20261231-2347';
+import { stilEkle, ic } from './sevkiyat-stil.js?v=V14.21-20261231-2347';
+import * as Magaza from './sevkiyat-magaza.js?v=V14.21-20261231-2347';
+import * as Talep from './sevkiyat-talep.js?v=V14.21-20261231-2347';
+import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V14.21-20261231-2347';
 
 const $ = id => document.getElementById(id);
 const SAYIM_MS = 4 * 60 * 1000;
@@ -1084,7 +1084,7 @@ function detayHtml(s) {
         '<button class="svk-btn" data-act="depofisi">' + ic('printer', 15) + ' Depo fişi</button><button class="svk-btn" data-act="teslimbelge">' + ic('printer', 15) + ' Teslimat belgesi</button>' +
         (!yonetici() && !s.iptal && !s.kapali && seriYetkili(s) ? '<button class="svk-btn" data-act="musteriduz">' + ic('file', 15) + ' Müşteri bilgisi / onayı düzelt</button>' : '') +
         (yonetici() || depoYetkili() || seriYetkili(s) || (B().satisPdfVar && B().satisPdfVar(s.saleNo)) ? '<button class="svk-btn" data-act="satispdf">' + ic('file', 15) + ' Satış sözleşmesi (PDF)</button>' : '') +   // V11.60: yönetici/destek her kayıtta (kapalı/iptal dahil) alabilir
-        '<button class="svk-btn" data-act="waservis">' + ic('msg', 15) + ' Servise mesaj (kopyala)</button><button class="svk-btn" data-act="wa">' + ic('msg', 15) + ' Müşteriye WhatsApp</button>' + (s.teslimEdildi ? '<button class="svk-btn" data-act="watesl">' + ic('msg', 15) + ' Teşekkür mesajı</button>' : '') + '</div></div>' +
+        '<button class="svk-btn" data-act="waservis">' + ic('msg', 15) + ' Servise mesaj (kopyala)</button><button class="svk-btn" data-act="waservisgizli">' + ic('msg', 15) + ' Servise mesaj (maskeli · KVKK)</button><button class="svk-btn" data-act="waservisguncel">' + ic('msg', 15) + ' 🔄 Güncelleme mesajı</button><button class="svk-btn" data-act="wa">' + ic('msg', 15) + ' Müşteriye WhatsApp</button>' + (s.teslimEdildi ? '<button class="svk-btn" data-act="watesl">' + ic('msg', 15) + ' Teşekkür mesajı</button>' : '') + '</div></div>' +
       '<div class="svk-card"><div class="svk-ch">' + ic('clock', 16) + ' Hareket geçmişi</div><div class="svk-cb"><ul class="svk-log">' + log + '</ul></div></div>' +
       risk +   // V11.36d: Yönetici / iade işlemleri en altta (nadir kullanılır)
     '</div></div>';
@@ -1326,6 +1326,12 @@ async function tikla(e) {
   if (act === 'waservis') {
     const m = servisMesaji(s);
     try { await navigator.clipboard.writeText(m); toast('Servis mesajı kopyalandı', [['WhatsApp\'ta aç', () => window.open('https://wa.me/?text=' + encodeURIComponent(m), '_blank')]]); }
+    catch (er) { window.open('https://wa.me/?text=' + encodeURIComponent(m), '_blank'); }
+    return;
+  }
+  if (act === 'waservisgizli' || act === 'waservisguncel') {   // V14.21: KVKK maskeli servis mesajı / güncelleme bildirimi
+    const m = act === 'waservisgizli' ? servisMesajiMaskeli(s) : servisGuncellemeMesaji(s);
+    try { await navigator.clipboard.writeText(m); toast('Mesaj kopyalandı', [['WhatsApp\'ta aç', () => window.open('https://wa.me/?text=' + encodeURIComponent(m), '_blank')]]); }
     catch (er) { window.open('https://wa.me/?text=' + encodeURIComponent(m), '_blank'); }
     return;
   }

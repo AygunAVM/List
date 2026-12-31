@@ -270,7 +270,7 @@ _auth.authStateReady().then(() => {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V14.20-20261231-0002';
+const APP_BUILD_VERSION = 'V14.21-20261231-2347';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -539,16 +539,16 @@ function _fbSerialize(obj) {
 //     yazılıyor — reload sonrası TTL içindeyse ekran boş kalmasın diye.
 const _FETCH_TTL_MS = 45 * 60 * 1000; // Rev 11.8: 4 dk → 15 dk (Firestore okuma tasarrufu; 'Yenile' düğmesi TTL'i atlar)
 
-function _fetchIsFresh(tsKey) {
+function _fetchIsFresh(tsKey, ttl) {   // V14.21: kaynağa göre ayrı tazelik süresi (ücretsiz okuma hedefi)
   let ts = 0; try { ts = Number(localStorage.getItem(tsKey) || 0); } catch (_e) { ts = 0; }
-  return ts > 0 && (Date.now() - ts) < _FETCH_TTL_MS;
+  return ts > 0 && (Date.now() - ts) < (ttl || _FETCH_TTL_MS);
 }
 function _markFetched(tsKey) {
   try { localStorage.setItem(tsKey, String(Date.now())); } catch (_e) { /* depolama dolu/kapalı: sadece önbellek işaretlenemedi */ }
 }
 
 async function fetchProposalsOnce(force = false) {
-  if (!force && _fetchIsFresh('aygun_proposals_ts') && proposals.length) {
+  if (!force && _fetchIsFresh('aygun_proposals_ts', 2 * 3600000) && proposals.length) {
     window._propLastFetchTs = Number(localStorage.getItem('aygun_proposals_ts'));
     return true; // taze — ağa hiç gidilmedi
   }
@@ -575,7 +575,7 @@ async function fetchProposalsOnce(force = false) {
 async function fetchSalesOnce(force = false) {
   // Rev 11.8: satış listesi yalnızca yönetici istatistiklerinde kullanılıyor — personel için çekilmez (≈300 okuma/açılış tasarrufu)
   if (!isAdmin()) return true;
-  if (!force && _fetchIsFresh('aygun_sales_ts') && sales.length) {
+  if (!force && _fetchIsFresh('aygun_sales_ts', 2 * 3600000) && sales.length) {
     return true; // taze — ağa hiç gidilmedi
   }
   try {
@@ -635,7 +635,7 @@ async function fetchAnalyticsOnce(force = false) {
   // personel girişinde yanlışlıkla "taze" sayılabilirdi.
   const tsKey = isAdmin() ? 'aygun_analytics_admin_ts' : 'aygun_analytics_self_ts';
   const dataKey = isAdmin() ? 'aygun_analytics_admin' : 'aygun_analytics_self';
-  if (!force && _fetchIsFresh(tsKey) && window._fbAnalytics && Object.keys(window._fbAnalytics).length) {
+  if (!force && _fetchIsFresh(tsKey, 6 * 3600000) && window._fbAnalytics && Object.keys(window._fbAnalytics).length) {
     return true; // taze — ağa hiç gidilmedi
   }
   try {
@@ -1763,6 +1763,7 @@ function _kapanisBtnGuncelle() {
     }
   } catch (_e) { goster = false; }
   btn.style.display = goster ? 'inline-flex' : 'none';
+  try { const cb = document.getElementById('cikis-btn'); if (cb) cb.style.display = (currentUser && isAdmin()) ? 'inline-flex' : 'none'; } catch (_e) { /* yoksay */ }   // V14.21: yönetici için Güvenli Çıkış üst barda
   try { window.Gonderim && window.Gonderim.baslikGuncelle && window.Gonderim.baslikGuncelle(); } catch (_e) { /* yoksay */ }   // V14.8: başlıktaki 📲 gönderim düğmesi
 }
 window._kapanisBtnGuncelle = _kapanisBtnGuncelle;

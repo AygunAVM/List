@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.20-20261231-0002';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.20-20261231-0002';
+import * as P from './prim.js?v=V14.21-20261231-2347';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.21-20261231-2347';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -759,8 +759,8 @@ function hesapHtml() {
   h += '</div>' + sigKart();
   if (!sonuc) return h + anlikHtml() + bekleyenHtml('') + '<div class="pa2-bos"><div class="pa2-bos-i">💰</div><b>Henüz hesap yok</b><p>Ay seçip <b>Hesapla</b>ya basın. (Okuma: ayda teslim edilen satış sayısı kadar.)</p></div>' + aracKartlari();
   const skS = sorunKisiSay(), ksS = ksfSay();
-  h += ksfBar() + anlikHtml() + sorunBolumu();
-  h += uyarilar().map(x => '<div class="pa-uyari">⚠️ ' + x + '</div>').join('');
+  const ustUyari = anlikHtml() + sorunBolumu() + uyarilar().map(x => '<div class="pa-uyari">⚠️ ' + x + '</div>').join('');
+  h += ksfBar();
   h += '<div class="pa2-bolum">Personel sıralaması <small>· dokunun, nasıl hesaplandığını görün</small></div><div class="pa2-kisiler">'
     + sonuc.kisiler.filter(k => ksFiltre === 'hepsi' || (ksFiltre === 'dz' ? ksS.dz : ksS.sn)[k.email]).map(k => { const yz = Math.min(100, k.hedefYuzde), bek = E.beklenenOran; return '<div class="pa2-kisi' + (acikKisi === k.email ? ' acik' : '') + '"><div class="pa2-kisi-ust" data-pa-kisi="' + esc(k.email) + '" role="button">'
       + '<div class="pa2-sira">' + k.sira + '</div><div class="pa2-av" style="background:' + renkAl(k.ad) + '">' + esc(bas(k.ad)) + '</div>'
@@ -770,6 +770,7 @@ function hesapHtml() {
       + '<div class="pa2-cipler"><span>🎯 Hedef <b>' + (k.hedef > 0 ? PY(k.hedefYuzde) : '—') + '</b></span><span>⚡ Verimlilik <b>' + PY(k.verimlilik) + '</b></span><span>💎 Nitelikli <b>' + PY(k.nitelikliYuzde) + '</b></span><span>🏷 İndirim <b>' + PY(k.indirimOrani) + '</b></span></div>'
       + (acikKisi === k.email ? '<div class="pa2-detay">' + kisiDetay(k) + '</div>' : '') + '</div>'; }).join('') + '</div>'
     + '<div class="pa-not" style="margin-top:6px">Hedef çubuğundaki ince çizgi "bugün olması gereken" noktadır (ekip: ' + PY(E.beklenenOran) + ' · ekip indirim ort. ' + PY(E.indirimOrani) + ' · ort. verimlilik ' + PY(E.ortVerimlilik) + ').</div>';
+  h += ustUyari;
   return h + aracKartlari();
 }
 function topla(f) { return sonuc ? P.r2(sonuc.kisiler.reduce((a, k) => a + f(k), 0)) : 0; }
@@ -2184,10 +2185,11 @@ function ozetGunluk(d) {
 }
 function ozetKisiler(d) {
   if (!d.kisiler.length) return '';
-  const sor = {}; anlikSorun.forEach(x => { const e = String(x.sale.user || '').toLowerCase(), q = (x.s.k[0] && x.s.k[0].metin) || '?', K = (sor[e] = sor[e] || { n: 0, acik: 0, neden: {} }); K.n++; if (!(ayar().sorunGorulen || {})[x.id]) K.acik++; const nd = String(q).replace(/[−-]?\s*[\d.,]+.*$/, '').trim().slice(0, 22) || 'Diğer'; K.neden[nd] = (K.neden[nd] || 0) + 1; });
-  const sat = d.kisiler.map(k => { const S = sor[String(k.em || '').toLowerCase()] || { n: 0, acik: 0, neden: {} }, nd = Object.entries(S.neden).sort((a, b) => b[1] - a[1])[0], y = Math.round(k.y || 0), cl = !(k.h > 0) ? '' : y >= d.bek ? 'y' : y >= d.bek - 15 ? 's' : 'k', oran = k.adet > 0 ? S.n / k.adet * 100 : 0, sc = S.n === 0 ? 'y' : (oran >= 25 || S.acik >= 3) ? 'k' : 's';
-    return '<tr><td><b>' + ozetKucuk(String(k.ad).split(' ')[0]) + '</b>' + (nd ? '<small>' + ozetKucuk(nd[0]) + (nd[1] > 1 ? ' ×' + nd[1] : '') + '</small>' : '') + '</td><td>' + k.adet + '</td><td>' + ozetPara(k.v) + '</td><td class="' + cl + '">' + (k.h > 0 ? '%' + y : '—') + '</td><td class="' + sc + '">' + (S.n ? S.n + (S.acik ? ' <em>(' + S.acik + ' açık)</em>' : '') : '✓') + '</td><td class="' + (k.ind > d.indirim * 1.3 ? 'k' : k.ind > d.indirim ? 's' : 'y') + '">%' + String(k.ind).replace('.', ',') + '</td></tr>'; }).join('');
-  return '<div class="oz13-kart"><div class="oz13-kb">Personel analizi · kişi kişi</div><div class="oz13-tw"><table class="oz13-tb"><thead><tr><th>Kişi</th><th>Satış</th><th>Ciro</th><th>Hedef</th><th>Sorun*</th><th>İnd.</th></tr></thead><tbody>' + sat + '</tbody></table></div><div class="oz13-alt"><span>*Sorun: son 14 gün; adın altında kişinin en sık sorunu</span><span>İnd.: indirim oranı (ekip %' + String(d.indirim).replace('.', ',') + ')</span></div></div>';
+  const sor = {}; anlikSorun.forEach(x => { const e = String(x.sale.user || '').toLowerCase(), q = (x.s.k[0] && x.s.k[0].metin) || '?', K = (sor[e] = sor[e] || { n: 0, acik: 0, neden: {} }); K.n++; const isl = !!(ayar().sorunGorulen || {})[x.id] || !!duzeltmeler[x.id]; if (!isl) { K.acik++; const nd = String(q).replace(/[−-]?\s*[\d.,]+.*$/, '').trim().slice(0, 22) || 'Diğer'; K.neden[nd] = (K.neden[nd] || 0) + 1; } });   // V14.21: Prim → Sorunlu ile aynı mantık — görüldü/düzeltilen satırlar açık sayılmaz, sorun adı yalnız açık olanlardan
+  let ksm = null; try { if (sonuc) ksm = sorunKisiSay(); } catch (_e) { ksm = null; }   // Prim hesabı yüklüyse sayı doğrudan Prim → Sorunlu'dan gelir
+  const sat = d.kisiler.map(k => { const S0 = sor[String(k.em || '').toLowerCase()] || { n: 0, acik: 0, neden: {} }, S = ksm ? { ...S0, acik: ksm[String(k.em || '').toLowerCase()] || ksm[k.em] || 0, n: Math.max(S0.n, ksm[String(k.em || '').toLowerCase()] || 0) } : S0, nd = Object.entries(S.neden).sort((a, b) => b[1] - a[1])[0], y = Math.round(k.y || 0), cl = !(k.h > 0) ? '' : y >= d.bek ? 'y' : y >= d.bek - 15 ? 's' : 'k', oran = k.adet > 0 ? S.acik / k.adet * 100 : 0, sc = S.acik === 0 ? 'y' : (oran >= 25 || S.acik >= 3) ? 'k' : 's';
+    return '<tr><td><b>' + ozetKucuk(String(k.ad).split(' ')[0]) + '</b>' + (nd ? '<small>' + ozetKucuk(nd[0]) + (nd[1] > 1 ? ' ×' + nd[1] : '') + '</small>' : '') + '</td><td>' + k.adet + '</td><td>' + ozetPara(k.v) + '</td><td class="' + cl + '">' + (k.h > 0 ? '%' + y : '—') + '</td><td class="' + sc + '">' + (S.acik ? S.acik + ' <em>açık</em>' : '✓') + (S.n > S.acik ? '<small>' + (S.n - S.acik) + ' işlendi</small>' : '') + '</td><td class="' + (k.ind > d.indirim * 1.3 ? 'k' : k.ind > d.indirim ? 's' : 'y') + '">%' + String(k.ind).replace('.', ',') + '</td></tr>'; }).join('');
+  return '<div class="oz13-kart"><div class="oz13-kb">Personel analizi · kişi kişi</div><div class="oz13-tw"><table class="oz13-tb"><thead><tr><th>Kişi</th><th>Satış</th><th>Ciro</th><th>Hedef</th><th>Sorun*</th><th>İnd.</th></tr></thead><tbody>' + sat + '</tbody></table></div><div class="oz13-alt"><span>*Sorun: Prim → Sorunlu ile aynı sayı (kontrol bekleyen); işlenenler ayrıca yazılır</span><span>İnd.: indirim oranı (ekip %' + String(d.indirim).replace('.', ',') + ')</span></div></div>';
 }
 const ozetKn = t => String(t || '').replace(/[^\p{L}\p{N}\s+\-.,/&]/gu, '').replace(/\s+/g, ' ').trim();
 function ozetDestekVeri() {
@@ -2241,15 +2243,17 @@ function ozetUrunler(d) {
   const mu = Math.max(1, ...U.map(x => x.ciro)), mg = Math.max(1, ...G.map(x => x.ciro));
   return '<div class="oz13-kart"><div class="oz13-kb">En çok ciro getiren ürünler</div>' + U.map(x => '<div class="oz13-pr"><span class="oz13-pa w">' + ozetKucuk(x.ad) + '</span><span class="oz13-pb"><i class="y" style="width:' + (x.ciro / mu * 100) + '%"></i></span><b style="width:64px">' + ozetPara(x.ciro) + '</b></div>').join('') + '<div class="oz13-kb" style="margin-top:12px">Gama göre ciro</div>' + G.map(x => '<div class="oz13-pr"><span class="oz13-pa w">' + ozetKucuk(x.ad) + '</span><span class="oz13-pb"><i class="s" style="width:' + (x.ciro / mg * 100) + '%"></i></span><b style="width:64px">' + ozetPara(x.ciro) + '</b></div>').join('') + '</div>';
 }
-function ozetKontrol() {
-  const v = ozetVeri(), L = [];
-  if (v.tuk.length) L.push(['k', v.tuk.length + ' kampanyanın adedi bitti, hâlâ açık', 'uyg']);
-  if (v.bit.length) L.push(['k', v.bit.length + ' kampanyanın süresi bitti', 'uyg']);
-  if (v.bugun.length) L.push(['k', 'Bugün ' + v.bugun.length + ' yeni sorunlu satış', 'sorun']);
-  if (v.eski.length) L.push(['s', v.eski.length + ' açık sorunlu satış bekliyor', 'sorun']);
-  if (v.yak.length) L.push(['s', v.yak.length + ' kampanya 3 gün içinde bitiyor', 'uyg']);
-  if (v.az.length) L.push(['s', v.az.length + ' kampanyada adet azaldı', 'uyg']);
-  return '<div class="oz13-kart"><div class="oz13-kb">Hata kontrolü</div>' + (L.length ? L.map(x => '<button type="button" class="oz13-kt ' + x[0] + '" data-oz13-git="' + x[2] + '"><i></i><span>' + ozetKucuk(x[1]) + '</span><em>›</em></button>').join('') : '<div class="oz13-ok">✓ Kampanyalarda ve satışlarda hata görünmüyor</div>') + '</div>';
+function ozetKontrol() {   // V14.21: Hata kontrolü — yuvarlak göstergeler (halka + dairesel kategori düğmeleri)
+  const v = ozetVeri();
+  const T = [['tuk', v.tuk.length, 'Adedi bitti', 'uyg', 'k'], ['bit', v.bit.length, 'Süresi bitti', 'uyg', 'k'], ['bugun', v.bugun.length, 'Bugün sorunlu', 'sorun', 'k'], ['eski', v.eski.length, 'Açık sorunlu', 'sorun', 's'], ['yak', v.yak.length, '3 günde bitiyor', 'uyg', 's'], ['az', v.az.length, 'Adedi azaldı', 'uyg', 's']];
+  const kk = T.filter(t => t[4] === 'k').reduce((a, t) => a + t[1], 0), ss = T.filter(t => t[4] === 's').reduce((a, t) => a + t[1], 0), top = kk + ss;
+  const dur = kk ? 'k' : ss ? 's' : 'y', basl = kk ? 'Acil kontrol gerekiyor' : ss ? 'Dikkat edilecekler var' : 'Her şey yolunda';
+  const R = 42, C = 2 * Math.PI * R, oran = top ? Math.min(1, kk / Math.max(1, top)) : 0, kd = (C * oran).toFixed(1), sd = (C * (1 - oran)).toFixed(1);
+  const halka = '<svg viewBox="0 0 100 100" width="104" height="104" role="img" aria-label="' + esc(basl) + '"><circle cx="50" cy="50" r="' + R + '" fill="none" stroke="#ece9e6" stroke-width="9"/>'
+    + (top ? '<circle cx="50" cy="50" r="' + R + '" fill="none" stroke="#b86e00" stroke-width="9" stroke-linecap="round" stroke-dasharray="' + sd + ' ' + C.toFixed(1) + '" stroke-dashoffset="-' + kd + '" transform="rotate(-90 50 50)"/>' + (kk ? '<circle cx="50" cy="50" r="' + R + '" fill="none" stroke="#c8102e" stroke-width="9" stroke-linecap="round" stroke-dasharray="' + kd + ' ' + C.toFixed(1) + '" transform="rotate(-90 50 50)"/>' : '') : '<circle cx="50" cy="50" r="' + R + '" fill="none" stroke="#0f6b3a" stroke-width="9" transform="rotate(-90 50 50)"/>')
+    + '<text x="50" y="' + (top ? 55 : 59) + '" text-anchor="middle" font-size="' + (top ? 26 : 30) + '" font-weight="800" fill="' + (dur === 'k' ? '#c8102e' : dur === 's' ? '#b86e00' : '#0f6b3a') + '">' + (top ? top : '✓') + '</text>' + (top ? '<text x="50" y="68" text-anchor="middle" font-size="8" fill="#5d5a63">kontrol</text>' : '') + '</svg>';
+  const dai = T.map(t => '<button type="button" class="oz13-dai ' + (t[1] ? t[4] : 'y') + '" data-oz13-git="' + t[3] + '"' + (t[1] ? '' : ' tabindex="-1"') + '><span class="oz13-dc">' + (t[1] ? t[1] : '✓') + '</span><small>' + esc(t[2]) + '</small></button>').join('');
+  return '<div class="oz13-kart"><div class="oz13-kb">Hata kontrolü</div><div class="oz13-hk"><div class="oz13-hk-h">' + halka + '<div><b class="' + dur + '">' + esc(basl) + '</b><small>' + (top ? kk + ' acil · ' + ss + ' dikkat' : 'Kampanya ve satışlarda hata görünmüyor') + '</small></div></div><div class="oz13-dais">' + dai + '</div></div></div>';
 }
 function ozetPano() {
   const d = ozetD, tamam = d && d.v === 6 && d.ay === P.ayStr(Date.now()); let h = ozetKontrol();
@@ -2302,6 +2306,7 @@ function ozetCss() {
     + '.oz13-pr{display:flex;align-items:center;gap:8px;margin:7px 0;font-size:.78rem}.oz13-pa{flex:none;width:64px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.oz13-pa.w{width:112px;font-size:.72rem}.oz13-pb{position:relative;flex:1;height:10px;background:#f1eeeb;border-radius:99px;overflow:visible}.oz13-pb i{position:absolute;left:0;top:0;bottom:0;border-radius:99px}.oz13-pb i.y{background:#0f6b3a}.oz13-pb i.s{background:#b86e00}.oz13-pb i.k{background:#c8102e}.oz13-pb u{position:absolute;top:-3px;bottom:-3px;width:2px;background:#16151a;border-radius:2px}.oz13-pr b{flex:none;width:44px;text-align:right}.oz13-pr b.y{color:#0f6b3a}.oz13-pr b.s{color:#8a5200}.oz13-pr b.k{color:#b00d27}.oz13-lnk{all:unset;cursor:pointer;color:#b00d27;font-weight:700}'
     + '.oz13-mini{display:flex;gap:12px;margin-bottom:8px}.oz13-mini>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.oz13-mini small{font-size:.7rem;color:#5d5a63}.oz13-mini b{font-size:1.05rem}.oz13-mini em{font-style:normal;font-size:.7rem;font-weight:700;color:#5d5a63}.oz13-mini em.y{color:#0f6b3a}.oz13-mini em.k{color:#b00d27}'
     + '.oz13-tw{overflow-x:auto;margin:0 -4px}.oz13-tb{width:100%;border-collapse:collapse;font-size:.76rem}.oz13-tb th{font-size:.64rem;text-transform:uppercase;letter-spacing:.04em;color:#5d5a63;text-align:right;padding:4px 4px;border-bottom:1px solid #ece9e6;white-space:nowrap}.oz13-tb th:first-child,.oz13-tb td:first-child{text-align:left}.oz13-tb td{text-align:right;padding:8px 4px;border-bottom:1px solid #f3f1ef;white-space:nowrap;font-variant-numeric:tabular-nums}.oz13-tb td b{display:block;font-size:.8rem}.oz13-tb td small{display:block;font-size:.64rem;color:#5d5a63;max-width:84px;overflow:hidden;text-overflow:ellipsis}.oz13-tb td em{font-style:normal;font-size:.62rem}.oz13-tb td.y{color:#0f6b3a;font-weight:700}.oz13-tb td.s{color:#8a5200;font-weight:700}.oz13-tb td.k{color:#b00d27;font-weight:700}'
+    + '.oz13-hk-h{display:flex;align-items:center;gap:14px;margin-bottom:12px}.oz13-hk-h b{display:block;font-size:.95rem}.oz13-hk-h b.k{color:#c8102e}.oz13-hk-h b.s{color:#b86e00}.oz13-hk-h b.y{color:#0f6b3a}.oz13-hk-h small{display:block;font-size:.72rem;color:#5d5a63;margin-top:2px}.oz13-dais{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 6px}.oz13-dai{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;-webkit-tap-highlight-color:transparent}.oz13-dai small{font-size:.64rem;color:#5d5a63;line-height:1.15}.oz13-dc{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.05rem;font-weight:800;border:3px solid #d9d5d1;color:#5d5a63;background:#fff;transition:transform .15s}.oz13-dai:active .oz13-dc{transform:scale(.92)}.oz13-dai.k .oz13-dc{border-color:#c8102e;color:#c8102e;background:#fff1f2;box-shadow:0 0 0 4px rgba(200,16,46,.10)}.oz13-dai.s .oz13-dc{border-color:#b86e00;color:#b86e00;background:#fffbeb;box-shadow:0 0 0 4px rgba(184,110,0,.10)}.oz13-dai.y .oz13-dc{border-color:#b7dfc6;color:#0f6b3a;background:#f2faf5}'
     + '.oz13-kt{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:flex;gap:10px;align-items:center;padding:9px 10px;margin-bottom:6px;border-radius:12px;font-size:.8rem}.oz13-kt i{flex:none;width:9px;height:9px;border-radius:50%}.oz13-kt span{flex:1;min-width:0;overflow-wrap:anywhere}.oz13-kt em{font-style:normal;font-weight:800}.oz13-kt.k{background:#fde8eb;color:#7a0a1c}.oz13-kt.k i{background:#c8102e}.oz13-kt.s{background:#fdf0d5;color:#6b4000}.oz13-kt.s i{background:#b86e00}.oz13-ok{font-size:.8rem;color:#0f6b3a;font-weight:700;padding:4px 2px}'
     + '.oz13-yol{background:#fff;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:9px;border:1px solid #ece9e6}.oz13-yol div{display:flex;justify-content:space-between;font-size:.82rem}.oz13-yol span{color:#5d5a63}.oz13-yol b.y{color:#0f6b3a}.oz13-yol b.s{color:#8a5200}.oz13-yol b.k{color:#b00d27}'
     + '.oz13-ust{flex-direction:row!important;align-items:center;justify-content:space-between}.oz13-pbtn{all:unset;cursor:pointer;background:#16151a;color:#fff;font-size:.74rem;font-weight:700;padding:7px 12px;border-radius:99px}'
