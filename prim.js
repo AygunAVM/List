@@ -1248,6 +1248,7 @@ export function odemeKosullar(grup, tur) {
   ham.forEach(t => { if (!t.trim()) return; const k = odemeKosulCoz(t, tur); if (!k || !(k.taksit >= 1)) bozuk = t.trim(); else kos.push(k); });
   return { kos, bozuk };
 }
+export const odemeTutar = (e, net) => { const t = Number(e && e.tutar) || 0; if (t > 0) return t; const y = Number(e && e.yuzde) || 0; return y > 0 && net > 0 ? Math.round(net * y) / 100 : 0; };   // V14.23: yüzdeli kart indirimi = fiyatın %y'si
 export const odemeAnahtar = e => ozNorm(e.grup) + '|' + ozNorm(e.kod);
 export const odemeAktif = (e, gun) => !e.arsiv && e.aktif !== false && (!e.bas || gun >= e.bas) && (!e.bit || gun <= e.bit);
 export const odemeListe = arr => (Array.isArray(arr) ? arr : []).filter(e => e && e.kod && Array.isArray(e.kos) && e.kos.length);
@@ -1259,7 +1260,7 @@ export function odemeBul(liste, kod, kart, taksit, gun, tur) {
 export function odemeSablonSatirlari(liste, bugun) {
   const act = (liste || []).filter(e => !bitmisMi(e, bugun));
   if (!act.length) return [ODEME_BASLIK, ['7TMaximum%4, 7TBankKart%4', 'DW60DG550FSRTR', 'İndirim', 1250, '', '01.12.2026', '31.12.2026', 'BE Maximum, Bankkart 7 Taksit'], ['TOMBank3T%7,99', 'SM-S741✦G', 'Oran', '', 0.0799, '01.12.2026', '31.12.2026', 'Tombank 3T Tüketici Kredisi']];
-  return [ODEME_BASLIK].concat(act.map(e => [e.grup, e.kod, e.tur === 'kredi' ? 'Oran' : 'İndirim', e.tur === 'kredi' ? '' : (Number(e.tutar) || ''), e.tur === 'kredi' ? (Number(e.oran) || 0) / 100 : '', isoGG(e.bas), isoGG(e.bit), e.ad || '']));
+  return [ODEME_BASLIK].concat(act.map(e => [e.grup, e.kod, e.tur === 'kredi' ? 'Oran' : 'İndirim', e.tur === 'kredi' || e.yuzde > 0 ? '' : (Number(e.tutar) || ''), e.tur === 'kredi' ? (Number(e.oran) || 0) / 100 : (e.yuzde > 0 ? e.yuzde / 100 : ''), isoGG(e.bas), isoGG(e.bit), e.ad || '']));
 }
 export function odemeYuklemeHazirla(rows, mevcut, bugun) {
   const out = { liste: [], ozet: { yeni: 0, guncelle: 0, ayni: 0, hata: 0 }, hata: '', eksik: [] };
@@ -1275,19 +1276,24 @@ export function odemeYuklemeHazirla(rows, mevcut, bugun) {
     const grup = tx(ix.grup).replace(/\s+/g, ' '), kod = tx(ix.kod).replace(/\.0$/, ''), tn = ozNorm(tx(ix.tur));
     const tur = tn.startsWith('indirim') ? 'indirim' : (tn.startsWith('oran') || tn.startsWith('kredi')) ? 'kredi' : '';
     const bas = ix.bas < 0 ? bugun : (ozTarih(hv(ix.bas)) || bugun), bit = ozTarih(hv(ix.bit));
-    const { kos, bozuk } = odemeKosullar(grup, tur || 'indirim');
+    let { kos, bozuk } = odemeKosullar(grup, tur || 'indirim'), yuzde = 0, turS = tur;
+    if ((tur === 'kredi' && bozuk) || (tur === 'indirim' && odSayi(hv(ix.tutar)) <= 0 && ix.oran >= 0 && odSayi(hv(ix.oran)) > 0)) {   // V14.23: '6-9TMaximum%4' + Oran → kart/taksit için fiyatın yüzdesi kadar indirim
+      const k2 = odemeKosullar(grup, 'indirim'), oc2 = ix.oran < 0 ? 0 : odSayi(hv(ix.oran)), y2 = oc2 > 0 ? (oc2 <= 1 ? Math.round(oc2 * 10000) / 100 : oc2) : 0;
+      if (k2.kos.length && !k2.bozuk && y2 > 0 && y2 <= 100) { kos = k2.kos; bozuk = ''; yuzde = y2; turS = 'indirim'; }
+    }
     let tutar = odSayi(hv(ix.tutar)), oran = 0; const oc = ix.oran < 0 ? 0 : odSayi(hv(ix.oran));
     if (tur === 'kredi') oran = oc > 0 ? (oc <= 1 ? Math.round(oc * 10000) / 100 : oc) : (kos[0] ? kos[0].pct : 0);
-    const e = { grup, kos, kod, tur, tutar: tur === 'kredi' ? (tutar > 0 ? tutar : 0) : tutar, oran, bas, bit, ad: tx(ix.ad), aktif: true }, k = odemeAnahtar(e);
+    const tur2 = turS || tur; if (yuzde) { tutar = 0; oran = 0; }
+    const e = { grup, kos, kod, tur: tur2, tutar: tur2 === 'kredi' ? (tutar > 0 ? tutar : 0) : tutar, oran, ...(yuzde ? { yuzde } : {}), bas, bit, ad: tx(ix.ad), aktif: true }, k = odemeAnahtar(e);
     let mesaj = '';
     if (!grup) mesaj = 'Grup ID boş'; else if (!kod) mesaj = 'Ürün kodu boş'; else if (!tur) mesaj = 'Tür "İndirim" ya da "Oran" olmalı'; else if (bozuk) mesaj = 'Koşul okunamadı: "' + bozuk + '" (örn. 7TMaximum%4 · TOMBank3T%7,99)'; else if (!kos.length) mesaj = 'Koşul yok';
-    else if (tur === 'indirim' && !(tutar > 0)) mesaj = 'İndirim için Tutar (TL) gerekli'; else if (tur === 'kredi' && !(oran > 0)) mesaj = 'Kredi için Oran gerekli'; else if (!bit) mesaj = 'Bitiş tarihi boş/okunamadı'; else if (bit < bas) mesaj = 'Bitiş, başlangıçtan önce';
+    else if (tur2 === 'indirim' && !(tutar > 0) && !yuzde) mesaj = 'İndirim için Tutar (TL) ya da Oran (%) gerekli'; else if (tur2 === 'kredi' && !(oran > 0)) mesaj = 'Kredi için Oran gerekli'; else if (!bit) mesaj = 'Bitiş tarihi boş/okunamadı'; else if (bit < bas) mesaj = 'Bitiş, başlangıçtan önce';
     else if (gor.has(k)) mesaj = 'Aynı Grup ID + ürün dosyada iki kez';
     if (mesaj) { gor.add(k); out.liste.push({ durum: 'hata', satir: r + 1, e, mesaj }); out.ozet.hata++; continue; }
     gor.add(k);
     const idx = harita.has(k) ? harita.get(k) : -1;
     if (idx < 0) { out.liste.push({ durum: 'yeni', satir: r + 1, e, idx: -1 }); out.ozet.yeni++; continue; }
-    const o = mv[idx], ayni = Number(o.tutar || 0) === Number(e.tutar || 0) && Number(o.oran || 0) === Number(e.oran || 0) && o.bas === bas && o.bit === bit && o.tur === tur && (o.ad || '') === e.ad && !o.arsiv;
+    const o = mv[idx], ayni = Number(o.tutar || 0) === Number(e.tutar || 0) && Number(o.oran || 0) === Number(e.oran || 0) && o.bas === bas && o.bit === bit && Number(o.yuzde || 0) === Number(e.yuzde || 0) && o.tur === tur2 && (o.ad || '') === e.ad && !o.arsiv;
     out.liste.push({ durum: ayni ? 'ayni' : 'guncelle', satir: r + 1, e, idx, onceki: { tutar: o.tutar, oran: o.oran, bas: o.bas, bit: o.bit, tur: o.tur, arsiv: !!o.arsiv } }); out.ozet[ayni ? 'ayni' : 'guncelle']++;
   }
   out.eksik = eksikBul(mv, gor, odemeAnahtar, bugun);
@@ -1297,7 +1303,7 @@ export function odemeYuklemeUygula(hazir, mevcut, bugun, arsivle) {
   let y = 0, g = 0, a = 0;
   for (const x of hazir.liste) {
     if (x.durum === 'yeni') { mevcut.push({ ...x.e }); y++; }
-    else if (x.durum === 'guncelle') { const o = mevcut[x.idx]; Object.assign(o, { ad: x.e.ad, tur: x.e.tur, tutar: x.e.tutar, oran: x.e.oran, kos: x.e.kos, bas: x.e.bas, bit: x.e.bit, aktif: true }); if (x.e.bit >= bugun) delete o.arsiv; g++; }
+    else if (x.durum === 'guncelle') { const o = mevcut[x.idx]; Object.assign(o, { ad: x.e.ad, tur: x.e.tur, tutar: x.e.tutar, oran: x.e.oran, yuzde: x.e.yuzde || 0, kos: x.e.kos, bas: x.e.bas, bit: x.e.bit, aktif: true }); if (x.e.bit >= bugun) delete o.arsiv; g++; }
   }
   if (arsivle) a = eksikArsivle(hazir.eksik, mevcut, bugun);
   return { yeni: y, guncelle: g, arsiv: a };

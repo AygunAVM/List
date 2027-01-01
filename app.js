@@ -270,7 +270,7 @@ _auth.authStateReady().then(() => {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V14.21-20261231-2347';
+const APP_BUILD_VERSION = 'V14.23-20270101-1207';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -2609,8 +2609,8 @@ function odemeIndirimHesapla(kart, taksit, sepet) {
     (sepet || basket || []).forEach(u => {
       if (!u || u._projeNakit !== undefined || u._sigorta || u._hizmet) return;
       const adet = Number(u.adet) > 0 ? Number(u.adet) : 1, bul = D.odemeBul(L, String(u.kod || ''), kart, taksit, gun, 'indirim'); if (!bul.length) return;
-      const e = bul.reduce((m, x) => (Number(x.tutar) > Number(m.tutar) ? x : m), bul[0]), net = Math.max(0, (u._nakitOverride !== undefined ? Number(u._nakitOverride) : Number(u.nakit || u.fiyat || 0)) - Number(u.itemDisc || 0));
-      const tutar = Math.min(Number(e.tutar) || 0, net) * adet; if (tutar > 0) kalem.push({ kod: String(u.kod || ''), urun: String(u.urun || ''), adet, tutar: Math.round(tutar * 100) / 100, ad: e.ad || '', grup: e.grup });
+      const net = Math.max(0, (u._nakitOverride !== undefined ? Number(u._nakitOverride) : Number(u.nakit || u.fiyat || 0)) - Number(u.itemDisc || 0)), e = bul.reduce((m, x) => (D.odemeTutar(x, net) > D.odemeTutar(m, net) ? x : m), bul[0]);
+      const tutar = Math.min(D.odemeTutar(e, net) || 0, net) * adet; if (tutar > 0) kalem.push({ kod: String(u.kod || ''), urun: String(u.urun || ''), adet, tutar: Math.round(tutar * 100) / 100, ad: e.ad || '', grup: e.grup });
     });
     return { toplam: Math.round(kalem.reduce((a, x) => a + x.tutar, 0) * 100) / 100, kalem };
   } catch (_e) { return bos; }
@@ -2625,8 +2625,9 @@ function odemeRozetHtml(u) {
     const D = window.Prim, L = window._odemeListeGlobal || []; if (!D || !L.length || u == null) return '';
     const kk = Object.keys(u).find(k => norm(k) === 'kod'); const kod = kk ? String(u[kk]) : ''; if (!kod) return '';
     const gun = D.bugun(), bul = L.filter(e => e.tur === 'indirim' && String(e.kod) === kod && D.odemeAktif(e, gun)); if (!bul.length) return '';
-    const v = encodeURIComponent(JSON.stringify(bul.map(e => ({ ad: e.ad, tutar: Number(e.tutar) || 0, bit: e.bit, kos: e.kos.map(c => c.kart + ' ' + c.taksit + 'T') }))));
-    const en = Math.max(...bul.map(e => Number(e.tutar) || 0));
+    const nk = Object.keys(u).find(k => norm(k) === 'nakit'), nakit = nk ? parseFloat(String(u[nk]).replace(/\./g, '').replace(',', '.')) || Number(u[nk]) || 0 : 0;
+    const v = encodeURIComponent(JSON.stringify(bul.map(e => ({ ad: e.ad, tutar: D.odemeTutar(e, nakit), bit: e.bit, kos: e.kos.map(c => c.kart + ' ' + (D.odemeTaksitYazi ? D.odemeTaksitYazi(c) : c.taksit) + 'T') }))));
+    const en = Math.max(...bul.map(e => D.odemeTutar(e, nakit)));
     return '<button type="button" class="dz dz-odeme" data-od="' + v + '" aria-label="Ödeme indirimi"><span class="dz-ik">💳</span><span class="dz-ad">Ödemede −' + _esc(fmt(en)) + '</span></button>';
   } catch (_e) { return ''; }
 }

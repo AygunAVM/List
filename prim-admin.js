@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.21-20261231-2347';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.21-20261231-2347';
+import * as P from './prim.js?v=V14.23-20270101-1207';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.23-20270101-1207';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -602,7 +602,7 @@ function sigRozet() {
   try { const b = document.querySelector('.admin-tab[data-tab="prim"]'); if (!b) return; const n = sigSayi(), kk = sigListe.some(x => x.s === 'k'); b.innerHTML = '💰 Prim' + (n ? ' <i class="pa2-say" style="' + (kk ? '' : 'background:#f59e0b') + '">' + n + '</i>' : ''); } catch (_e) { /* */ }
 }
 // ═══ V12.65: ANLIK SORUNLU SATIŞ UYARISI (satış kaydedilirken tespit edilir; ay hesabı beklenmez) ═══
-const anlikKapali = new Map();
+const anlikKapali = new Map(), anlikTeslimli = new Set();   // V14.22: teslim edilmiş satış başka ayın listesindedir; 'teslim bekleyen' sayılmaz
 let anlikSorun = [], anlikBilinen = null, anlikTimer = 0, anlikMesaj = '';
 const anlikAcik = () => anlikSorun.filter(x => !((ayar().sorunGorulen || {})[x.id]));
 async function anlikTara(sessiz) {
@@ -614,8 +614,8 @@ async function anlikTara(sessiz) {
     try {   // V13.3: sevkiyatı silinmiş / iptal / iade satış uyarı listesinde kalmaz (satış kaydı silinse de sales belgesi durur)
       const kapaliSet = new Set();
       await Promise.all(l.map(async x => {
-        const c = anlikKapali.get(x.id); if (c === true || (c && c.t > Date.now() - 18e5)) { if (c === true) kapaliSet.add(x.id); return; }
-        try { const r = await b.getDoc(b.doc(b.db, 'sevkiyatlar', x.id)), v = r.exists() ? r.data() : null, k = !!(v && (v.silindi || v.iptal || v.iade)); anlikKapali.set(x.id, k ? true : { t: Date.now() }); if (k) kapaliSet.add(x.id); } catch (_e) { /* okunamazsa listede kalır */ }
+        const c = anlikKapali.get(x.id); if (c === true || (c && c.t > Date.now() - 18e5)) { if (c === true) kapaliSet.add(x.id); else if (c.tes) anlikTeslimli.add(x.id); return; }
+        try { const r = await b.getDoc(b.doc(b.db, 'sevkiyatlar', x.id)), v = r.exists() ? r.data() : null, k = !!(v && (v.silindi || v.iptal || v.iade)); const tes = !!(v && v.teslimEdildi); if (tes) anlikTeslimli.add(x.id); anlikKapali.set(x.id, k ? true : { t: tes ? Date.now() + 864e5 * 365 : Date.now(), tes }); if (k) kapaliSet.add(x.id); } catch (_e) { /* okunamazsa listede kalır */ }
       }));
       l = l.filter(x => !kapaliSet.has(x.id));
     } catch (_e) { /* */ }
@@ -629,7 +629,7 @@ async function anlikTara(sessiz) {
 function anlikBaslat() { if (anlikTimer) return; anlikTara(false); anlikTimer = setInterval(() => anlikTara(true), 300000); }
 function anlikDurdur() { if (anlikTimer) { clearInterval(anlikTimer); anlikTimer = null; } anlikBilinen = null; anlikSorun = []; }   // V12.119: çıkışta zamanlayıcı durur
 W.primAdminDurdur = anlikDurdur;
-const anlikBekleyen = () => { const var_ = new Set(satisListesi().map(i => i.x.saleNo)); return anlikAcik().filter(x => !var_.has(x.id)); };   // V12.113: prim ayında henüz görünmeyen (teslim edilmemiş) uyarılı satışlar
+const anlikBekleyen = () => { const var_ = new Set(satisListesi().map(i => i.x.saleNo)); return anlikAcik().filter(x => !var_.has(x.id) && !anlikTeslimli.has(x.id)); };   // V12.113: prim ayında henüz görünmeyen (teslim edilmemiş) uyarılı satışlar
 const anlikSatisDa = id => anlikAcik().some(x => x.id === id);
 function anlikBtn(id) { return '<div class="pa2-uy-btn"><button type="button" class="pa2-btn kucuk" data-pa-anl-wa="' + esc(id) + '">📲 Personeli uyar</button><button type="button" class="pa2-btn ikincil kucuk" data-pa-anl-kop="' + esc(id) + '">📋 Kopyala</button><button type="button" class="pa2-btn ikincil kucuk" data-pa-anl-ok="' + esc(id) + '">✓ İşlendi</button></div>'; }
 function anlikHtml() {   // üst özet şeridi: uyarılar artık aşağıdaki Sorunlu satışlar listesinin içinde
@@ -1643,7 +1643,7 @@ function odOnTablo(y) {
   const adlar = { yeni: '🆕 Yeni', guncelle: '✏️ Güncellenecek', hata: '⛔ Hatalı' }, gor = y.liste.filter(x => x.durum !== 'ayni'), kisa = gor.filter(x => x.durum === 'hata').concat(gor.filter(x => x.durum !== 'hata').slice(0, 30));
   return '<div class="oz-on"><b>💳 Ödeme kampanyaları sayfası</b><div class="oz-ozet"><span>🆕 ' + y.ozet.yeni + ' yeni</span><span>✏️ ' + y.ozet.guncelle + ' güncellenecek</span><span>＝ ' + y.ozet.ayni + ' aynı</span><span>⛔ ' + y.ozet.hata + ' hatalı</span><span>📁 ' + y.eksik.length + ' dosyada yok</span></div>'
     + '<div class="pa-kaydir"><table class="pa-tab" style="width:100%;font-size:.76rem"><thead><tr><th>Satır</th><th>Durum</th><th>Grup · Ürün</th><th>Tarih</th><th>Tutar / oran</th></tr></thead><tbody>'
-    + kisa.map(x => '<tr class="oz-on-' + x.durum + '"><td>' + x.satir + '</td><td>' + adlar[x.durum] + (x.mesaj ? '<br><small>' + esc(x.mesaj) + '</small>' : '') + '</td><td><small>' + esc(x.e.grup) + '</small><br>' + esc(x.e.kod) + '</td><td><small>' + esc(x.e.bas) + '<br>' + esc(x.e.bit || '') + '</small></td><td>' + (x.e.tur === 'kredi' ? '%' + esc(String(x.e.oran).replace('.', ',')) : TL(x.e.tutar)) + '</td></tr>').join('')
+    + kisa.map(x => '<tr class="oz-on-' + x.durum + '"><td>' + x.satir + '</td><td>' + adlar[x.durum] + (x.mesaj ? '<br><small>' + esc(x.mesaj) + '</small>' : '') + '</td><td><small>' + esc(x.e.grup) + '</small><br>' + esc(x.e.kod) + '</td><td><small>' + esc(x.e.bas) + '<br>' + esc(x.e.bit || '') + '</small></td><td>' + (x.e.tur === 'kredi' ? '%' + esc(String(x.e.oran).replace('.', ',')) : (Number(x.e.yuzde) > 0 ? 'fiyatın %' + esc(String(x.e.yuzde).replace('.', ',')) : TL(x.e.tutar))) + '</td></tr>').join('')
     + (gor.length > kisa.length ? '<tr><td colspan="5"><small>… ve ' + (gor.length - kisa.length) + ' satır daha (hepsi uygulanır)</small></td></tr>' : '') + '</tbody></table></div></div>';
 }
 function topluListe(gk) {   // V14.0: 'p' prim · 'f' kâr feragati (Aygun/firma) · 'm' marka
@@ -1894,7 +1894,7 @@ function ayarTemizle(T) {
   o.aksesuarIlkSonrasi = { aktif: !!(T.aksesuarIlkSonrasi && T.aksesuarIlkSonrasi.aktif) };
   o.parcaliKart = Number(T.parcaliKart) ? 1 : 0;
   o.firsatPuan = Math.max(0, Number(T.firsatPuan) || 0);
-  o.odemeKamp = (T.odemeKamp || []).filter(e => String(e.kod || '').trim() && Array.isArray(e.kos) && e.kos.length).map(e => ({ grup: String(e.grup || ''), kos: e.kos.map(c => ({ kart: String(c.kart), taksit: Number(c.taksit), ...(Array.isArray(c.taksitler) && c.taksitler.length ? { taksitler: c.taksitler.map(Number) } : {}), erteleme: Number(c.erteleme) || 0, pct: Number(c.pct) || 0 })), kod: String(e.kod).trim(), tur: e.tur === 'kredi' ? 'kredi' : 'indirim', tutar: sayi(e.tutar), oran: Number(e.oran) || 0, bas: e.bas || '', bit: e.bit || '', ad: String(e.ad || '').trim(), aktif: e.aktif !== false, ...(e.arsiv === true ? { arsiv: true } : {}) }));
+  o.odemeKamp = (T.odemeKamp || []).filter(e => String(e.kod || '').trim() && Array.isArray(e.kos) && e.kos.length).map(e => ({ grup: String(e.grup || ''), kos: e.kos.map(c => ({ kart: String(c.kart), taksit: Number(c.taksit), ...(Array.isArray(c.taksitler) && c.taksitler.length ? { taksitler: c.taksitler.map(Number) } : {}), erteleme: Number(c.erteleme) || 0, pct: Number(c.pct) || 0 })), kod: String(e.kod).trim(), tur: e.tur === 'kredi' ? 'kredi' : 'indirim', tutar: sayi(e.tutar), oran: Number(e.oran) || 0, ...(Number(e.yuzde) > 0 ? { yuzde: Number(e.yuzde) } : {}), bas: e.bas || '', bit: e.bit || '', ad: String(e.ad || '').trim(), aktif: e.aktif !== false, ...(e.arsiv === true ? { arsiv: true } : {}) }));
   o.destekler = (T.destekler || []).filter(d => String(d.kod || '').trim() && String(d.id || '').trim()).map(d => ({ id: String(d.id).trim().toUpperCase(), ad: String(d.ad || '').trim(), tur: d.tur === 'marka' ? 'marka' : 'firma', kod: String(d.kod).trim(), tutar: sayi(d.tutar), limit: Math.max(0, Math.floor(sayi(d.limit))), bas: d.bas || '', bit: d.bit || '', aktif: d.aktif !== false, ...(d.arsiv === true ? { arsiv: true } : {}) }));
   o.ekstra = T.ekstra.filter(e => String(e.kod || '').trim()).map((e, i) => ({ id: e.id || ('e' + Date.now().toString(36) + i), kod: String(e.kod).trim(), ad: String(e.ad || '').trim(), tutar: sayi(e.tutar), bas: e.bas || '', bit: e.bit || '', aktif: e.aktif !== false, mod: e.mod === 'tekil' ? 'tekil' : 'ek', ...(e.arsiv === true ? { arsiv: true } : {}) }));
   return o;
