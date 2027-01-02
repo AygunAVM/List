@@ -6,7 +6,7 @@
 //   · Satışa damga (window.Prim.damga) — app.js yalnız bunu çağırır
 //  CSS'ini kendi içine enjekte eder. Dil: personelin anlayacağı sade Türkçe.
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.20-20261231-0002';
+import * as P from './prim.js?v=V14.16-20261230-0833';
 export { P };
 
 const W = window;
@@ -93,7 +93,6 @@ export function cssEkle() {
 .pm-satir3 b{display:block;font-size:1.15rem;font-variant-numeric:tabular-nums}
 .pm-satir3 span{font-size:.68rem;color:#71717a}
 /* sepet koçluğu */
-.cart-table tr.row-aks{border-color:#fb7185!important;box-shadow:0 0 0 3px rgba(251,113,133,.18)!important}.cart-table .aks-rozet{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:99px;background:#fb7185;color:#4c0519;font-size:.68rem;font-weight:800;white-space:nowrap;vertical-align:middle}
 #prim-kocluk{margin:8px 12px 0;border-radius:20px;background:linear-gradient(135deg,#14161C,#262B38);color:#F4F1E8;border:1px solid rgba(201,162,75,.45);box-shadow:0 10px 26px rgba(20,22,28,.22);font-size:.82rem;line-height:1.45;overflow:hidden}
 #prim-kocluk b{font-weight:800}
 #prim-kocluk details{padding:12px 14px}
@@ -586,15 +585,6 @@ export function sepetKocluk() {
   let uy = '';
   if (kc.ozelEngel) { const adetN = Number(AYAR.ozelToplamAdet) || 1; uy = '<div class="pk-uyari">⭐ ' + ({ feragat: 'Destekli (indirimli) fiyat verirsen özel puan verilmez.', tek: 'Özel puanlı ürün tek başına satılırsa puan verilmez. Yanına başka ürün ekle.', adet: 'Bir satışta en çok ' + adetN + ' adet ürün özel puan getirir.' }[kc.ozelEngel] || '') + '</div>'; }   // V14.0
   const _an = kc.aksesuarNot, _krNeden = !_an ? '' : (_an.neden === 'ek-aksesuar' ? 'İkinci ve sonraki aksesuar ayrı puan getirmez; fiyatı ilk aksesuarın fiyatından düşülür.' : 'Destekli (kâr feragatli) satışta aksesuar puanı toplam puanın en çok %' + Math.round(_an.oran || 25) + '\'i kadar sayılır.');
-  try {   // V14.17: ilgili ürün satırı da kırmızı işaretlenir
-    document.querySelectorAll('#cart-table-area tr.row-aks').forEach(r => { r.classList.remove('row-aks'); const b = r.querySelector('.aks-rozet'); if (b) b.remove(); });
-    (kc.aksesuarSatir || []).forEach(s => {
-      Array.from(document.querySelectorAll('#cart-table-area tbody tr')).forEach(r => {
-        const pn = r.querySelector('.c-urun .product-name'); if (!pn || r.classList.contains('row-aks') || String(pn.textContent || '').trim().slice(0, 40) !== String(s.ad)) return;
-        r.classList.add('row-aks'); const b = document.createElement('span'); b.className = 'aks-rozet'; b.textContent = s.ek ? 'Puan yok' : '−' + PN(PUAN(s.kayip, pk)) + ' puan'; pn.parentNode.appendChild(b);
-      });
-    });
-  } catch (_e) { /* işaret satışı ASLA engellemez */ }
   if (kc.aksesuarSatir && kc.aksesuarSatir.length) {   // V14.15/16: net, kırmızı, nedeni söyleyen uyarı
     uy += '<div class="pk-kirmizi"><div class="pk-kr-b">Aksesuar puanın düşüyor</div>' + kc.aksesuarSatir.map(s => '<div class="pk-kr-s"><span>' + esc(s.ad) + '</span><em>' + (s.ek ? 'puan yok' : '−' + PN(PUAN(s.kayip, pk)) + ' puan') + '</em></div>').join('') + (_krNeden ? '<div class="pk-kr-n">' + _krNeden + '</div>' : '') + '</div>';
   } else if (_an) { uy += '<div class="pk-kirmizi"><div class="pk-kr-b">Aksesuar puanın düşüyor: −' + PN(PUAN((_an.ekKesinti || 0) + (_an.kirpilan || 0), pk)) + ' puan</div><div class="pk-kr-n">' + _krNeden + '</div></div>'; }

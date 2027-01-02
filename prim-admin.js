@@ -5,14 +5,13 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.20-20261231-0002';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.20-20261231-0002';
+import * as P from './prim.js?v=V14.16-20261230-0833';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.16-20261230-0833';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
 let destekListesi = [], destekVeri = null;
 let alt = 'hesap', ay = P.ayStr(Date.now()), kapGun = P.gunStr(Date.now());
-let hedefSurumT = 0;   // V14.17: yüklenen primHedefler belgesinin 'guncelleme' damgası (kayıpsız yazma kontrolü)
 let taslak = null, hedefTaslak = {}, hedeflerYuklendi = false, kisiListesi = null, tumKisiler = [];
 const detAcik = new Set();
 let ksFiltre = 'hepsi', kisiAcik = '', duzeltmeler = {}, dzAcik = '', sorunFiltre = 'acik', sorunAra = '', sorunKisi = '', sorunSira = 'onerilen', dzTaslak = null, dzHata = '';
@@ -35,7 +34,7 @@ const hataYaz = (on, e) => on + (e && e.adim ? ' (' + e.adim + ' okunamadı)' : 
 
 // ── Firestore ──
 async function hedefleriYukle() {
-  const b = kopru(); try { const sn = await b.getDoc(b.doc(b.db, 'meta', 'primHedefler')); hedefTaslak = sn.exists() && sn.data().hedefler ? kopya(sn.data().hedefler) : {}; duzeltmeler = sn.exists() && sn.data().duzeltmeler ? kopya(sn.data().duzeltmeler) : {}; gorunumler = sn.exists() && sn.data().gorunum ? kopya(sn.data().gorunum) : {}; hedefSurumT = sn.exists() ? Number(sn.data().guncelleme) || 0 : 0; hedeflerYuklendi = true; }
+  const b = kopru(); try { const sn = await b.getDoc(b.doc(b.db, 'meta', 'primHedefler')); hedefTaslak = sn.exists() && sn.data().hedefler ? kopya(sn.data().hedefler) : {}; duzeltmeler = sn.exists() && sn.data().duzeltmeler ? kopya(sn.data().duzeltmeler) : {}; gorunumler = sn.exists() && sn.data().gorunum ? kopya(sn.data().gorunum) : {}; hedeflerYuklendi = true; }
   catch (e) { hata = 'Hedefler okunamadı: ' + (e && e.message); }
 }
 async function kisileriYukle() {
@@ -226,7 +225,7 @@ const rozetHtml = z => '<span class="pa2-roz r' + z[2] + (z[3] ? ' ' + z[3] : ''
 const musteriAd = s => String((s && s.custName) || '').replace(/&amp;/g, '&');
 // Her satışın "sorun" işaretleri: [simge, kısa metin, ciddiyet]
 // V12.13: "Gördüm" işareti — satırın durumu (prim + işaret türleri) değişmedikçe sorunlu listesinde tekrar çıkmaz; değişirse yeniden çıkar
-const sorunImza = it => (((it.d.duzeltme ? it.d.duzeltme.prim : it.d.brutPrim) || 0).toFixed(2)) + '|' + it.u.map(z => z[0]).join('') + it.u.map(z => z[4] || '').join('');   // V14.20: birleşen 🔔 eski imzayla aynı kalır
+const sorunImza = it => (((it.d.duzeltme ? it.d.duzeltme.prim : it.d.brutPrim) || 0).toFixed(2)) + '|' + it.u.map(z => z[0]).join('');
 const gorulduMu = it => { const g = (ayar().sorunGorulen || {})[it.x.saleNo]; return !!g && (g.s === 'anlik' || g.s === sorunImza(it)); };   // V12.114: "Sorun yok" işareti — durum değişmedikçe listeden kalkar
 const YENI_MS = 2 * 864e5;
 const yeniMi = it => Date.now() - Number(it.x.t || 0) <= YENI_MS;
@@ -282,12 +281,7 @@ function sorunlar(x, k) {
     const sl2 = satisBul(x.saleNo), ide = sl2 && sl2.indirimDenetim;
     if (ide && ide.asim > 0) u.push(['🎟', ide.kod ? 'İndirim kodu ' + ide.kod + ' · ' + TL(ide.asim) + ' aşım' + (ide.gerekce ? ' · ' + ide.gerekce : '') : 'İndirim sınırı aşıldı (kodsuz) · ' + TL(ide.asim), ide.kod ? 0 : 2]);
   } catch (_e) { /* yoksay */ }
-  try {   // V14.20: indirimin kaynağı (anlaşılan tutar / elle / alt indirim) ayrı rozet değil, aynı İndirim rozetinin içinde gösterilir — aynı tutar iki kez yazılmaz
-    const sl3 = satisBul(x.saleNo), sk = satisSorunK(sl3), indTip = { anlasilan: 'anlaşılan tutarda', elle: 'sepette elle düşüldü', alt: 'alt indirim', indirim: '' }, ii = u.findIndex(z => z[3] === 'ri');
-    const ayri = sk.filter(q => !(q.tip in indTip) || ii < 0), ic = sk.filter(q => q.tip in indTip && ii >= 0 && indTip[q.tip]);
-    if (ii >= 0 && sk.some(q => q.tip in indTip)) { const ek = ic.map(q => indTip[q.tip]).filter((v, i, a) => a.indexOf(v) === i).join(', '); u[ii] = [u[ii][0], u[ii][1] + (ek ? ' · ' + ek : ''), 2, 'ri', '\u{1F514}'.repeat(sk.length - ayri.length)]; }
-    ayri.forEach(q => u.push(['🔔', q.metin + ' −' + TL(q.tutar), 2]));
-  } catch (_e) { /* yoksay */ }   // V12.65: satış anında tespit edilen sorunlar (V14.13: kayıtta yoksa yeniden hesaplanır)
+  try { const sl3 = satisBul(x.saleNo), sk = satisSorunK(sl3); sk.forEach(q => u.push(['🔔', q.metin + ' −' + TL(q.tutar), 2])); } catch (_e) { /* yoksay */ }   // V12.65: satış anında tespit edilen sorunlar (V14.13: kayıtta yoksa yeniden hesaplanır)
   if (d.aksesuarTavan && d.aksesuarTavan.kirpilan > 0) u.push(['🧺', 'Şüpheli: feragatli satışta aksesuar puanı sınırlandı −' + TL(d.aksesuarTavan.kirpilan), 2]);   // V14.13
   if (d.aksesuarTavan && d.aksesuarTavan.ekKesinti > 0) u.push(['🧺', 'Şüpheli: ek aksesuar kesintisi −' + TL(d.aksesuarTavan.ekKesinti), 1]);
   if (ayniMusteriAksesuar(x)) u.push(['🧺', 'Şüpheli: aynı müşteri, aynı gün birden fazla aksesuarlı satış', 2]);
@@ -323,25 +317,16 @@ function sorunSatiri(it) {
   if (anlikSatisDa(x.saleNo)) h += anlikBtn(x.saleNo);
   if (!acik) return h + '<div class="pa2-satbtn">' + (!dz && u.some(z => z[2] >= 2) && !gorulduMu(it) ? '<button type="button" class="pa2-btn ikincil" data-pa-gor="' + esc(x.saleNo) + '">✓ Sorun yok</button>' : '') + '<button type="button" class="pa2-btn ikincil" data-pa-dzac="' + esc(x.saleNo) + '">' + (dz ? '✏️ Düzeltmeyi değiştir' : '✏️ Primi düzelt') + '</button>' + '' + '</div></div>';
   const tk = dzTaslak && dzTaslak.id === x.saleNo ? dzTaslak : null;   // V12.7: kayıt hatasında yazılanlar korunur
+  const mod = tk ? tk.mod : dz ? dz.mod : 'brut', neden0 = tk ? tk.neden : dz ? dz.neden : '', tutar0 = tk ? tk.tutar : String(dz ? dz.prim : sistem).replace('.', ',');
   const indT = indToplam(d), oran = d.listeToplam > 0 ? indT / d.listeToplam : 0, oR = v => Math.max(0, Math.min(sistem, P.r2(v)));
-  // V14.19: akıllı öneriler — şüpheli satışta öneri tutar hazır gelir, değilse sistem tutarı
-  const aksK = (d.kalemler || []).filter(l => l.kategori === 'AKSESUAR' && l.tur !== 'sigorta' && Number(l.prim) > 0).sort((a, b) => b.prim - a.prim);
-  const supheli = !dz && u.some(z => String(z[1]).indexOf('Şüpheli') === 0);
-  const aksOner = [];
-  if (aksK.length > 1 && sistem > 0) aksOner.push(['🧺 İlk aksesuar tam, diğerleri yok', oR(sistem - aksK.slice(1).reduce((a, l) => a + l.prim, 0))]);
-  if (aksK.length && sistem > 0) aksOner.push(['🧺 Aksesuar primi yarıya', oR(sistem - aksK.reduce((a, l) => a + l.prim, 0) * 0.5)]);
-  const genel = indT > 0 && sistem > 0 ? [['İndirim kadar düşür (−%' + (oran * 100).toFixed(1).replace('.', ',') + ')', oR(sistem * (1 - oran))], ['Yarıya indir (−%50)', oR(sistem * 0.5)], ['Sembolik (%25)', oR(sistem * 0.25)]] : [];
-  const oneriler = (supheli ? aksOner.concat(genel) : genel.concat(aksOner)).filter((o, i, a) => o[1] < sistem && a.findIndex(z => z[1] === o[1]) === i);
-  const oneri0 = supheli && oneriler.length ? oneriler[0] : null;
-  const mod = tk ? tk.mod : dz ? dz.mod : 'brut', neden0 = tk ? tk.neden : dz ? dz.neden : (oneri0 ? 'Şüpheli satış: ' + oneri0[0].replace(/^🧺 /, '') : ''), tutar0 = tk ? tk.tutar : String(dz ? dz.prim : oneri0 ? oneri0[1] : sistem).replace('.', ',');
+  const oneriler = indT > 0 && sistem > 0 ? [['İndirim oranı kadar düşür (−%' + (oran * 100).toFixed(1).replace('.', ',') + ')', oR(sistem * (1 - oran))], ['Yarıya indir (−%50)', oR(sistem * 0.5)], ['Sembolik (%10)', oR(sistem * 0.1)]].filter((o, i, a) => o[1] < sistem && a.findIndex(z => z[1] === o[1]) === i) : [];
   h += '<div class="pa2-edit"><div class="pa2-edit-b">Sistemin hesabı</div>'
     + '<div class="pa-kaydir"><table class="pa-tab"><thead><tr><th>Ürün</th><th>KDV\'siz tutar</th><th>Oran</th><th>Prim</th></tr></thead><tbody>'
     + (d.kalemler || []).map(l => '<tr><td style="white-space:normal;max-width:170px">' + esc(l.ad || l.kod) + '</td><td>' + TL2(l.netKdvsiz) + '</td><td>' + PY(l.oran) + '</td><td>' + TL2(l.prim) + '</td></tr>').join('')
     + '<tr><td><b>Toplam</b></td><td><b>' + TL2(d.toplamKdvsiz) + '</b></td><td></td><td><b>' + TL2(sistem) + '</b></td></tr></tbody></table></div>'
-    + (supheli ? '<div class="pa2-karar"><b>🧺 Şüpheli satış</b><span>' + (oneri0 ? 'Önerilen tutar hazır: <b>' + TL2(oneri0[1]) + '</b>. Uygunsa Kaydet\'e dokunun.' : 'Sorun görünmüyorsa onaylayın.') + '</span><button type="button" class="pa2-btn kucuk" data-pa-gor="' + esc(x.saleNo) + '">✅ Sorun yok, onayla (prim ' + TL2(sistem) + ' kalır)</button></div>' : '')
     + '<div class="pa2-edit-b" style="margin-top:12px">1 · Bu satıştan personele yazılacak prim (₺)</div>'
     + '<div class="pa2-tutar"><input class="pa-giris" id="pa-dz-tutar" inputmode="decimal" value="' + esc(tutar0) + '" placeholder="örn. 175,00"><button type="button" class="pa2-btn ikincil kucuk" data-pa-dzsistem="' + esc(String(sistem)) + '">Sistem tutarı</button><button type="button" class="pa2-btn ikincil kucuk" data-pa-dzsifir="1">₺0</button></div>'
-    + (oneriler.length ? '<div class="pa-not" style="margin-top:8px">💡 Tek dokunuşla kırp (hesaplanan tutar yazılır, istersen değiştirirsin):</div><div class="pa2-oner">' + oneriler.map(o => '<button type="button" class="pa2-cip" data-pa-dzsistem="' + o[1] + '">' + esc(o[0]) + ' → <b>' + TL2(o[1]) + '</b></button>').join('') + '</div>' : '')
+    + (oneriler.length ? '<div class="pa-not" style="margin-top:8px">💡 Önerilen (normal tutarın altında) — indirimli satışta prim indirimle orantılı düşürülür:</div><div class="pa2-oner">' + oneriler.map(o => '<button type="button" class="pa2-cip" data-pa-dzsistem="' + o[1] + '">' + esc(o[0]) + ' → <b>' + TL2(o[1]) + '</b></button>').join('') + '</div>' : '')
     + '<details class="pa2-sc-det"><summary>🛡 SC+ sonradan eklendi (nadir)</summary><div class="pa2-sc"><div class="pa2-sc-b">SC+ sonradan eklendi mi?</div><div class="pa2-tutar"><input class="pa-giris" id="pa-dz-sc" inputmode="decimal" placeholder="SC+ bedeli (KDV dahil)"><button type="button" class="pa2-btn ikincil kucuk" data-pa-dzsc="' + esc(String(sistem)) + '">SC+ primini ekle</button></div><div class="pa-not">Mevcut prime SC+ primi (Ayarlar → Sigorta) eklenir, neden otomatik yazılır; satış rakamları değişmez.</div></div></details>'
     + '<div class="pa2-edit-b" style="margin-top:12px">2 · Bu tutar nasıl sayılsın?</div>'
     + '<label class="pa2-sec"><input type="radio" name="pa-dz-mod" value="brut"' + (mod !== 'kesin' ? ' checked' : '') + '><span><b>Satış primi olarak</b><small>Normal satış primi gibi işlenir; fazla indirim ve verimlilik kuralları yine uygulanır. <i>(Çoğu durumda bunu seçin.)</i></small></span></label>'
@@ -365,7 +350,6 @@ function duzeltilenSatiri(it) {
 function ksfSay() {
   const hepsi = satisListesi(), dz = {}, sn = {}; let nd = 0, ns = 0;
   hepsi.forEach(i => { if (i.d.duzeltme) { nd++; dz[i.k.email] = 1; } else if (!islenmis(i) && i.u.some(z => z[2] >= 2)) { ns++; sn[i.k.email] = 1; } });
-  anlikBekleyen().forEach(x => { const e = String((x.sale && x.sale.user) || '').toLowerCase(); ns++; if (e) sn[e] = 1; });   // V14.20: teslim bekleyen sorunlu satışlar da "Sorunlu" sayısına girer (kişi kartıyla aynı sayı)
   return { n: hepsi.length, nd, ns, dz, sn };
 }
 function ksfBar() {
@@ -459,17 +443,9 @@ function ayTahmin(k, hedefKaydi) {
     return { tahmin, sat, calisGun, izinSay: izin.size, kalanGun };
   } catch (_e) { return { yok: '—' }; }
 }
-async function hedefSurumKontrol() {
-  const b = kopru(), ref = b.doc(b.db, 'meta', 'primHedefler');
-  try { const sn = await b.getDoc(ref); if (sn.exists() && (Number(sn.data().guncelleme) || 0) > hedefSurumT) { hedeflerYuklendi = false; throw new Error('Bu bilgiler başka bir yönetici ya da başka bir ekranda az önce değiştirildi; sizin kaydınız onun düzeltmelerini silmesin diye yapılmadı. Prim ekranında Yenile\'ye basıp işlemi tekrar yapın.'); } }
-  catch (e) { if (e && /başka bir yönetici/.test(String(e.message))) throw e; /* okuma başarısızsa eski davranış: yazmayı dene */ }
-}
 async function hedefDocYaz(hd) {   // meta/primHedefler: hedefler + düzeltmeler + görünüm TEK belgede (her yazış hepsini korur)
-  const b = kopru(), ref = b.doc(b.db, 'meta', 'primHedefler');
-  await hedefSurumKontrol();
-  const t = Date.now();
-  await b.setDoc(ref, kopya({ hedefler: hd || hedefTaslak, duzeltmeler, gorunum: gorunumler, guncelleme: t, guncelleyen: (kullanici() || {}).Email || '' }));
-  hedefSurumT = t;
+  const b = kopru();
+  await b.setDoc(b.doc(b.db, 'meta', 'primHedefler'), kopya({ hedefler: hd || hedefTaslak, duzeltmeler, gorunum: gorunumler, guncelleme: Date.now(), guncelleyen: (kullanici() || {}).Email || '' }));
 }
 const duzeltmeYaz = () => hedefDocYaz();
 const aktifDonem = () => (ozelAcik && ozelBas && ozelBit && ozelBas <= ozelBit ? { bas: ozelBas, bit: ozelBit } : null);
@@ -643,8 +619,8 @@ function bekleyenHtml(q) {   // V14.10: uzun liste varsayılan KAPALI; başlıkt
   const say = (ic.match(/Teslim bekleyen uyarılı satışlar · (\d+)/) || [])[1] || '';
   return '<details class="pa2-det" data-pa-det="bek"' + ((detAcik.has('bek') || q || sorunKisi) ? ' open' : '') + '><summary>🕓 Teslim bekleyen uyarılı satışlar · ' + say + '</summary>' + ic.replace(/<div class="pa2-bek-b">[\s\S]*?<\/small><\/div>/, '<div class="pa2-alt" style="margin:0 0 8px">Satış anında tespit edildi. Teslim edilince prim hesaplanır ve satırlar listeye normal düşer.</div>') + '</details>';
 }
-function bekleyenIc(q, em0) {
-  const em1 = em0 || sorunKisi; let l = anlikBekleyen(); if (em1) l = l.filter(x => String((x.sale && x.sale.user) || '').toLowerCase() === String(em1).toLowerCase()); if (q) l = l.filter(x => P.norm([x.id, musteriAd(x.sale), x.sale.userAd].join(' ')).includes(q));
+function bekleyenIc(q) {
+  let l = anlikBekleyen(); if (sorunKisi) l = l.filter(x => String((x.sale && x.sale.user) || '').toLowerCase() === String(sorunKisi).toLowerCase()); if (q) l = l.filter(x => P.norm([x.id, musteriAd(x.sale), x.sale.userAd].join(' ')).includes(q));
   if (!l.length) return '';
   return '<div class="pa2-bek"><div class="pa2-bek-b">🕓 Teslim bekleyen uyarılı satışlar · ' + l.length + '<small>Satış anında tespit edildi. Teslim edilince prim hesaplanır ve bu satırlar listeye normal satır olarak düşer.</small></div>'
     + l.slice(0, 40).map(x => { const sl = x.sale, s = x.s, ts = sl.ts ? new Date(sl.ts).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
@@ -734,7 +710,7 @@ function destekKart() {
     + '<div class="pa4-chips"><span>Skor <b>' + Math.round(d.skor) + '</b>/100</span><span>%' + Math.round(d.yuzde) + ' oran</span><span>' + (d.anketN ? 'Anket: ' + d.anketN + ' kişi · ' + String(d.anketOrt).replace('.', ',') + '/5' : 'Anket yok') + '</span>' + (d.sinirli ? '<span class="uy">satış ekibi sınırına takıldı</span>' : '') + (d.kaynak === 'varsayilan' ? '<span class="uy">veri yok → nötr skor</span>' : '') + '</div>'
     + '<div class="pa4-gor"><small>Görünüm · kılık kıyafet · düzen</small><div class="pa4-pil">' + [1, 2, 3, 4, 5].map(n => '<button type="button" class="' + (d.gorunum === n ? 'on' : '') + '" data-pa-dgor="' + esc(d.email) + '|' + n + '">' + n + '</button>').join('') + '</div></div>'
     + (d.anketN ? '<div class="pa4-sor">' + P.DESTEK_SORU.map(s => esc(s.ad) + ' <b>' + (d.sorular[s.k] != null ? String(d.sorular[s.k]).replace('.', ',') : '—') + '</b>').join(' · ') + '</div>' : '') + '</div>').join('')
-    + '<p class="pa-not" style="margin-top:8px">Hak ediş = hedefi tanımlı satış ekibinin ortalaması (' + TL(L[0] ? L[0].havuzOrt : 0) + ') × oran; satış ekibinin en düşüğünden düşük, en yükseğinden yüksek olamaz. Anket sonuçları anonimdir. ' + 'Personele <b>Yayınla</b> ile gider.' + '</p></div>';
+    + '<p class="pa-not" style="margin-top:8px">Hak ediş = satış ekibi ortalaması (' + TL(L[0] ? L[0].havuzOrt : 0) + ') × oran; satış ekibinin en düşüğünden düşük, en yükseğinden yüksek olamaz. Anket sonuçları anonimdir. ' + 'Personele <b>Yayınla</b> ile gider.' + '</p></div>';
 }
 function destekAyarHtml(T) {
   const D = T.destek || {};
@@ -830,12 +806,8 @@ function kisiDetay(k) {
     + satir('<b>Hak ediş</b>' + (E.golge ? ' <small>gölge: ' + TL2(k.golgeHakEdis) + '</small>' : ''), TL2(k.hakEdis), ' son') + '</div>'
     + gorunumKutusu(k) + '<div class="pa2-bolum k">Satışlar <small>· kişinin indirimi ' + PY(k.indirimOrani) + ' · ekip ' + PY(k.ekipIndirimOrani) + '</small></div>';
   const kl = k.kalemler.map(x => ({ x, d: x.d, sale: satisBul(x.saleNo), u: sorunlar(x, k) }));
-  const acikMi = r => !r.d.duzeltme && !gorulduMu({ x: r.x, d: r.d, u: r.u }) && r.u.some(z => z[2] >= 2), onc = r => acikMi(r) ? 0 : r.d.duzeltme ? 1 : 2;
-  kl.sort((a, b) => onc(a) - onc(b));   // V14.20: sorunlu (kontrol bekleyen) satışlar her zaman üstte, sonra düzeltilenler
-  try { const bk = bekleyenIc('', k.email); if (bk && ksFiltre !== 'dz') h += '<div class="pa2-snust">' + bk + '</div>'; } catch (_e) { /* yoksay */ }
-  h += kl.filter(r => ksFiltre === 'dz' ? r.d.duzeltme : ksFiltre === 'sn' ? (!r.d.duzeltme && r.u.some(z => z[2] >= 2)) : true).map(({ x, d, sale, u }) => { const dz = d.duzeltme, acik0 = acikMi({ x, d, u }), cls = dz ? ' dzl' : acik0 ? ' sn' : u.some(z => z[2] >= 2) ? ' gor' : '';
+  h += kl.filter(r => ksFiltre === 'dz' ? r.d.duzeltme : ksFiltre === 'sn' ? (!r.d.duzeltme && r.u.some(z => z[2] >= 2)) : true).map(({ x, d, sale, u }) => { const dz = d.duzeltme, cls = dz ? ' dzl' : u.some(z => z[2] >= 2) ? ' sn' : '';
     return '<div class="pa2-mini' + cls + '"><div><b>' + esc(x.saleNo) + '</b><small>' + esc(musteriAd(sale) || '—') + ' · ' + new Date(x.t).toLocaleDateString('tr-TR') + '</small>'
-      + (acik0 ? '<div class="pa2-snband"><span>🔴 KONTROL BEKLİYOR</span><b>Primi inceleyin: düzeltin ya da sorun yoksa onaylayın</b></div>' : (!dz && cls === ' gor' ? '<div class="pa2-gorband">✓ Kontrol edildi · sorun yok</div>' : ''))
       + (dz ? '<div class="pa2-dzband"><span>✎ PRİM DÜZELTİLDİ</span><b>' + esc(dz.neden || 'Neden yazılmadı') + '</b><small>' + esc(String(dz.u || '').split('@')[0]) + (dz.t ? ' · ' + new Date(dz.t).toLocaleDateString('tr-TR') : '') + '</small></div>' : '')
       + (x.devir ? '<div class="pa2-rozetler"><span class="pa2-devirr">👤 Devredildi · ilk satıcı ' + esc(x.devir.eski || '—') + '</span></div>' : '')
       + (u.length ? '<div class="pa2-rozetler">' + u.filter(z => !(dz && /düzelt/i.test(String(z[1] || z[2] || '')))).map(rozetHtml).join('') + '</div>' : '') + (kisiAcik === x.saleNo ? devirPaneli(x, sale, k) : '') + '</div>'
@@ -1920,7 +1892,6 @@ async function ayarKaydet() {
       if (etki) satirlar.push('📊 ' + P.ayAdi(ay) + ' satışları (' + etki.satisSayisi + ') bu ayarla hesaplansaydı toplam hak ediş ' + TL(etki.eski) + ' → ' + TL(etki.yeni) + ' (' + (etki.yuzde > 0 ? '+' : '') + PY(etki.yuzde) + ').' + (etki.kisiler.length ? '\nEn çok etkilenen: ' + etki.kisiler.slice(0, 3).map(x => x.ad + ' ' + TL(x.eski) + ' → ' + TL(x.yeni)).join(' · ') : ''));
       if (!(await onay('🛡 Prim Sigortası: kaydetmeden önce kontrol edin\n\n' + satirlar.join('\n\n') + '\n\nYine de kaydedilsin mi?'))) { mesaj = 'Kaydedilmedi; ayarları gözden geçirebilirsiniz.'; return (yeniden(), enUste()); }
     }
-    await hedefSurumKontrol();   // V14.17: çakışma varsa ayarlar da yarım yazılmasın
     await ayarKaydetBelge(t);
     const hd = {}; const emails = new Set([...Object.keys(hedefTaslak)]);
     emails.forEach(em => { const x = hedefTaslak[em] || {}, tut = sayi(x.tutar), ak = {}; Object.keys(x.aylik || {}).forEach(a => { const v = sayi(x.aylik[a]); if (v > 0) ak[a] = v; }); const iz = {}; Object.keys(x.izin || {}).forEach(a => { const v = String(x.izin[a] || '').trim(); if (v && a >= ay) iz[a] = v.slice(0, 60); }); const hzk = (Array.isArray(x.haftaIzin) ? x.haftaIzin : []).filter(d0 => d0 >= 0 && d0 <= 6); if (tut > 0 || Object.keys(ak).length || Object.keys(iz).length || hzk.length) hd[em.toLowerCase()] = { ad: x.ad || em, tutar: tut, ...(hzk.length ? { haftaIzin: hzk } : {}), ...(Object.keys(ak).length ? { aylik: ak } : {}), ...(Object.keys(iz).length ? { izin: iz } : {}) }; });
@@ -2350,14 +2321,14 @@ function ozetKur() {
   d.addEventListener('click', e => { const b = e.target.closest('[data-oz13-git]'); if (b) ozetGit(b.getAttribute('data-oz13-git')); });
   document.addEventListener('click', e => { const b = e.target.closest('.tab-btn[data-tab]'); if (!b) return; if (b.dataset.tab === 'urunler') { ozetKapali = !!(document.body.classList.contains('oz13-ac')); setTimeout(ozetGorunum, 30); } else setTimeout(ozetGorunum, 30); }, true);
   document.addEventListener('input', e => { if (e.target && e.target.id === 'search') { if (e.target.value.trim()) ozetKapali = false; ozetGorunum(); } });
-  setInterval(() => { try { const ap0 = document.getElementById('app-content'); if (document.hidden || !ap0 || ap0.style.display === 'none') return; ozetGorunum(); } catch (_e) { /* yoksay */ } }, 3000);   // V14.20: çıkış yapılmışken/sekme gizliyken çalışmaz
-  anlikBaslat(); ayarYukle(false).then(ozetGorunum).catch(() => {}); ozetSonucYukle(false); setInterval(() => { const ap1 = document.getElementById('app-content'); if (!document.hidden && ap1 && ap1.style.display !== 'none' && document.body.classList.contains('oz13-ac')) ozetSonucYukle(false); }, 600000); ozetGorunum();
+  setInterval(ozetGorunum, 700);
+  anlikBaslat(); ayarYukle(false).then(ozetGorunum).catch(() => {}); ozetSonucYukle(false); setInterval(() => { if (document.body.classList.contains('oz13-ac')) ozetSonucYukle(false); }, 600000); ozetGorunum();
 }
 let ozetKurZ = null, ozetKurAralik = 2000;
 function ozetKurTik() { try { ozetKur(); if (ozetKurulu) { clearInterval(ozetKurZ); return; } const ap = document.getElementById('app-content'); if (ap && ap.style.display !== 'none' && !yonetici() && ozetKurAralik < 20000) { ozetKurAralik = 20000; clearInterval(ozetKurZ); ozetKurZ = setInterval(ozetKurTik, ozetKurAralik); } } catch (_e) { /* yoksay */ } }
 ozetKurZ = setInterval(ozetKurTik, ozetKurAralik);   // V14.10: kurulunca yoklama durur; personelde 2 sn yerine 20 sn (yönetici girişi yine yakalanır)
 
-W.PrimAdmin = { satisDamga: sl => { try { return P.damgaGecerli(sl.prim) || P.damga(sl, ayar(), urunBul); } catch (_e) { return null; } }, ozetGit, anlikTara, xlsxIndir, otoYayin, arkaPlan, ac, yenile: () => { taslak = null; return ac(modu); }, versiyon: 'V14.18' };
+W.PrimAdmin = { ozetGit, anlikTara, xlsxIndir, otoYayin, arkaPlan, ac, yenile: () => { taslak = null; return ac(modu); }, versiyon: 'V14.10' };
 
 // ── V12.7: Premium admin teması (tüm admin paneli) ───────────────────────────
 (function premiumTema() {
@@ -2388,7 +2359,6 @@ W.PrimAdmin = { satisDamga: sl => { try { return P.damgaGecerli(sl.prim) || P.da
 #admin-modal .stat-card-clickable{transition:transform .15s,box-shadow .15s}
 #admin-modal .stat-card-clickable:hover{transform:translateY(-2px);box-shadow:0 2px 4px rgba(20,22,28,.05),0 12px 28px rgba(20,22,28,.12)}
 #admin-modal .pa2-fil-ara{display:flex;gap:8px;margin:8px 0}#admin-modal .pa2-fil-ara select{flex:1;min-width:0}
-#admin-modal .pa2-karar{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding:12px 14px;border-radius:14px;background:linear-gradient(135deg,#fffbeb,#fef3c7);border:1px solid #fcd34d;color:#78350f;font-size:.8rem}#admin-modal .pa2-karar b{font-size:.9rem}#admin-modal .pa2-karar .pa2-btn{align-self:flex-start}
 #admin-modal .pa2-oner{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}#admin-modal .pa2-oner button{font-size:.72rem}#admin-modal .pa2-dzhata{background:#fee2e2;color:#991b1b;border-radius:12px;padding:9px 12px;margin-top:10px;font-size:.78rem;font-weight:600}
 #admin-modal .pa2-sat{position:relative;background:var(--pr-card);border:1px solid var(--pr-line);border-radius:18px;box-shadow:var(--pr-sh);padding:14px 14px 12px 18px;overflow:hidden;margin-bottom:10px}
 #admin-modal .pa2-sh{background:linear-gradient(135deg,var(--pr-ink) 0%,var(--pr-ink2) 100%);color:#fff;border-radius:22px;padding:16px 16px 12px;margin-bottom:12px;box-shadow:var(--pr-sh);border:1px solid rgba(201,162,75,.35)}
@@ -2414,7 +2384,6 @@ W.PrimAdmin = { satisDamga: sl => { try { return P.damgaGecerli(sl.prim) || P.da
 #admin-modal .pa2-mini::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:#cbd5e1}
 #admin-modal .pa2-mini.dzl{background:linear-gradient(135deg,#f5f3ff 0%,#fff 70%);border-color:#c4b5fd;box-shadow:0 6px 18px rgba(109,40,217,.12)}#admin-modal .pa2-mini.dzl::before{background:linear-gradient(#a78bfa,#6d28d9)}
 #admin-modal .pa2-mini.sn{background:linear-gradient(135deg,#fff5f5 0%,#fff 70%);border-color:#fecaca}#admin-modal .pa2-mini.sn::before{background:linear-gradient(#f87171,#dc2626)}
-#admin-modal .pa2-snband{margin:8px 0 2px;padding:8px 10px;border-radius:12px;background:#fee2e2;color:#7f1d1d}#admin-modal .pa2-snband span{display:block;font-size:.6rem;font-weight:800;letter-spacing:.08em;color:#b91c1c}#admin-modal .pa2-snband b{display:block;font-size:.78rem;margin-top:2px}#admin-modal .pa2-gorband{margin:8px 0 2px;padding:5px 10px;border-radius:10px;background:#dcfce7;color:#14532d;font-size:.7rem;font-weight:700;display:inline-block}#admin-modal .pa2-mini.gor{border-color:#bbf7d0}#admin-modal .pa2-mini.gor::before{background:#22c55e}#admin-modal .pa2-snust{margin:0 0 12px;padding:10px;border-radius:16px;background:#fff1f2;border:1px solid #fecaca;flex-basis:100%}
 #admin-modal .pa2-dzband{margin:8px 0 2px;padding:8px 10px;border-radius:12px;background:#ede9fe;color:#4c1d95;overflow-wrap:anywhere}#admin-modal .pa2-dzband span{display:block;font-size:.6rem;font-weight:800;letter-spacing:.08em;color:#6d28d9}#admin-modal .pa2-dzband b{display:block;font-size:.8rem;margin-top:2px}#admin-modal .pa2-dzband small{display:block;font-size:.66rem;opacity:.75;margin-top:1px}
 #admin-modal .pa2-yeniprim{font-style:normal;font-weight:800;color:#6d28d9;background:#ede9fe;border-radius:8px;padding:1px 7px}
 #admin-modal .pa2-ksf.top{position:sticky;top:0;z-index:6;margin:0 0 10px;padding:8px 2px;background:linear-gradient(var(--pr-bg,#f6f6f8) 78%,rgba(246,246,248,0));gap:8px}
