@@ -485,6 +485,10 @@ td > .sig-rozet{display:table;margin-bottom:3px}
 .ct-sepet tr.discount-row .t-v{color:#16a34a}
 }
 </style>
+<style id="rozet-v1427">
+/* V14.27: alt çubuk bildirim rozetleri mavi → sarı (boyut, konum, kenar boşluğu aynı kalır) */
+.bottom-tab-bar .hdr-btn-badge,.bottom-tab-bar #tab-cart-badge,.bottom-tab-bar .svk-tabrozet,.bottom-tab-bar #admin-nokta,.bottom-tab-bar #siparis-nav-badge,.bottom-tab-bar #prop-badge{background:linear-gradient(180deg,#fde68a 0%,#fbbf24 100%)!important;color:#3a2a00!important;box-shadow:0 1px 6px rgba(251,191,36,.45)!important}
+</style>
 <style id="dock-v146">
 #siparis-nav-badge{background:#2563eb!important;color:#fff!important}
 .bottom-tab-bar #tab-btn-prim .tab-label{white-space:nowrap}
@@ -1215,6 +1219,7 @@ body.pm-birlesik #tab-btn-mystats{display:none!important}
         </div>
       </div>
       <div style="display:flex;gap:8px;align-items:center">
+        <button type="button" class="admin-refresh-btn haptic-btn" id="admin-rapor-btn" onclick="fiyatRaporuAc()" title="Fiyat raporu (Excel)" style="width:auto;padding:0 10px;font-size:.72rem">💹 Fiyat raporu</button>
         <button type="button" class="admin-refresh-btn haptic-btn" id="admin-stok-btn" onclick="toggleZeroStock()" style="width:auto;padding:0 10px;font-size:.72rem">📦 Sıfır stok: gizli</button>
         <button class="admin-refresh-btn haptic-btn" id="admin-refresh-btn" onclick="refreshAdminPanel()" title="Güncel veriyi getir">
           <span class="prop-refresh-icon-wrap">
@@ -1478,14 +1483,14 @@ body.pm-birlesik #tab-btn-mystats{display:none!important}
   </div>
 </div>
 
-<script type="module" src="app.js?v=V14.27-20270102-1100"></script>
-<script type="module" src="sevkiyat.js?v=V14.27-20270102-1100"></script>
-<script type="module" src="gonderim.js?v=V14.27-20270102-1100"></script>
-<script type="module" src="prim-personel.js?v=V14.27-20270102-1100"></script>
-<script type="module" src="prim-admin.js?v=V14.27-20270102-1100"></script>
-<script type="module" src="analiz.js?v=V14.27-20270102-1100"></script>
-<script type="module" src="teklifler.js?v=V14.27-20270102-1100"></script>
-<script type="module" src="performans.js?v=V14.27-20270102-1100"></script>
+<script type="module" src="app.js?v=V14.27-20270102-1415"></script>
+<script type="module" src="sevkiyat.js?v=V14.27-20270102-1415"></script>
+<script type="module" src="gonderim.js?v=V14.27-20270102-1415"></script>
+<script type="module" src="prim-personel.js?v=V14.27-20270102-1415"></script>
+<script type="module" src="prim-admin.js?v=V14.27-20270102-1415"></script>
+<script type="module" src="analiz.js?v=V14.27-20270102-1415"></script>
+<script type="module" src="teklifler.js?v=V14.27-20270102-1415"></script>
+<script type="module" src="performans.js?v=V14.27-20270102-1415"></script>
 
 <!-- ═══════ MYSTATS MODAL ═══════ -->
 <div id="mystats-modal" class="modal-overlay" style="display:none">

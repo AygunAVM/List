@@ -1145,7 +1145,7 @@ export function destekAciklamaEkle(aciklama, kod, liste, sayac, gun) {
     if (destekDurum(liste, d, sayac, gun) !== 'aktif') continue;
     gor.add(d.id + d.kod);
     const kal = destekKalan(liste, d.id, sayac), lim = destekLimit(liste, d.id);
-    ek.push(d.grup + ' ' + (d.tur === 'marka' ? '-' : '') + dsK(d.tutar) + (lim > 0 ? ' kalan ' + kal + '/' + lim : '') + (d.bit ? ' [' + dsGGAAYY(d.bit) + ']' : '') + (d.tur === 'marka' ? '⎇' : '⌗'));
+    ek.push(d.grup + (tamMi(d) ? ' ⟦tam⟧ ' : ' ') + (d.tur === 'marka' ? '-' : '') + dsK(d.tutar) + (lim > 0 ? ' kalan ' + kal + '/' + lim : '') + (d.bit ? ' [' + dsGGAAYY(d.bit) + ']' : '') + (d.tur === 'marka' ? '⎇' : '⌗'));
   }
   if (!ek.length) return aciklama;
   const a = String(aciklama || '').trim();

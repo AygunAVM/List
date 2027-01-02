@@ -270,7 +270,7 @@ _auth.authStateReady().then(() => {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V14.27-20270102-1100';
+const APP_BUILD_VERSION = 'V14.27-20270102-1415';
 window.APP_BUILD = APP_BUILD_VERSION;
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
@@ -2572,7 +2572,7 @@ function destekUygula(deneme) {
   try {
     _destekListe = D.destekListe(); window._odemeListeGlobal = D.odemeListe ? D.odemeListe() : [];
     window._destekListeGlobal = _destekListe; window._destekSayacGlobal = _destekSayac;
-    window._tamIdSet = D.tamMi && D.tamAyar && D.tamAyar().aktif ? new Set(_destekListe.filter(D.tamMi).map(d => d.grup)) : new Set();   // V14.25
+    window._tamIdSet = D.tamMi ? new Set(_destekListe.filter(D.tamMi).map(d => d.grup)) : new Set();   // V14.27: açık/kapalı fark etmez — koşullu kimlikler HER ZAMAN koşullu bilinir (kapalıyken tam kampanya etkisizdir)
     const gun = D.bugun(); let degisti = false;
     (allProducts || []).forEach(it => {
       const kk = Object.keys(it).find(k => norm(k) === 'kod') || 'kod', dk = Object.keys(it).find(k => norm(k) === 'aciklama') || 'Aciklama';   // ürün alanları Kod/Aciklama (büyük harfli) olabilir
@@ -4212,7 +4212,8 @@ function _buildCampObj(metin, tip) {
   if (tip === 'bagimsiz') {
     const tutar = _extractTutar(metin);
     // Rol ve eşik yeni formattan çek (ör: "7T Mx Kr -8k (1/A)")
-    const tamF = !!(typeof window !== 'undefined' && window._tamIdSet && window._tamIdSet.has(String(metin).trim().split(/\s+/)[0].toUpperCase()));   // V14.25: Tamamlayıcı Fırsat (koşullu ⌗)
+    const tamM = /⟦tam⟧/.test(metin); if (tamM) metin = String(metin).replace(/\s*⟦tam⟧\s*/g, ' ').trim();   // V14.27: metin kendini koşullu olarak tanıtır (sepet satırı eski/bayat olsa da koşulsuz sayılmaz)
+    const tamF = tamM || !!(typeof window !== 'undefined' && window._tamIdSet && window._tamIdSet.has(String(metin).trim().split(/\s+/)[0].toUpperCase()));   // V14.25: Tamamlayıcı Fırsat (koşullu ⌗)
     if (tamF) return { metin, tutar, tip: 'bagimsiz', grup: 'BAGIMSIZ', esik: 1, rol: 'ANY', sonTarih, tam: true, tamId: String(metin).trim().split(/\s+/)[0].toUpperCase() };
     const yeniF = metin.match(/^([A-ZÇŞĞÜÖİa-zçşğüöı0-9_+&\s]+?)\s+[-–]?\s*[\d.,]+[kK]?\s*\((\d+)\/([A-Z])\)/i);
     if (yeniF) {
@@ -4660,6 +4661,7 @@ document.addEventListener('click', function (e) {
 // BILGI (✦): indirim yok
 function recalculateAllGroupCampaigns() {
   sigortaSenkron();   // V11.89
+  if (typeof _tamSenkron === 'function') _tamSenkron();   // V14.27: sepet satırı kampanya metnini ekleme anında kopyalar; Tamamlayıcı Fırsat sonradan yüklendiyse/eskiyse satırı canlı veriyle eşitle
   // Kampanya kaynaklı indirim (_campDisc) sıfırla; manuel indirim korunur
   // Proje fiyatı (_projeNakit) da sıfırla
   // ✅ Rev 9.2: eskiden bu blok `item._campaigns` dolu olmasını şart koşuyordu.
@@ -4940,11 +4942,11 @@ function tamamlayiciUygula() {
     const r = D.tamDegerlendir(kal, bi, def, kullanilan), pay = Number(camp.tutar) || Number(def.tutar) || 0;
     item._tamDurum = { id: camp.tamId, durum: r.acik ? 'acik' : 'kilitli', eslikToplam: r.toplam, eslikMin: r.min, eksik: r.eksik, destekTL: r.acik ? pay : 0, eslikKod: r.idx.map(i => String(basket[i].kod)) };
     const onceki = kal[bi].net;
-    if (!r.acik) { item._tamKilitli = true; ipucu.push({ acik: false, urun: item.urun || item.kod, simdi: onceki, sonra: Math.max(0, onceki - pay), eksik: r.eksik || r.min, gam: def.eslikGam }); return; }
+    if (!r.acik) { item._tamKilitli = true; ipucu.push({ acik: false, bi, urun: item.urun || item.kod, simdi: onceki, sonra: Math.max(0, onceki - pay), eksik: r.eksik || r.min, gam: def.eslikGam }); return; }
     r.idx.forEach(i => { kullanilan.add(i); basket[i]._tamEslik = true; });
     if (pay > 0) { item.itemDisc = (item.itemDisc || 0) + pay; item._campDisc = (item._campDisc || 0) + pay; kal[bi].net = Math.max(0, kal[bi].net - pay); }
     if (!item._pendingGroups) item._pendingGroups = {}; item._pendingGroups['BAGIMSIZ'] = false;
-    ipucu.push({ acik: true, urun: item.urun || item.kod, pay });
+    ipucu.push({ acik: true, bi, urun: item.urun || item.kod, pay });
   });
   tamIpucuYaz(ipucu);
 }
@@ -4970,17 +4972,231 @@ function tamGolgeHesapla() {   // özellik kapalıyken: koşullu satırı olan a
     item._tamGolge = { id: def.grup, durum: r.acik ? 'acik' : 'kilitli', eslikToplam: r.toplam, eslikMin: r.min, destekTL: r.acik ? (Number(def.tutar) || 0) : 0, eslikKod: r.acik ? r.idx.map(i => String(basket[i].kod)) : [] };
   });
 }
-function tamIpucuYaz(liste) {   // personele görünen kısa yönlendirme ("puan/prim" geçmez)
+function tamIpucuYaz(liste) {   // personele görünen kısa yönlendirme ("puan/prim" geçmez) — V14.27 premium kart
   try {
     const alan = document.getElementById('cart-table-area'); let el = document.getElementById('tam-ipucu');
     if (!alan || !liste.length) { if (el) el.remove(); return; }
-    if (!el) { el = document.createElement('div'); el.id = 'tam-ipucu'; el.style.cssText = 'margin:8px 0;display:flex;flex-direction:column;gap:6px'; alan.insertAdjacentElement('afterend', el); }
+    _tamSheetCss();
+    if (!el) { el = document.createElement('div'); el.id = 'tam-ipucu'; alan.insertAdjacentElement('afterend', el); }
     const f = v => Math.round(v).toLocaleString('tr-TR') + ' ₺';
     el.innerHTML = liste.map(x => x.acik
-      ? '<div style="padding:9px 12px;border-radius:12px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:.78rem;font-weight:700">Tamamlayıcı Fırsat açıldı ✅ −' + f(x.pay) + '</div>'
-      : '<div style="padding:9px 12px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:.78rem;line-height:1.4"><b>🔒 Tamamlayıcı Fırsat</b><br>' + _esc(String(x.urun).slice(0, 40)) + ' ' + f(x.simdi) + ' → <b>' + f(x.sonra) + '</b> olur: yanına <b>' + f(x.eksik) + '</b>\'lik aksesuar daha ekle.<br><span style="opacity:.75;font-size:.7rem">' + _esc((x.gam || []).join(' · ')) + '</span></div>').join('');
+      ? '<div class="tam-kart tam-acik"><span class="tam-kart-ik">✅</span><div class="tam-kart-g"><b>Tamamlayıcı Fırsat açıldı</b><span>' + _esc(String(x.urun).slice(0, 40)) + ' için <b>−' + f(x.pay) + '</b> uygulandı</span></div></div>'
+      : '<div class="tam-kart tam-kilit"><span class="tam-kart-ik">🔒</span><div class="tam-kart-g"><b>Tamamlayıcı Fırsat</b><span>' + _esc(String(x.urun).slice(0, 40)) + ' <s>' + f(x.simdi) + '</s> → <b class="tam-yeni">' + f(x.sonra) + '</b> olur. Yanına <b>' + f(x.eksik) + '</b>\'lik aksesuar daha ekle.</span></div><button type="button" class="tam-gor" onclick="tamEslikAc(' + x.bi + ')">🔎 Ürünleri gör</button></div>'
+    ).join('');
   } catch (_e) { /* görünüm süsü */ }
 }
+
+// ═══ V14.27 — Tamamlayıcı Fırsat: sepet satırı ↔ canlı destek verisi eşitleme ═══
+// Sepet satırı kampanya metnini ürün EKLENİRKEN kopyalar. Destek verisi/ayar sonradan yüklendiyse ya da satır eski oturumdan geldiyse
+// Tamamlayıcı Fırsat satırda hiç yoktu (ya da koşulsuz ayrışmıştı) → "bazen geliyor bazen gelmiyor". Her hesapta canlı veriyle eşitlenir.
+function _tamSenkron() {
+  try {
+    const D = window.Prim; if (!D || !D.tamMi || !D.destekAciklamaEkle || !D.tamAyar) return;
+    const L = window._destekListeGlobal || [], S = window._destekSayacGlobal || {}, gun = D.bugun();
+    const tumTam = L.filter(D.tamMi), aktif = !!D.tamAyar().aktif, idSet = new Set(tumTam.map(d => d.grup));
+    if (!tumTam.length) return;
+    window._tamIdSet = idSet;   // ayrıştırıcı ile eşit tut
+    basket.forEach(item => {
+      if (!item || item._sigorta || item._hizmet || !item.kod) return;
+      let degisti = false;
+      if (aktif) {
+        const ekle = [];
+        tumTam.filter(d => String(d.kod) === String(item.kod)).forEach(d => {
+          const re = new RegExp('(^|[\\s⎇⌗✦❖])' + String(d.grup).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s');
+          if (re.test(String(item.aciklama || ''))) return;
+          const seg = D.destekAciklamaEkle('', item.kod, [d], S, gun); if (seg) ekle.push(seg);
+        });
+        if (ekle.length) { const a0 = String(item.aciklama || '').trim(); item.aciklama = (!a0 || a0 === '-') ? ekle.join(' ') : a0 + ' ' + ekle.join(' '); degisti = true; }
+      }
+      if (item._campaigns && item._campaigns.some(c => c && c.tip === 'bagimsiz' && !c.tam && idSet.has(String(c.metin).trim().split(/\s+/)[0].toUpperCase()))) degisti = true;   // eski ayrıştırma (koşulsuz) → yeniden ayrıştır
+      if (degisti) item._campaigns = parseCampaigns(item.aciklama || '');
+    });
+  } catch (e) { console.warn('tam senkron:', e && e.message); }
+}
+
+// ═══ V14.27 — Tamamlayıcı Fırsat: 🔎 geçerli ürünler sayfası ═══
+function _tamNorm(v) { return String(v == null ? '' : v).toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ç/g, 'c').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/[^a-z0-9]/g, ''); }
+function _tamSheetCss() {
+  if (document.getElementById('tam-sheet-css')) return;
+  const s = document.createElement('style'); s.id = 'tam-sheet-css';
+  s.textContent = `
+  #tam-ipucu{margin:10px 12px;display:flex;flex-direction:column;gap:8px}
+  .tam-kart{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;border:1px solid #bfdbfe;background:linear-gradient(135deg,#eff6ff,#f8fafc);box-shadow:0 2px 14px rgba(30,64,175,.08);font-size:.78rem;line-height:1.4;color:#1e3a8a}
+  .tam-kart.tam-acik{border-color:#a7f3d0;background:linear-gradient(135deg,#ecfdf5,#f0fdfa);color:#065f46;box-shadow:0 2px 14px rgba(16,185,129,.12)}
+  .tam-kart-ik{font-size:1.25rem;flex-shrink:0}
+  .tam-kart-g{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+  .tam-kart-g b:first-child{font-size:.84rem;letter-spacing:.01em}
+  .tam-kart .tam-yeni{color:#047857}
+  .tam-gor{flex-shrink:0;border:0;cursor:pointer;padding:9px 13px;border-radius:12px;font:inherit;font-weight:800;font-size:.72rem;color:#fff;background:linear-gradient(135deg,#0f172a,#1e293b);box-shadow:0 4px 12px rgba(15,23,42,.28);transition:transform .15s}
+  .tam-gor:active{transform:scale(.95)}
+  .tam-ov{position:fixed;inset:0;z-index:100050;background:rgba(15,23,42,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);display:flex;align-items:flex-end;justify-content:center;animation:tamFade .18s ease}
+  .tam-sh{width:100%;max-width:560px;max-height:88dvh;display:flex;flex-direction:column;background:#fff;border-radius:28px 28px 0 0;box-shadow:0 -14px 50px rgba(15,23,42,.38);overflow:hidden;animation:tamUp .28s cubic-bezier(.22,1,.36,1)}
+  .tam-hd{position:relative;background:linear-gradient(135deg,#0f172a,#1e293b 70%,#334155);color:#fff;padding:18px 18px 16px;display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .tam-hd::before{content:"";position:absolute;top:7px;left:50%;width:42px;height:4px;margin-left:-21px;border-radius:9px;background:rgba(255,255,255,.28)}
+  .tam-t{font-size:1.02rem;font-weight:800;letter-spacing:.01em;margin-top:6px}
+  .tam-s{font-size:.74rem;opacity:.75;margin-top:3px}
+  .tam-x{flex-shrink:0;width:34px;height:34px;border-radius:50%;border:0;cursor:pointer;background:rgba(255,255,255,.12);color:#fff;font-size:.95rem;margin-top:4px}
+  .tam-pr{padding:14px 18px 12px;border-bottom:1px solid #eef2f7;background:#fff}
+  .tam-pr-y{display:flex;justify-content:space-between;font-size:.76rem;font-weight:700;color:#334155;margin-bottom:8px}
+  .tam-pr-b{height:9px;border-radius:99px;background:#e2e8f0;overflow:hidden}
+  .tam-pr-b i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#fbbf24,#f59e0b);transition:width .35s cubic-bezier(.22,1,.36,1)}
+  .tam-pr.tam-ok .tam-pr-b i{background:linear-gradient(90deg,#34d399,#10b981)}
+  .tam-pr-n{font-size:.72rem;color:#64748b;margin-top:8px}
+  .tam-pr.tam-ok .tam-pr-n{color:#047857;font-weight:700}
+  .tam-ch{display:flex;gap:8px;overflow-x:auto;padding:12px 18px;scrollbar-width:none;border-bottom:1px solid #eef2f7;background:#fafbfc}
+  .tam-ch::-webkit-scrollbar{display:none}
+  .tam-chip{flex-shrink:0;border:1px solid #e2e8f0;background:#fff;color:#475569;border-radius:99px;padding:7px 13px;font:inherit;font-size:.72rem;font-weight:700;cursor:pointer;transition:all .15s;white-space:nowrap}
+  .tam-chip b{margin-left:5px;font-size:.62rem;opacity:.65}
+  .tam-chip.on{background:#0f172a;color:#fff;border-color:#0f172a;box-shadow:0 3px 10px rgba(15,23,42,.25)}
+  .tam-ls{flex:1;overflow-y:auto;padding:8px 14px 22px;-webkit-overflow-scrolling:touch}
+  .tam-u{display:flex;align-items:center;gap:12px;padding:12px 6px;border-bottom:1px solid #f1f5f9}
+  .tam-u:last-child{border-bottom:0}
+  .tam-ui{flex:1;min-width:0}
+  .tam-un{font-size:.84rem;font-weight:700;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tam-um{font-size:.7rem;color:#64748b;margin-top:2px;display:flex;gap:8px;align-items:center}
+  .tam-up{font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums}
+  .tam-ek{flex-shrink:0;border:0;cursor:pointer;min-width:84px;padding:9px 12px;border-radius:12px;font:inherit;font-size:.74rem;font-weight:800;color:#fff;background:linear-gradient(135deg,#10b981,#059669);box-shadow:0 4px 12px rgba(5,150,105,.32);transition:transform .15s}
+  .tam-ek:active{transform:scale(.94)}
+  .tam-ek.var{background:#e2e8f0;color:#475569;box-shadow:none;cursor:default}
+  .tam-bos{padding:34px 10px;text-align:center;color:#64748b;font-size:.8rem}
+  @keyframes tamFade{from{opacity:0}to{opacity:1}}
+  @keyframes tamUp{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}`;
+  document.head.appendChild(s);
+}
+let _tamSheetIdx = -1, _tamSheetGam = '';
+function _tamDef(item) {
+  const D = window.Prim; if (!D || !D.tamMi || !item) return null;
+  const cs = item._campaigns || [], c = cs.find(x => x && x.tam);
+  return (window._destekListeGlobal || []).find(d => D.tamMi(d) && String(d.kod) === String(item.kod) && (!c || d.grup === c.tamId)) || null;
+}
+function tamEslikAc(idx, gam) {
+  try {
+    const item = basket[idx]; if (!item) return;
+    const def = _tamDef(item); if (!def) { showToast('Bu ürün için Tamamlayıcı Fırsat tanımı bulunamadı.', 'info'); return; }
+    _tamSheetCss(); _tamSheetIdx = idx; if (gam !== undefined) _tamSheetGam = gam;
+    const gamlar = new Map(); (def.eslikGam || []).forEach(g => { const k = _tamNorm(g); if (k && !gamlar.has(k)) gamlar.set(k, { ad: g, urunler: [] }); });
+    const sepKod = new Set(basket.map(b => String(b.kod)));
+    allProducts.forEach((p, i) => {
+      const keys = Object.keys(p), gk = keys.find(k => norm(k).includes('gam')) || '', uk = keys.find(k => norm(k) === 'urun') || '';
+      const g = gamlar.get(_tamNorm(p[gk])); if (!g) return;
+      const nakit = parseFloat(p.Nakit) || 0, stok = Number(p.Stok) || 0, kod = String(p.Kod ?? '');
+      if (!(nakit > 0) || stok <= 0 || kod === String(item.kod)) return;
+      g.urunler.push({ i, ad: String(p[uk] || ''), nakit, stok, kod, sepette: sepKod.has(kod) });
+    });
+    const dolu = [...gamlar.values()].filter(g => g.urunler.length);
+    dolu.forEach(g => g.urunler.sort((x, y) => x.nakit - y.nakit));
+    if (!dolu.some(g => g.ad === _tamSheetGam) && _tamSheetGam !== '*') _tamSheetGam = dolu.length ? dolu[0].ad : '*';
+    const goster = _tamSheetGam === '*' ? dolu.flatMap(g => g.urunler.map(u => ({ ...u, gam: g.ad }))).sort((x, y) => x.nakit - y.nakit).slice(0, 60)
+      : ((dolu.find(g => g.ad === _tamSheetGam) || { urunler: [] }).urunler.slice(0, 60).map(u => ({ ...u, gam: _tamSheetGam })));
+    const td = item._tamDurum || {}, min = Number(def.eslikMin) || 0, top = Number(td.eslikToplam) || 0, ok = td.durum === 'acik';
+    const yuz = min > 0 ? Math.max(0, Math.min(100, Math.round(top / min * 100))) : (ok ? 100 : 0);
+    const f = v => Math.round(v).toLocaleString('tr-TR') + ' ₺', pay = Number(def.tutar) || 0;
+    let ov = document.getElementById('tam-sheet'); if (!ov) { ov = document.createElement('div'); ov.id = 'tam-sheet'; ov.className = 'tam-ov'; ov.addEventListener('click', e => { if (e.target === ov) tamEslikKapat(); }); document.body.appendChild(ov); }
+    const liste = goster.length ? goster.map(u => '<div class="tam-u"><div class="tam-ui"><div class="tam-un">' + _esc(u.ad) + '</div><div class="tam-um"><span class="tam-up">' + f(u.nakit) + '</span><span>' + _esc(u.gam) + '</span><span>Stok ' + u.stok + '</span></div></div>' + (u.sepette ? '<button type="button" class="tam-ek var" disabled>✓ Sepette</button>' : '<button type="button" class="tam-ek" onclick="tamEslikEkle(' + u.i + ')">＋ Ekle</button>') + '</div>').join('') : '<div class="tam-bos">Bu gamda stokta ürün görünmüyor.</div>';
+    ov.innerHTML = '<div class="tam-sh" role="dialog" aria-label="Tamamlayıcı Fırsat"><div class="tam-hd"><div><div class="tam-t">Tamamlayıcı Fırsat</div><div class="tam-s">' + _esc(String(item.urun || item.kod).slice(0, 44)) + ' · −' + f(pay) + '</div></div><button type="button" class="tam-x" aria-label="Kapat" onclick="tamEslikKapat()">✕</button></div>'
+      + '<div class="tam-pr' + (ok ? ' tam-ok' : '') + '"><div class="tam-pr-y"><span>' + (ok ? 'Fırsat açıldı' : 'Yanına alınacak aksesuar') + '</span><span>' + f(top) + ' / ' + f(min) + '</span></div><div class="tam-pr-b"><i style="width:' + yuz + '%"></i></div><div class="tam-pr-n">' + (ok ? '✅ −' + f(pay) + ' indirim uygulandı.' : 'En az <b>' + f(Math.max(0, min - top)) + '</b> daha aksesuar ekleyin.') + '</div></div>'
+      + '<div class="tam-ch">' + dolu.map(g => '<button type="button" class="tam-chip' + (g.ad === _tamSheetGam ? ' on' : '') + '" onclick="tamEslikAc(' + idx + ',' + _esc(JSON.stringify(g.ad)).replace(/"/g, '&quot;') + ')">' + _esc(g.ad) + '<b>' + g.urunler.length + '</b></button>').join('') + (dolu.length > 1 ? '<button type="button" class="tam-chip' + (_tamSheetGam === '*' ? ' on' : '') + '" onclick="tamEslikAc(' + idx + ',&quot;*&quot;)">Tümü</button>' : '') + '</div>'
+      + '<div class="tam-ls">' + liste + '</div></div>';
+    ov.style.display = 'flex';
+  } catch (e) { console.warn('tam sayfa:', e && e.message); }
+}
+function tamEslikKapat() { const ov = document.getElementById('tam-sheet'); if (ov) ov.remove(); _tamSheetIdx = -1; }
+function tamEslikEkle(i) {
+  try { addToBasket(i); } catch (e) { console.warn('tam ekle:', e && e.message); }
+  setTimeout(() => { if (_tamSheetIdx >= 0 && document.getElementById('tam-sheet')) tamEslikAc(_tamSheetIdx); }, 120);
+}
+if (typeof window !== 'undefined') { window.tamEslikAc = tamEslikAc; window.tamEslikKapat = tamEslikKapat; window.tamEslikEkle = tamEslikEkle; }
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('click', function (e) {
+    const b = e.target && e.target.closest && e.target.closest('.tam-ara-btn'); if (!b) return;
+    e.stopPropagation(); e.preventDefault(); tamEslikAc(parseInt(b.dataset.idx, 10));
+  }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.getElementById('tam-sheet')) tamEslikKapat(); });
+}
+
+// ═══ V14.27 — Fiyat raporu: kampanyalar düştükten sonra satış fiyatı (Excel) ═══
+let _frGamlar = new Set(), _frStoksuz = true, _frListe = [];
+function _frAnahtar(p, ad) { return Object.keys(p).find(k => norm(k) === ad) || ''; }
+function _frGam(p) { const gk = Object.keys(p).find(k => norm(k).includes('gam')) || ''; return String(p[gk] == null ? '' : p[gk]).trim() || '(Gamsız)'; }
+function _frSayi(v) { if (typeof v === 'number') return v; const t = String(v == null ? '' : v).trim(); if (!t || !/^-?[\d.,]+$/.test(t)) return v == null ? '' : v; const n = Number(t.replace(/\./g, '').replace(',', '.')); return isFinite(n) && !/^0\d/.test(t) ? n : v; }
+const _FR_TIP = { birlesen: ['Birleşen ⎇', 1], kilitli: ['Eşikli 🔒', 2], proje: ['Proje fiyatı ❖', 3], bagimsiz: ['Firma desteği ⌗', 4], tam: ['Tamamlayıcı Fırsat (aksesuar şartlı)', 5], bilgi: ['Bilgi 🔗', 9] };
+function fiyatRaporuHazirla(gamlar, stoksuzDahil) {
+  const simdi = new Date(), sut = new Map(), ornek = allProducts.find(p => p) || {};
+  const temel = Object.keys(ornek).filter(k => k[0] !== '_'), aK = temel.find(k => norm(k) === 'aciklama') || '', nK = temel.find(k => norm(k) === 'nakit') || '', sK = temel.find(k => norm(k) === 'stok') || '', uK = temel.find(k => norm(k) === 'urun') || '';
+  const secili = allProducts.filter(p => gamlar.has(_frGam(p)) && (stoksuzDahil || Number(p[sK]) > 0));
+  const satirCamps = secili.map(p => {
+    const nakit = Number(p[nK]) || 0, ham = String(p[aK] == null ? '' : p[aK]), cs = (ham && ham !== '-') ? parseCampaigns(ham) : [], out = {}; let bilgi = '';
+    cs.forEach(c => {
+      if (!c || c.tip === 'bundle' || c.kredi) return;
+      if (c.sonTarih && c.sonTarih < simdi) return;
+      const tutar = Number(c.tutar) || 0; if (!(tutar > 0)) return;
+      if (c.tip === 'bilgi') { if (bilgi === '') bilgi = tutar; return; }
+      const tipA = c.tam ? 'tam' : c.tip; if (!_FR_TIP[tipA]) return;
+      const bas = (String(c.metin || '').trim().split(/\s+/)[0] || String(c.grup || '')) + (tipA === 'tam' ? ' Tamamlayıcı' : ((c.esik || 1) >= 2 ? ' Eşikli' : ''));
+      if (out[bas]) return;
+      const deger = c.tip === 'proje' ? tutar : Math.max(0, nakit - tutar);
+      out[bas] = deger;
+      const m = sut.get(bas) || { bas, tip: tipA, tutar: new Set(), esik: c.esik || 1, son: c.sonTarih || null, n: 0 };
+      m.tutar.add(tutar); m.n++; if (c.sonTarih && (!m.son || c.sonTarih > m.son)) m.son = c.sonTarih; sut.set(bas, m);
+    });
+    return { nakit, out, bilgi };
+  });
+  const kolonlar = [...sut.values()].sort((x, y) => (_FR_TIP[x.tip][1] - _FR_TIP[y.tip][1]) || x.bas.localeCompare(y.bas, 'tr'));
+  const bilgiVar = satirCamps.some(r => r.bilgi !== '');
+  const bas = temel.map(k => k === aK ? 'Açıklama' : k).concat(kolonlar.map(m => m.bas), bilgiVar ? ['🔗 Bilgi fiyatı'] : [], ['En düşük net (tek kampanya)', 'Hangi kampanya', 'İndirim ₺', 'İndirim %']);
+  const satirlar = [bas];
+  secili.forEach((p, i) => {
+    const { nakit, out, bilgi } = satirCamps[i];
+    let min = null, minAd = '';
+    kolonlar.forEach(m => { const v = out[m.bas]; if (v !== undefined && (min === null || v < min)) { min = v; minAd = m.bas; } });
+    const temelDeger = temel.map(k => k === aK ? String(p[k] == null ? '' : p[k]).replace(/\s*⟦tam⟧\s*/g, ' ').trim() : _frSayi(p[k]));
+    const ind = min !== null && nakit > 0 ? Math.max(0, nakit - min) : '';
+    satirlar.push(temelDeger.concat(kolonlar.map(m => out[m.bas] !== undefined ? Math.round(out[m.bas]) : ''), bilgiVar ? [bilgi === '' ? '' : Math.round(bilgi)] : [], [min !== null ? Math.round(min) : '', minAd, ind === '' ? '' : Math.round(ind), ind === '' ? '' : Math.round(ind / nakit * 1000) / 10]));
+  });
+  const tGun = d => d ? String(d.getUTCDate() + 0).padStart(2, '0') + '.' + String(d.getUTCMonth() + 1).padStart(2, '0') + '.' + d.getUTCFullYear() : '';
+  const kamp = [['Kampanya (sütun adı)', 'Tür', 'Tutar / fiyat (₺)', 'Eşik (ürün adedi)', 'Son tarih', 'Kaç üründe geçerli']].concat(kolonlar.map(m => [m.bas, _FR_TIP[m.tip][0], [...m.tutar].length === 1 ? Math.round([...m.tutar][0]) : [...m.tutar].map(x => Math.round(x).toLocaleString('tr-TR')).join(' / '), m.esik >= 2 ? m.esik : '', tGun(m.son), m.n]));
+  const nasil = [['NASIL OKUNUR'],
+    ['Her satır bir üründür. Kampanya sütunları, o kampanya TEK BAŞINA uygulanınca ürünün satış fiyatını gösterir (Nakit − kampanya tutarı).'],
+    ['"Proje fiyatı ❖" sütunlarında değer doğrudan proje fiyatıdır.'],
+    ['"Eşikli" yazan kampanyalar, sepette belirtilen adette ürün olunca geçerlidir (ör. 2 ürün).'],
+    ['"Tamamlayıcı" sütunu, yanına şartı sağlayan aksesuar alınırsa geçerli olan fiyattır.'],
+    ['"En düşük net" yalnızca tek kampanyaya göre hesaplanır. Birlikte seçilebilen kampanyalar (⎇ + 🔒 + ⌗) sepette fiyatı daha da düşürebilir.'],
+    ['Süresi geçmiş kampanyalar rapora alınmaz. Rapor, uygulamadaki güncel ürün ve kampanya verisinden üretilir.'],
+    ['Rapor tarihi: ' + new Date().toLocaleString('tr-TR')]];
+  return { satirlar, kamp, nasil, urunSayisi: secili.length, kolonSayisi: kolonlar.length, tamKol: temel.map((k, i) => (k === nK || k === sK || /sigorta|sc\+/i.test(k)) ? i : -1).filter(i => i >= 0).concat(kolonlar.map((_, i) => temel.length + i), Array.from({ length: (bilgiVar ? 1 : 0) + 3 }, (_, i) => temel.length + kolonlar.length + i)) };
+}
+function fiyatRaporuIndir() {
+  try {
+    if (!_frGamlar.size) { showToast('Önce en az bir ürün gamı seçin.', 'info'); return; }
+    const r = fiyatRaporuHazirla(_frGamlar, _frStoksuz);
+    if (!r.urunSayisi) { showToast('Seçili gamda ürün bulunamadı.', 'info'); return; }
+    if (!window.PrimAdmin || !window.PrimAdmin.xlsxIndir) { showToast('Excel oluşturucu yüklenmedi; sayfayı yenileyin.', 'error'); return; }
+    const gun = new Date().toISOString().slice(0, 10), ad = _frGamlar.size === 1 ? [..._frGamlar][0] : _frGamlar.size + '-gam';
+    window.PrimAdmin.xlsxIndir('fiyat-raporu-' + ad.replace(/[^A-Za-z0-9ÇĞİÖŞÜçğıöşü]+/g, '-').toLowerCase() + '-' + gun + '.xlsx', [{ ad: 'Fiyat raporu', satirlar: r.satirlar, tam: r.tamKol, filtre: true }, { ad: 'Kampanyalar', satirlar: r.kamp, tam: [2, 5], filtre: true }, { ad: 'Nasıl okunur', satirlar: r.nasil }]);
+    showToast('Rapor indirildi: ' + r.urunSayisi + ' ürün, ' + r.kolonSayisi + ' kampanya sütunu.', 'success');
+  } catch (e) { console.warn('fiyat raporu:', e && e.message); showToast('Rapor hazırlanamadı: ' + (e && e.message || 'hata'), 'error'); }
+}
+function fiyatRaporuAc(ilk) {
+  try {
+    _tamSheetCss();
+    if (ilk !== false) {
+      const m = new Map(); allProducts.forEach(p => { const g = _frGam(p); m.set(g, (m.get(g) || 0) + 1); });
+      _frListe = [...m.entries()].sort((x, y) => y[1] - x[1]);
+      if (!_frGamlar.size) { const v = _frListe.find(x => /cep/i.test(x[0])); if (v) _frGamlar.add(v[0]); }
+    }
+    let ov = document.getElementById('fr-sheet'); if (!ov) { ov = document.createElement('div'); ov.id = 'fr-sheet'; ov.className = 'tam-ov'; ov.addEventListener('click', e => { if (e.target === ov) fiyatRaporuKapat(); }); document.body.appendChild(ov); }
+    const toplam = _frListe.filter(x => _frGamlar.has(x[0])).reduce((t, x) => t + x[1], 0);
+    ov.innerHTML = '<div class="tam-sh" role="dialog" aria-label="Fiyat raporu"><div class="tam-hd"><div><div class="tam-t">💹 Fiyat raporu</div><div class="tam-s">Kampanyalar düştükten sonra satış fiyatı · Excel</div></div><button type="button" class="tam-x" aria-label="Kapat" onclick="fiyatRaporuKapat()">✕</button></div>'
+      + '<div class="tam-pr"><div class="tam-pr-y"><span>Ürün gamı seçin</span><span>' + _frGamlar.size + ' gam · ' + toplam + ' ürün</span></div><div class="tam-pr-n" style="margin-top:0">Birden fazla gam seçebilirsiniz.</div></div>'
+      + '<div class="tam-ls" style="padding-top:14px"><div style="display:flex;flex-wrap:wrap;gap:8px">' + _frListe.map((x, i) => '<button type="button" class="tam-chip' + (_frGamlar.has(x[0]) ? ' on' : '') + '" onclick="fiyatRaporuGam(' + i + ')">' + _esc(x[0]) + '<b>' + x[1] + '</b></button>').join('') + '</div>'
+      + '<label style="display:flex;align-items:center;gap:10px;margin:18px 2px 4px;font-size:.8rem;font-weight:600;color:#334155;cursor:pointer"><input type="checkbox" ' + (_frStoksuz ? 'checked' : '') + ' onchange="fiyatRaporuStok(this.checked)" style="width:18px;height:18px;accent-color:#0f172a"> Stoğu bitenleri de listele</label></div>'
+      + '<div style="padding:12px 18px 20px;border-top:1px solid #eef2f7;background:#fff"><button type="button" class="tam-ek" style="width:100%;padding:14px;font-size:.88rem;border-radius:14px;background:linear-gradient(135deg,#0f172a,#334155);box-shadow:0 6px 18px rgba(15,23,42,.3)" onclick="fiyatRaporuIndir()">📥 Excel olarak indir</button></div></div>';
+  } catch (e) { console.warn('fiyat raporu ekranı:', e && e.message); }
+}
+function fiyatRaporuGam(i) { const g = _frListe[i] && _frListe[i][0]; if (g === undefined) return; if (_frGamlar.has(g)) _frGamlar.delete(g); else _frGamlar.add(g); fiyatRaporuAc(false); }
+function fiyatRaporuStok(v) { _frStoksuz = !!v; }
+function fiyatRaporuKapat() { const ov = document.getElementById('fr-sheet'); if (ov) ov.remove(); }
+if (typeof window !== 'undefined') { window.fiyatRaporuAc = fiyatRaporuAc; window.fiyatRaporuKapat = fiyatRaporuKapat; window.fiyatRaporuGam = fiyatRaporuGam; window.fiyatRaporuStok = fiyatRaporuStok; window.fiyatRaporuIndir = fiyatRaporuIndir; }
 
 function clearAllCampaigns(idx) {
   const item = basket[idx];
@@ -5096,8 +5312,14 @@ function renderCampaignPills(item, idx) {
       .replace(/\s*\(\d+\/[A-Z]\)\s*/g, '')
       .trim();
     const _td = camp.tam ? item._tamDurum : null;   // V14.25
+    const _tamK = (camp.tutar || 0) >= 1000 ? ((camp.tutar / 1000).toFixed(camp.tutar % 1000 === 0 ? 0 : 1).replace('.', ',') + 'k') : String(camp.tutar || 0);
+    const _tamAcik = !!(_td && _td.durum === 'acik');
     const label = camp.tam
-      ? _esc('Tamamlayıcı Fırsat' + (_td ? (_td.durum === 'acik' ? ' ✅ −' + Math.round(_td.destekTL).toLocaleString('tr-TR') + ' ₺' : ' 🔒') : ''))
+      ? (sel
+          ? (_tamAcik
+              ? '<span style="text-decoration:line-through;text-decoration-color:#10b981;text-decoration-thickness:1.5px">Tamamlayıcı Fırsat −' + _tamK + '₺</span>'
+              : 'Tamamlayıcı Fırsat <s style="opacity:.65;text-decoration-thickness:1.5px">−' + _tamK + '₺</s>')
+          : '−' + _tamK + '₺ Tamamlayıcı İndirim')
       : camp.kredi
       ? _esc('🏦 ' + camp.kredi.kurum + ' ' + camp.kredi.plan + ' · %' + String(camp.kredi.destek).replace('.', ',') + ' destek')
       : _esc(metinTemiz.length > 26 ? metinTemiz.slice(0,24) + '…' : metinTemiz);
@@ -5133,6 +5355,8 @@ function renderCampaignPills(item, idx) {
       style = `background:#1e293b;color:#94a3b8;border-bottom:1.5px solid #334155;opacity:.28;cursor:not-allowed;`;
     } else if (sel && pending) {
       style = `background:rgba(251,191,36,.18);color:#b45309;border-bottom:2px solid #f59e0b;font-weight:700;cursor:pointer;`;
+    } else if (sel && camp.tam) {
+      style = `background:linear-gradient(180deg,#ecfdf5,#d1fae5);color:#065f46;border-bottom:2px solid #34d399;font-weight:800;box-shadow:0 1px 8px rgba(16,185,129,.20);cursor:pointer;`;
     } else if (sel) {
       style = `background:#dcfce7;color:${pal.sel};border-bottom:2px solid #4ade80;font-weight:800;text-decoration:line-through;text-decoration-color:#4ade80;cursor:pointer;`;
     } else {
@@ -5152,7 +5376,7 @@ function renderCampaignPills(item, idx) {
       : isProje && sel && !pending    ? '✓'
       : isProje && sel && pending     ? '⏳'
       : isProje                       ? ''     // V11.90: ❖ ikonu etiketin SONUNA gelir ("EA+SFS 32.299❖")
-      : isBagimsiz                    ? '⌗'
+      : isBagimsiz                    ? (camp.tam ? (sel ? (_tamAcik ? '✓' : '🔒') : '') : '⌗')
       : sel && !pending               ? '✓'
       : sel && pending                ? '⏳'
       : locked                        ? '🔒'
@@ -5193,6 +5417,7 @@ function renderCampaignPills(item, idx) {
           border:1px solid ${dotColor};opacity:.85">🔍</span>`;
     })();
 
+    const tamLens = camp.tam ? `<span class="tam-ara-btn" data-idx="${idx}" role="button" aria-label="Geçerli ürünleri gör" title="Geçerli ürünleri gör" style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;margin-left:5px;border-radius:50%;background:rgba(16,185,129,.16);border:1px solid rgba(5,150,105,.45);font-size:.62rem;line-height:1;cursor:pointer;flex-shrink:0">🔎</span>` : '';
     const tarihDolmus2 = camp.sonTarih && new Date() > camp.sonTarih;
     const clickAttr = (!disabled && !isBilgi && !tarihDolmus2)
       ? ` onclick="toggleCampaign(${idx},${ci})"` : '';
@@ -5218,6 +5443,7 @@ function renderCampaignPills(item, idx) {
       + (isProje && !camp.kredi ? `<span style="font-size:.68rem;line-height:1">❖</span>` : '')
       + pillRozet
       + searchDot
+      + tamLens
       + `</button>`;
   }).join('');
 
