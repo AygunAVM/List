@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════
 //  AYGÜN AVM — sevkiyat-belge.js  (Rev 11.0 — yazdırılabilir belgeler + WhatsApp)
 // ═══════════════════════════════════════════════════════════════
-import { B, svkNo, esc, tarihTR, kalemListe, tl, teslimTuru, kalemSerisiz, saatSira, kalemTur, gruplar, grupTeslim, grupPartileri, servisAdlari, TUR_KISA } from './sevkiyat-veri.js?v=V14.27-20270102-1415';
+import { B, svkNo, esc, tarihTR, kalemListe, tl, teslimTuru, kalemSerisiz, saatSira, kalemTur, gruplar, grupTeslim, grupPartileri, servisAdlari, TUR_KISA } from './sevkiyat-veri.js?v=V14.20-20261231-0002';
 
 const IMZA_OK = u => typeof u === 'string' && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(u) && u.length < 60000;
 
@@ -240,7 +240,6 @@ export function musteriMetni(s) {
     const ur = kalemListe(s).map((k, i) => (i + 1) + '-' + BUYUK(k.urun) + (k.kod ? ' (' + KODBUYUK(k.kod) + ')' : ''));
     bolumler.push('ÜRÜNLER:\n\n' + ur.join('\n') + (s.odemeYontemi ? '\n\nÖDEMELER:\n' + BUYUK(s.odemeYontemi) : ''));
   }
-  if (s.tamamlayici && s.tamamlayici.id) bolumler.push('NOT: Bu fiyat, paketteki aksesuarlarla birlikte geçerlidir.');   // V14.26: Tamamlayıcı Fırsat (yalnız koşul sağlanıp kayda işlendiyse sevkiyatta tamamlayici alanı vardır)
   return bolumler.join('\n\n');
 }
 
@@ -274,32 +273,4 @@ export function servisMesaji(s) {
   servisKalem.forEach(k => { const d = String(k.depo || '').trim() || 'Depo'; if (!depolar.has(d)) depolar.set(d, new Map()); const g = gamOf(k), gm = depolar.get(d); if (!gm.has(g)) gm.set(g, []); gm.get(g).push(k); });
   depolar.forEach((gm, d) => { sat.push('', '*' + d + '*'); gm.forEach((ks, g) => { sat.push('`' + g + '`'); ks.forEach(k => sat.push('• ' + (k.kod || k.urun))); }); });
   return sat.join('\n');
-}
-
-// V14.21 — KVKK: servis grubuna giden MASKELİ mesaj. Ad/telefon kısaltılır, adreste yalnız mahalle + ilçe/il; tam bilgi servis operasyon sayfasında kalır.
-const maskeAd = ad => String(ad || '').trim().split(/\s+/).filter(Boolean).map((w, i) => { const u = w.toLocaleUpperCase('tr-TR'); return i === 0 ? u : u.charAt(0) + '**'; }).join(' ');
-const maskeTel = t => { const d = String(t || '').replace(/\D/g, '').replace(/^90/, '').replace(/^0?/, '0'); return d.length === 11 ? d.slice(0, 4) + ' *** ** ' + d.slice(9) : ''; };
-function bolgeOf(adres) {
-  const a = String(adres || '').replace(/\s+/g, ' ').trim(); if (!a) return '';
-  const w = a.split(' '), mi = w.findIndex(x => /^(mah|mah\.|mahallesi|mh|mh\.)$/i.test(x));
-  const mah = mi > 0 ? w.slice(Math.max(0, mi - 2), mi + 1).join(' ') : '';
-  const m2 = a.match(/([^\s\/,]+)\s*\/\s*([^\s\/,]+)\s*$/), ilce = m2 ? m2[1] + '/' + m2[2] : '';
-  return (mah && ilce ? mah + ' ' + ilce : mah || ilce || '').toLocaleUpperCase('tr-TR');
-}
-export function servisMesajiMaskeli(s) {
-  const servisKalem = kalemListe(s).filter(k => kalemTur(s, k) === 'servis');
-  if (!servisKalem.length) return 'Bu kayıtta servise gidecek ürün yok (tüm ürünleri müşteri alıyor).';
-  const gamOf = k => { let g = String(k.gam || '').trim(); if (!g) { const p = (B() && B().urunBul && B().urunBul(k.kod)) || null; g = p ? String(p['Ürün Gamı'] || p.gam || '').trim() : ''; } return g || k.urun || k.kod || ''; };
-  const tarih = String(s.teslimTarihi || '').split('-').reverse().join('/'), tel = maskeTel(s.telefon || s.telefon2), bolge = bolgeOf(s.adres);
-  const sat = ['*' + String(s.saleNo || '') + '*', [maskeAd(s.musteri), tel].filter(Boolean).join(' · ')];
-  if (bolge) sat.push(bolge);
-  sat.push('> ' + tarih + ', ' + (s.teslimSaati || 'Gün içinde') + (s.satisNoktasi ? ' · ' + s.satisNoktasi + ' Satışı' : ''));
-  const depolar = new Map();
-  servisKalem.forEach(k => { const d = String(k.depo || '').trim() || 'Depo'; if (!depolar.has(d)) depolar.set(d, new Map()); const g = gamOf(k), gm = depolar.get(d); if (!gm.has(g)) gm.set(g, []); gm.get(g).push(k); });
-  depolar.forEach((gm, d) => { sat.push('', '*' + d + '*'); gm.forEach((ks, g) => { sat.push('`' + g + '` · ' + ks.map(k => k.kod || k.urun).join(', ')); }); });
-  return sat.join('\n');
-}
-export function servisGuncellemeMesaji(s) {
-  const tarih = String(s.teslimTarihi || '').split('-').reverse().join('/');
-  return '🔄 GÜNCELLEME · ' + String(s.saleNo || '') + '\nTarih: ' + tarih + ', ' + (s.teslimSaati || 'Gün içinde');
 }

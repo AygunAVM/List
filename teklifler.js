@@ -124,8 +124,7 @@
     else if (projeOdeme) top += '<div class="tkl-fm"><span>❖ Ödeme firmaya (3P) yapılır</span><span></span></div>';
     top += '</div>';
     const odk = p.abakus && p.abakus.odemeInd > 0 ? '<div class="tkl-pn">💳 Ödeme kampanyası' + (X.isAdmin ? ' −' + X.fmt(p.abakus.odemeInd) + ' · ' + esc(p.abakus.kart || '') + ' ' + (p.abakus.taksit || '') + ' taksit' : '') + '</div>' : '';
-    const tamN = (p.urunler || []).some(u => u && u._tamDurum && u._tamDurum.durum === 'acik') ? '<div class="tkl-pn">Paket fiyatı: bu fiyat, paketteki aksesuarlarla birlikte geçerlidir.</div>' : '';   // V14.25
-    return '<div class="tkl-urunler">' + satir + top + '</div>' + odk + tamN;
+    return '<div class="tkl-urunler">' + satir + top + '</div>' + odk;
   }
 
   function oncekiBlok(p, X) {
@@ -163,7 +162,6 @@
     if (d.disBlok) o += d.disBlok;
     if (d.magazaBlok) o += d.magazaBlok;
     if (proj && d.magazaBlok && k.length > 1) o += '\n_Genel toplam ' + TL(net.reduce((s, v) => s + v, 0)) + '_';
-    if ((d.urunler || []).some(u => u && u._tamDurum && u._tamDurum.durum === 'acik')) o += '\n\n_Paket fiyatı: bu fiyat, paketteki aksesuarlarla birlikte geçerlidir._';   // V14.26
     return o.replace(/\s+$/, '');
   }
 
