@@ -2,7 +2,7 @@
 //  AYGÜN AVM — Service Worker  (Auto-versioning edition)
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_VERSION = 'V14.16-20261230-0833'; 
+const CACHE_VERSION = 'V14.8-20261228-0525'; // Rev 11.2 — sevkiyat modülleri (veri/kamera/belge/stil)
 const STATIC_CACHE  = 'aygun-static-' + CACHE_VERSION;
 const APP_FILES = [
   './',
@@ -44,7 +44,7 @@ const BYPASS_HOSTS = [
 self.addEventListener('install', e => {
   self.skipWaiting();
   e.waitUntil(
-    caches.open(STATIC_CACHE).then(c => Promise.all(APP_FILES.map(f => c.add(f).catch(err => console.warn('SW önbellek atlandı:', f, err && err.message)))))   // V14.10: tek dosya 404 olsa bile diğerleri önbelleğe alınır
+    caches.open(STATIC_CACHE).then(c => c.addAll(APP_FILES).catch(() => {}))
   );
 });
 
@@ -62,10 +62,9 @@ self.addEventListener('activate', e => {
 
 // Güvenli cache yazma — response body tüketilmeden önce clone al
 function safeCachePut(cacheName, request, response) {
-  if (!response || response.status !== 200 || response.type === 'opaque') return Promise.resolve();
-  if (/version\.json$/.test(new URL(request.url).pathname)) return Promise.resolve();   // V14.10: version.json?t=… her seferinde yeni anahtar olarak birikiyordu; çevrimdışı gerekmez
+  if (!response || response.status !== 200 || response.type === 'opaque') return;
   const cloned = response.clone(); // orijinal dönmeden ÖNCE clone
-  return caches.open(cacheName).then(c => c.put(request, cloned)).catch(() => {});
+  caches.open(cacheName).then(c => c.put(request, cloned));
 }
 
 // ── Fetch ──────────────────────────────────────────────────
@@ -86,7 +85,7 @@ self.addEventListener('fetch', e => {
     e.respondWith(
       // V11.21: 'no-cache' = her seferinde sunucuya sor ama değişmediyse 304 (gövde inmez); eskiden 'no-store' her seferinde tam indiriyordu
       fetch(e.request, { cache: 'no-cache' })
-        .then(resp => { e.waitUntil(safeCachePut(STATIC_CACHE, e.request, resp)); return resp; })
+        .then(resp => { safeCachePut(STATIC_CACHE, e.request, resp); return resp; })
         .catch(() => caches.match(e.request))
     );
     return;
@@ -99,11 +98,11 @@ self.addEventListener('fetch', e => {
     url.pathname.endsWith('style.css') ||
     url.pathname.endsWith('index.html') ||
     url.pathname.endsWith('version.json') ||
-    url.pathname.endsWith('/')
+    url.pathname === '/'
   ) {
     e.respondWith(
       fetch(e.request, { cache: 'no-cache' })
-        .then(resp => { e.waitUntil(safeCachePut(STATIC_CACHE, e.request, resp)); return resp; })
+        .then(resp => { safeCachePut(STATIC_CACHE, e.request, resp); return resp; })
         .catch(() => caches.match(e.request))
     );
     return;
@@ -114,7 +113,7 @@ self.addEventListener('fetch', e => {
     caches.match(e.request).then(cached => {
       if (cached) return cached;
       return fetch(e.request).then(resp => {
-        e.waitUntil(safeCachePut(STATIC_CACHE, e.request, resp));
+        safeCachePut(STATIC_CACHE, e.request, resp);
         return resp;
       });
     })

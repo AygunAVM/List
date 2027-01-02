@@ -163,7 +163,7 @@
 import { initializeApp }                           from 'https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js';
 import { initializeFirestore, collection, collectionGroup, doc, deleteDoc,
          addDoc, setDoc, updateDoc, onSnapshot, writeBatch,
-         query, orderBy, serverTimestamp, where, limit, documentId,
+         query, orderBy, serverTimestamp, where, limit,
          getDoc as _getDocHam, getDocs as _getDocsHam, increment, getDocFromServer,
          runTransaction, arrayUnion, getCountFromServer, waitForPendingWrites, deleteField,
          enableNetwork, disableNetwork,
@@ -174,11 +174,6 @@ import { initializeFirestore, collection, collectionGroup, doc, deleteDoc,
 // Her getDocs/getDoc'un SUNUCUDAN okuduğu belge sayısını kaynağa (koleksiyon ← fonksiyon) göre sayar;
 // günlük toplam meta/okuma-<gün>-<kişi> belgesine en çok 10 dakikada bir yazılır. Yönetici: Analiz → 📈 Okuma.
 // Firebase günü Pasifik gece yarısı = Türkiye 11:00 (UTC−8). Önbellekten gelen okuma sayılmaz (ücretsizdir).
-// V14.10: üretimde console.log sessiz (müşteri adı/e-posta konsola yazılmasın). Hata ayıklamak için konsolda: window.__DEBUG = true (sayfa yenilenmeden önce localStorage.aygun_debug='1')
-try { if (!window.__DEBUG && localStorage.getItem('aygun_debug') !== '1') { console.log = function () {}; } } catch (_e) { /* yoksay */ }
-// V14.10: yakalanmayan hatalar son 50 kayıtta tutulur (yönetici 'Bilgiyi kopyala' ile görebilir; ağ yok)
-window.addEventListener('unhandledrejection', ev => { try { const a = JSON.parse(localStorage.getItem('aygun_hatalar') || '[]'); a.push({ t: new Date().toISOString(), m: String((ev.reason && (ev.reason.code || ev.reason.message)) || ev.reason || '').slice(0, 160) }); localStorage.setItem('aygun_hatalar', JSON.stringify(a.slice(-50))); } catch (_e) { /* yoksay */ } });
-
 const _OKU_LS = 'aygun_okuma';
 let _oku = (() => { try { const o = JSON.parse(localStorage.getItem(_OKU_LS) || 'null'); if (o && o.g && o.k) return o; } catch (_e) { /* */ } return { g: '', top: 0, k: {} }; })();
 let _okuKirli = false, _okuSonYaz = 0, _okuZmn = null;
@@ -270,7 +265,7 @@ _auth.authStateReady().then(() => {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V14.16-20261230-0833';
+const APP_BUILD_VERSION = 'V14.8-20261228-0525';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -313,10 +308,7 @@ async function _checkForNewBuild() {
     if (data?.build && data.build !== APP_BUILD_VERSION) {
       console.warn('Yeni sürüm bulundu: ' + data.build + ' (bu sekme: ' + APP_BUILD_VERSION + ') — sayfa yenileniyor.');
       try { showToast('🔄 Yeni sürüm mevcut, sayfa birazdan otomatik yenilenecek…', 'warning'); } catch (_) { /* yoksay */ }
-      // V14.10: yenileme döngüsü koruması — CDN eski dosya verirse 10 dk içinde en çok 2 kez yenile, sonra yalnız bilgi ver
-      let _yn = 0; try { const k = JSON.parse(localStorage.getItem('aygun_yenile_say') || '{}'); _yn = (Date.now() - (k.t || 0) < 600000) ? (k.n || 0) : 0; if (_yn < 2) localStorage.setItem('aygun_yenile_say', JSON.stringify({ t: (_yn ? k.t : Date.now()), n: _yn + 1 })); } catch (_e) { /* yoksay */ }
-      if (_yn < 2) setTimeout(() => (window.__guvenliYenile || (() => location.reload()))(), 2500);
-      else { try { showToast('Yeni sürüm var ama yüklenemedi. Biraz sonra sayfayı elle yenileyin.', 'warning'); } catch (_e) { /* yoksay */ } }
+      setTimeout(() => (window.__guvenliYenile || (() => location.reload()))(), 2500);
     }
   } catch (e) { /* ağ hatası — sessiz geç, bir sonraki kontrolde tekrar denenecek */ }
   finally { _buildCheckInFlight = false; }
@@ -613,21 +605,6 @@ async function fetchSiparisOnce(force = false) {
   }
 }
 
-// V14.10: yönetici sepeti temizlediğinde (cleared:true) kullanıcının sepeti boşalır. Aynı bayrak bir oturumda en çok bir kez işlenir; bayrak sıfırlama yazısı başarısız olsa da yeni sepet tekrar silinmez.
-let _temizlikIsleniyor = false;
-async function _adminTemizlediIsle(snap) {
-  if (isAdmin() || !snap || !snap.exists() || _temizlikIsleniyor) return;
-  const data = snap.data(); if (data.cleared !== true) return;
-  const _tk = String((data.ts && (data.ts.seconds || data.ts.toMillis && data.ts.toMillis())) || data.ts || '');
-  try { if (_tk && localStorage.getItem('aygun_son_temizlik') === _tk) return; if (_tk) localStorage.setItem('aygun_son_temizlik', _tk); } catch (_e) { /* yoksay */ }   // aynı temizlik emri bir cihazda tekrar işlenmez
-  _temizlikIsleniyor = true;
-  try {
-    basket = []; _sessionData = { searches:[], revealedPrices:[], blurUrunler:{}, startTime: Date.now() };
-    localStorage.removeItem('aygun_basket'); updateCartUI();
-    showToast('Sepetiniz yönetici tarafından temizlendi', 'info');
-    await updateDoc(doc(_db, 'live_baskets', currentUser.Email), { items: [], cleared: false, ts: new Date() }).catch(() => {});
-  } finally { setTimeout(() => { _temizlikIsleniyor = false; }, 5000); }
-}
 async function fetchAnalyticsOnce(force = false) {
   // Not: admin ve personel görünümü farklı sorgu şekli kullandığından
   // (admin: son 90 gün / personel: sadece kendi email'i), tazelik anahtarı
@@ -750,8 +727,7 @@ async function refreshProposals() {
 async function refreshAdminPanel() {
   const btn = document.getElementById('admin-refresh-btn');
   if (btn) btn.classList.add('loading');
-  const _amod = document.getElementById('admin-modal');
-  const activeTab = (_amod && _amod.classList.contains('prim-modu')) ? 'prim' : (document.querySelector('.admin-tab.active')?.dataset?.tab || 'overview');   // V14.15: Prim ekranında Yenile Admin paneline atmasın
+  const activeTab = document.querySelector('.admin-tab.active')?.dataset?.tab || 'overview';
   const ok = await switchAdminTab(activeTab, true); // ✅ Rev 9.0: manuel Yenile — TTL'i görmezden gel
   if (btn) {
     btn.classList.remove('loading');
@@ -826,7 +802,6 @@ function startFirebaseListeners() {
           if (!window._liveBaskets) window._liveBaskets = {};
           if (snap.exists()) window._liveBaskets[_myEmail] = snap.data();
           else delete window._liveBaskets[_myEmail];
-          try { _adminTemizlediIsle(snap); } catch (_e) { /* yoksay */ }
         },
         err => console.warn('live_baskets listener (personel):', err)
       );
@@ -887,7 +862,7 @@ let _sonGorunurlukKontrol = 0;
 
 // Yerel depolar — Firebase listener gelene kadar localStorage'dan yükle
 // V12.88: ortak cihaz güvenliği — müşteri/teklif/sepet verisi çıkışta ve kullanıcı değişince cihazdan silinir
-const _KISISEL_ANAHTARLAR = ['aygun_proposals', 'aygun_proposals_ts', 'aygun_sales', 'aygun_salepdf', 'aygun_siparis', 'aygun_siparis_seen', 'aygun_siparis_ts', 'aygun_basket', 'aygun_sepet_not', 'aygun_musteri_taslak', 'aygun_duzen', 'analytics_local', '_sd'];
+const _KISISEL_ANAHTARLAR = ['aygun_proposals', 'aygun_proposals_ts', 'aygun_sales', 'aygun_salepdf', 'aygun_siparis', 'aygun_siparis_seen', 'aygun_siparis_ts', 'aygun_basket', 'aygun_sepet_not', 'aygun_musteri_taslak', 'aygun_duzen', 'analytics_local'];
 const _escH = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));   // V12.119: kullanıcı girdisi HTML'e yazılırken
 function yerelKisiselTemizle() {
   _KISISEL_ANAHTARLAR.forEach(k => { try { localStorage.removeItem(k); } catch (_e) { /* yoksay */ } });
@@ -1946,8 +1921,28 @@ async function showApp() {
   // ── Admin temizleme realtime listener ───────────────────────────
   // Admin panelinden sepet temizlendiğinde kullanıcı ekranı açık olsa bile
   // anında yakalanır — fetchLiveBasket'e gerek kalmaz.
-  // V14.10: ayrı dinleyici kaldırıldı — 'cleared' bayrağı yukarıdaki tek live_baskets dinleyicisinde işlenir (okuma 2× → 1×)
-  if (window._adminClearUnsub) { try { window._adminClearUnsub(); } catch (_e) { /* yoksay */ } window._adminClearUnsub = null; }
+  if (!isAdmin() && currentUser?.Email) {
+    if (window._adminClearUnsub) window._adminClearUnsub(); // önceki listener'ı kapat
+    window._adminClearUnsub = onSnapshot(
+      doc(_db, 'live_baskets', currentUser.Email),
+      async (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data();
+        if (data.cleared !== true) return;
+        console.log('🗑️ [Realtime] Admin sepeti temizledi.');
+        basket = [];
+        _sessionData = { searches:[], revealedPrices:[], blurUrunler:{}, startTime: Date.now() };
+        localStorage.removeItem('aygun_basket');
+        updateCartUI();
+        // Bayrağı sıfırla
+        await setDoc(doc(_db, 'live_baskets', currentUser.Email), {
+          items: [], cleared: false, ts: new Date()
+        }).catch(() => {});
+        showToast('Sepetiniz yönetici tarafından temizlendi', 'info');
+      },
+      (err) => console.warn('Admin clear listener hatası:', err)
+    );
+  }
 
   // Placeholder + kayan yazı — motd listener yüklendikten sonra _startMotdTicker çağrılır
   // Başlangıçta statik placeholder'ı hemen set et (listener yavaş gelebilir)
@@ -2538,7 +2533,7 @@ async function loadData() {
 // firma (⌗, karlılık feragatı) ve marka (⎇, sübvansiyon) destekleri ürün Açıklama'sına kampanya söz dizimiyle eklenir;
 // prim destekleri prim ayarına (AYAR.ekstra, kaynak:'excel') eklenir. Adet limiti MAĞAZA GENELİ: Firestore destekSayac/{ID}.
 let _destekListe = [], _destekSayac = {};
-const DESTEK_ONB_MS = 180 * 60000;   // V14.11: 30 dk → 3 saat (günlük okumanın yarısı bu sayaçlardı). Satış anında destekTazele sayacı yine taze okur; limit işlemde (transaction) zorunlu kılınır
+const DESTEK_ONB_MS = 30 * 60000;   // V13.9: sayaç okuması cihaz başına en çok 30 dk'da bir (önceden 5 dk × tüm limitli kampanyalar = günde ~200 bin okuma)
 async function destekYukle(zorla) {
   try {
     if (zorla !== true && _db && currentUser) { try { const c = JSON.parse(localStorage.getItem('destek-sayac-onb') || 'null'); if (c && c.o && Date.now() - c.t < DESTEK_ONB_MS && Date.now() - c.t >= 0) { _destekSayac = c.o; destekUygula(0); return; } } catch (_e) { /* önbellek yok */ } }
@@ -2548,17 +2543,8 @@ async function destekYukle(zorla) {
     if (_db && currentUser) {
       const D0 = window.Prim, L0 = D0 && D0.destekListe ? D0.destekListe() : null;
       if (!L0) { setTimeout(() => { try { destekYukle(); } catch (_e) { /* */ } }, 3000); return; }
-      const _bg = (() => { try { return _bugunIstanbul(); } catch (_e) { return ''; } })(), ids = [...new Set(L0.filter(d => d && d.id && (d.limit || 0) > 0 && !d.arsiv && d.aktif !== false && !(_bg && d.bit && _bg > d.bit) && !(_bg && d.bas && _bg < d.bas)).map(d => d.id))], o = { ..._destekSayac };   // V14.11: yalnız bugün geçerli kampanyaların sayacı okunur (bitmiş/arşiv/henüz başlamamış okunmaz)
-      // V14.11: kampanya başına ayrı getDoc yerine 30'luk gruplarla tek sorgu (her istek kurallarda +1 profil okuması da yaptığı için istek sayısı da maliyettir)
-      const oku = Promise.all(Array.from({ length: Math.ceil(ids.length / 30) }, (_, i) => ids.slice(i * 30, i * 30 + 30)).map(async grup => {
-        try {
-          const sn = await getDocs(query(collection(_db, 'destekSayac'), where(documentId(), 'in', grup)));
-          const bulunan = new Set(); sn.docs.forEach(d => { o[d.id] = d.data(); bulunan.add(d.id); });
-          grup.forEach(id => { if (!bulunan.has(id)) o[id] = { kullanilan: 0 }; });
-        } catch (_e) {
-          for (const id of grup) { try { const s1 = await getDoc(doc(_db, 'destekSayac', id)); o[id] = s1.exists() ? s1.data() : { kullanilan: 0 }; } catch (_e2) { /* önbellek kalır */ } }
-        }
-      }));
+      const ids = [...new Set(L0.filter(d => d && d.id && (d.limit || 0) > 0).map(d => d.id))], o = { ..._destekSayac };
+      const oku = Promise.all(ids.map(async id => { try { const sn = await getDoc(doc(_db, 'destekSayac', id)); o[id] = sn.exists() ? sn.data() : { kullanilan: 0 }; } catch (_e) { /* önbellek kalır */ } }));
       await Promise.race([oku, new Promise(r => setTimeout(r, 8000))]);
       _destekSayac = o;
       try { localStorage.setItem('destek-sayac-onb', JSON.stringify({ t: Date.now(), o })); } catch (_e) { /* yoksay */ }
@@ -2653,17 +2639,15 @@ async function destekSayacIsle(sale) {
   const asilan = [];
   for (const id of Object.keys(top)) {
     const ref = doc(_db, 'destekSayac', id), lim = window.Prim.destekLimit(_destekListe, id);
-    let sayildi = false;
     try {
       await runTransaction(_db, async tx => {
         const sn = await tx.get(ref), v = sn.exists() ? sn.data() : { kullanilan: 0, satislar: {} };
-        if (v.satislar && v.satislar[sale.id] != null) { sayildi = false; return; }
-        sayildi = true;
+        if (v.satislar && v.satislar[sale.id] != null) return;
         const yeni = (Number(v.kullanilan) || 0) + top[id];
         if (lim > 0 && yeni > lim) asilan.push({ id, lim, yeni });
         tx.set(ref, { kullanilan: yeni, satislar: { ...(v.satislar || {}), [sale.id]: top[id] }, t: Date.now() });
       });
-      if (sayildi) _destekSayac[id] = { ...(_destekSayac[id] || {}), kullanilan: ((_destekSayac[id] && _destekSayac[id].kullanilan) || 0) + top[id] };   // V14.10: zaten sayılmış satış yerel sayacı ikinci kez artırmaz
+      _destekSayac[id] = { ...(_destekSayac[id] || {}), kullanilan: ((_destekSayac[id] && _destekSayac[id].kullanilan) || 0) + top[id] };
     } catch (e) { console.warn('destek sayaç:', id, e && e.message); }
   }
   if (asilan.length) {
@@ -7077,7 +7061,7 @@ async function tahDuzenle(id) {
   window._abTah = window._abTah.map(x => x.id === id ? { ...r, id } : x); abakusSelection = null; _abKaydirKoru(() => calcAbakus());
 }
 // V12.93: Parçalı kart — açık mı (admin her zaman; personel için Admin → Prim → Ayarlar anahtarı) ve mağaza kartları (taksit → en düşük oran, Abaküsle aynı kaynak)
-function _parcaliAcik() { return true; }   // V14.9: parçalı ödeme tüm kullanıcılara açık (eskiden Prim ayarı 0 iken yalnız admin görüyordu)
+function _parcaliAcik() { try { return isAdmin() || !!(window.Prim && window.Prim.ayar && window.Prim.ayar().parcaliKart); } catch (_e) { return false; } }
 function parcaliKartListe() {
   const harita = {};
   (typeof allRates !== 'undefined' ? allRates : []).filter(r => !_ucPSatirMi(r) && String(r.Tip || '').toLowerCase() !== 'kredi' && r.Kart).forEach(r => {
@@ -8031,7 +8015,6 @@ function openAbakusAction(mode) {
       if (_t && !_t.value) _t.value = _st.phone;
     }
     if (typeof musteriDoldur === "function") musteriDoldur();   // V12.84
-    if (mode === 'satis' && !window._satisRevize) { try { if (typeof _primOnizlemeCiz === 'function') setTimeout(_primOnizlemeCiz, 0); } catch (_e) { /* yoksay */ } }   // V14.15
     if (mode === 'satis' && window._satisRevize) {   // V11.84: revize — kayıtlı müşteri bilgisi ekrana düşer (salt okunur), teslimat formu yok
       const R = window._satisRevize, e2 = x => _esc(String(x || ''));
       if (title) title.textContent = '🧾 Satış Belgesi · ' + R.saleNo;
@@ -8111,9 +8094,7 @@ const _obOku = () => { try { return JSON.parse(localStorage.getItem(_OB_KEY) || 
 const _obYaz = o => { try { localStorage.setItem(_OB_KEY, JSON.stringify(o)); } catch (e) { console.warn('outbox yazılamadı:', e && e.message); } };
 const _obZaman = (p, ms) => Promise.race([p, new Promise((_, rj) => setTimeout(() => rj(Object.assign(new Error('zaman-asimi'), { code: 'zaman-asimi' })), ms))]);
 const _obKod = e => String((e && (e.code || e.message)) || 'bilinmeyen').slice(0, 60);
-const _obBen = () => { try { return String((currentUser && currentUser.Email) || '').toLowerCase(); } catch (_e) { return ''; } };
-const _obBenim = e => { const b = _obBen(); return !e || !e.owner || !b || String(e.owner).toLowerCase() === b; };   // V14.10: ortak cihazda başka kullanıcının bekleyen satışı bu hesapla denenmez/gösterilmez
-function _obEkle(saleNo, giris) { const o = _obOku(); o[saleNo] = { ...giris, owner: _obBen(), t: Date.now(), deneme: 0, salesAck: false, svkAck: !giris.svk, gkAck: !giris.gk, hata: '' }; _obYaz(o); _obBannerGuncelle(); }
+function _obEkle(saleNo, giris) { const o = _obOku(); o[saleNo] = { ...giris, t: Date.now(), deneme: 0, salesAck: false, svkAck: !giris.svk, gkAck: !giris.gk, hata: '' }; _obYaz(o); _obBannerGuncelle(); }
 function _obSil(saleNo) { const o = _obOku(); delete o[saleNo]; _obYaz(o); _obBannerGuncelle(); }
 function _obOzet(e) {
   const s = e.sale || {}, u = Array.isArray(s.urunler) ? s.urunler : [];
@@ -8123,7 +8104,7 @@ function _obOzet(e) {
 }
 function _obBilgi(m) { const k = document.getElementById('outbox-bilgi'); if (k) k.textContent = m || ''; }
 async function _obKopyala() {
-  const t = Object.values(_obOku()).map(_obOzet).join('\n\n— — —\n\n') + '\n\nYazım süreleri:\n' + _obSureMetni() + (() => { try { return '\n\nOnay adımları:\n' + JSON.parse(localStorage.getItem('aygun_sure') || '[]').map(x => x.t.slice(11, 19) + ' ' + (x.a || []).join(' ')).join('\n'); } catch (_e) { return ''; } })() + (() => { try { return '\n\nSon hatalar:\n' + JSON.parse(localStorage.getItem('aygun_hatalar') || '[]').slice(-10).map(x => x.t + ' ' + x.m).join('\n'); } catch (_e) { return ''; } })();
+  const t = Object.values(_obOku()).map(_obOzet).join('\n\n— — —\n\n') + '\n\nYazım süreleri:\n' + _obSureMetni();
   let ok = false;
   try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(t); ok = true; } } catch (_e) { ok = false; }   // V11.62: söz reddi artık yakalanır
   if (!ok) { try { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;left:0;top:0;opacity:0'; document.body.appendChild(ta); ta.focus(); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (_e) { ok = false; } }
@@ -8145,20 +8126,9 @@ async function _obDene(saleNo) {
   try {
     if (!e.salesAck) {
       e.asama = 'satis-belgesi';
-      try {
-        const _d = await rest('sales', saleNo, e.sale);
-        if (_d === 'var') {   // V14.10: 409 = "ben zaten yazmıştım" mı, "bu numarayı başka satış aldı" mı? Sunucudaki belgeyle karşılaştır; farklıysa sessizce başarı sayma
-          let _sn = null; try { _sn = await _obZaman(getDocFromServer(doc(_db, 'sales', saleNo)), 8000); } catch (_re) { _sn = null; /* okunamadı (kural/ağ): eski davranış */ }
-          const _m = _sn && _sn.exists() ? _sn.data() : null;
-          if (_m && (String(_m.ts || '') !== String(e.sale.ts || '') || String(_m.user || '') !== String(e.sale.user || ''))) {
-            e.hata = 'numara-cakisti'; e.cakisma = true; _obYaz(o);
-            throw Object.assign(new Error('numara-cakisti'), { code: 'numara-cakisti' });
-          }
-        }
-      }
-      catch (er) { if (_obKod(er) === 'permission-denied' || _obKod(er) === 'numara-cakisti') throw er; await _obZaman(setDoc(doc(_db, 'sales', saleNo), _fbSerialize(e.sale)), 10000); }
+      try { await rest('sales', saleNo, e.sale); }
+      catch (er) { if (_obKod(er) === 'permission-denied') throw er; await _obZaman(setDoc(doc(_db, 'sales', saleNo), _fbSerialize(e.sale)), 10000); }
       e.salesAck = true;
-      try { await _obZaman(destekSayacIsle(e.sale), 12000); } catch (_e) { /* V14.10: SDK yolu takılıp satış REST ile yazıldıysa destek sayacı burada işlenir (satış başına bir kez; transaction içinde mükerrer sayım engellenir) */ }
     }
     if (e.svk && !e.svkAck) {
       e.asama = 'sevkiyat';
@@ -8211,7 +8181,7 @@ async function _obTumunuDene(elle) {
   _obCalisiyor = true; if (elle) _obBilgi('⏳ Deneniyor…');
   let bitenSayi = 0;
   try {
-    const _oo = _obOku(), idler = Object.keys(_oo).filter(k => _obBenim(_oo[k]));
+    const idler = Object.keys(_obOku());
     for (const id of idler) { if (await _obDene(id)) { bitenSayi++; showToast('Satış sunucuya ulaştı: ' + id, 'success'); } }
     if (elle && idler.length && !bitenSayi && Object.keys(_obOku()).length) _obBilgi('Hâlâ ulaşamadı. İnterneti kontrol edin; otomatik denenecek.');
     else if (elle) _obBilgi('');
@@ -8222,7 +8192,7 @@ async function _obTumunuDene(elle) {
 }
 function _obBannerGuncelle() {
   if (typeof document === 'undefined') return;
-  const o = _obOku(), tum = Object.keys(o).filter(k => _obBenim(o[k]));
+  const o = _obOku(), tum = Object.keys(o);
   // V11.63: şerit YALNIZ gecikme/hata varsa görünür. Onay beklenirken (≤12 sn, hata yok) satış sessizce yedekte durur; onay gelirse şerit hiç çıkmaz.
   const idler = tum.filter(k => o[k].hata || (Date.now() - (o[k].t || 0)) > 12000);
   let b = document.getElementById('outbox-banner');
@@ -8553,41 +8523,15 @@ function _sonSatisBul(imza) {
 function _sonSatisYaz(imza, no) { try { const a = (JSON.parse(localStorage.getItem(_SON_KEY) || '[]') || []).filter(x => x && Date.now() - x.t < _SON_MS); a.push({ imza, no, t: Date.now() }); localStorage.setItem(_SON_KEY, JSON.stringify(a.slice(-20))); } catch (_e) { /* yoksay */ } }
 // V11.36b: çift dokunma koruması — satış/teklif kaydı sürerken ikinci basış yok sayılır (çift satış + çift sevkiyat olmasın)
 let _finalizeMesgul = false, _finalizeT0 = 0;
-function _sureIsaret(ad) { try { (window._sureM = window._sureM || []).push(ad + ':' + (Date.now() - _finalizeT0) + 'ms'); } catch (_e) { /* yoksay */ } }   // V14.15: onay sonrası yavaşlığı adım adım ölçer
 async function finalizeAksiyon() {
   // V11.54: kayıt sürerken basış sessizce yutulmaz (düğme "ölü" görünmesin); 25 sn'den uzun takılı kalan kilit kendiliğinden açılır
   if (_finalizeMesgul) {
     if (Date.now() - _finalizeT0 < 120000) { try { showToast('Satış kaydediliyor, lütfen bekleyin…', 'info'); } catch (_e) { /* yoksay */ } return; }
     console.warn('finalizeAksiyon: önceki işlem 25 sn’den uzun sürdü, kilit açıldı');
   }
-  _finalizeMesgul = true; _finalizeT0 = Date.now(); window._sureM = [];
+  _finalizeMesgul = true; _finalizeT0 = Date.now();
   try { await _finalizeAksiyonIc(); }
-  finally { _finalizeMesgul = false; _sureIsaret('bitti'); try { const a = JSON.parse(localStorage.getItem('aygun_sure') || '[]'); a.push({ t: new Date().toISOString(), a: window._sureM }); localStorage.setItem('aygun_sure', JSON.stringify(a.slice(-8))); } catch (_e) { /* yoksay */ } }
-}
-
-// V14.15: Satış onayı ÖNCESİ prim önizlemesi — kayıtla AYNI hesap (Prim.damga). Hata satışı/ekranı ASLA engellemez.
-function _primTaslak() {
-  const _dh = disHesap(), toplamIndirim = _dh.itemDisc + _dh.altIndirim;
-  const _ek = abakusSelection ? (abakusSelection.ekIndirim || 0) : (window._nakitEkIndirim || parseFloat(document.getElementById('ab-ek-indirim')?.value || '0') || 0);
-  const nakitTahsilat = Math.max(0, _dh.magaza - _ek);
-  const fiyat = fiyatBlokOlustur(basket, abakusSelection, { ek: _abOdemeEk(abakusSelection), netNakit: nakitTahsilat, toplamIndirim, ekIndirim: _ek, pazarlikNotu: '', odemeMetni: '', dis: _dh });
-  const urunler = basket.map(i => ({ ...i }));
-  return { id: 'ONIZLEME', tip: 'satis', ts: new Date().toISOString(), fiyat, urunler, nakit: nakitTahsilat, user: currentUser?.Email || '-', destekKullanim: destekKullanimHesapla(urunler) };
-}
-function _primOnizlemeCiz() {
-  try {
-    document.querySelectorAll('#prim-onizleme').forEach(e => e.remove());
-    const m = document.getElementById('wa-modal'); if (!m || !window.Prim || !window.Prim.onizleme) return;
-    const o = window.Prim.onizleme(_primTaslak()); if (!o) return;
-    const f = n => Number(n).toLocaleString('tr-TR'), kirmizi = o.kayip > 0;
-    const d = document.createElement('div'); d.id = 'prim-onizleme';
-    d.style.cssText = 'margin:0 0 12px;padding:14px 16px;border-radius:16px;color:#fff;background:linear-gradient(135deg,#1f2937,#0f172a);box-shadow:0 8px 24px rgba(15,23,42,.25);font-size:.9rem;line-height:1.5';
-    d.innerHTML = '<div style="font-size:.72rem;letter-spacing:.4px;opacity:.7">PUANIN</div><div style="font-size:1.7rem;font-weight:800;margin:2px 0">+' + f(o.puan) + ' puan</div>'
-      + (o.feragat && o.puanDesteksiz != null && o.puanDesteksiz !== o.puan ? '<div>Destek olmasaydı: <b>+' + f(o.puanDesteksiz) + ' puan</b></div>' : '')
-      + (o.feragat && o.destekTL > 0 ? '<div style="opacity:.85">Bu satışta şirket <b style="color:#fbbf24">' + f(Math.round(o.destekTL)) + ' ₺</b> destek verdi</div>' : '')
-      + (kirmizi ? '<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(244,63,94,.18);color:#fecdd3;font-weight:600">🔴 Aksesuar puanı sınırlandı: −' + f(o.kayip) + ' puan' + (o.kalemler.length ? '<br><span style="font-weight:500">' + o.kalemler.map(k => _esc(k.ad || '')).join(', ') + (o.kalemler.some(k => k.ek) ? ' · ek aksesuar puan getirmez' : '') + '</span>' : '') + '</div>' : '');
-    const hedef = m.querySelector('.wa-modal-body') || m; hedef.insertBefore(d, hedef.firstChild);
-  } catch (_e) { /* önizleme satışı ASLA engellemez */ }
+  finally { _finalizeMesgul = false; }
 }
 async function _finalizeAksiyonIc() {
   haptic(22);
@@ -8877,9 +8821,7 @@ async function _finalizeAksiyonIc() {
       ...(_samsungFatura ? { faturaKesen: 'samsung', ...(_samsungKod ? { samsungKod: _samsungKod } : {}), faturaKesenAd: 'SAMSUNG ELECTRONICS İSTANBUL PAZ. VE TİC.LTD.ŞTİ.' } : {}),   // V12.3
       tip: 'satis'
     };
-    _sureIsaret('damga-oncesi');
     try { const _pd = window.Prim && window.Prim.damga ? window.Prim.damga(saleRecord) : null; if (_pd) saleRecord.prim = _pd; } catch (_e) { /* V12: prim damgası satışı ASLA engellemez */ }
-    _sureIsaret('damga-sonrasi');
     try { const _sr = window.Prim && window.Prim.sorunTara ? window.Prim.sorunTara(saleRecord) : null; if (_sr) saleRecord.sorun = _sr; } catch (_e) { /* V12.65: sorun tespiti satışı ASLA engellemez */ }
     try {   // V12.66: kullanılan destekler + yerel önbellekte limit zaten dolmuşsa sorunlu satış
       const _dk = destekKullanimHesapla(saleRecord.urunler);
@@ -8902,9 +8844,7 @@ async function _finalizeAksiyonIc() {
     else { try { showToast('Belge WhatsApp kuyruğuna alınmadı: ' + _gk.neden, 'info'); } catch (_e) { /* yoksay */ } }
     // ✅ Rev 10.0: sevkiyat kaydı (aynı SAT-no ile) — hata satışı engellemez
     let _svkOk = false, _svkHata = '';
-    _sureIsaret('sevkiyat-oncesi');
     if (svk && svk.ok) { try { await window.Sevkiyat.olustur(saleRecord, svk.veri, extraNote); _svkOk = true; } catch (_e) { _svkHata = _e && _e.message ? _e.message : 'bilinmeyen hata'; console.error('sevkiyat oluşturulamadı:', _e); } }
-    _sureIsaret('sevkiyat-sonrasi');
     // V11.54: istatistik yazımı (Firestore onayı) ağ/çevrimdışı yüzünden takılırsa satış akışı (sevkiyat ekranına geçiş) beklemesin
     try { await Promise.race([logSessionResult('satis'), new Promise(r => setTimeout(r, 2500))]); } catch (_e) { console.warn('logSessionResult:', _e && _e.message); }
     const _ack = await _obOnayBekle(saleNo, _salesSoz);   // V11.61: sunucu onayı (≤~9 sn); yoksa kalıcı kırmızı şerit + otomatik tekrar
@@ -9284,9 +9224,9 @@ function renderProposals(container, forceAll, searchQ) {
 
       renderHtml += '<div class="prop-group">'
         + '<div class="prop-group-header" onclick="togglePropGroup(\'' + grpId + '\')">' 
-        + '<span class="prop-group-avatar">' + _escH((rep.custName||'?').slice(0,2).toUpperCase()) + '</span>'
+        + '<span class="prop-group-avatar">' + (rep.custName||'?').slice(0,2).toUpperCase() + '</span>'
         + '<div class="prop-group-info">'
-        + '<span class="prop-group-name">' + _escH(rep.custName||'—') + '</span>'
+        + '<span class="prop-group-name">' + (rep.custName||'—') + '</span>'
         + '<span class="prop-group-sub">' + (rep.phone||'—') + ' &nbsp;·&nbsp; ' + group.length + ' teklif' + (bekCnt>0?' &nbsp;·&nbsp; '+bekCnt+' bekliyor':'') + '</span>'
         + '</div>'
         + '<span class="prop-group-chevron" id="' + grpId + '_chv">▼</span>'
@@ -9865,7 +9805,7 @@ function _showNoteToast(custName, noteText) {
     ].join(';');
     document.body.appendChild(toast);
   }
-  toast.innerHTML = '📌 <strong>Yeni not eklendi:</strong> <span style="opacity:.9">' + _escH(custName) + '</span><br><span style="opacity:.7;font-size:.68rem">' + _escH(noteText.slice(0,60)) + (noteText.length>60?'…':'') + '</span>';
+  toast.innerHTML = '📌 <strong>Yeni not eklendi:</strong> <span style="opacity:.9">' + custName + '</span><br><span style="opacity:.7;font-size:.68rem">' + noteText.slice(0,60) + (noteText.length>60?'…':'') + '</span>';
   requestAnimationFrame(() => {
     toast.style.opacity = '1';
     toast.style.transform = 'translateX(-50%) translateY(0)';
@@ -14236,7 +14176,7 @@ function _renderFunnelHTML(cont, aktifFiltre, s) {
 loadFunnelAnaliz.filtre = 'saha';
 
 window.switchAdminTab = (...a) => switchAdminTab(...a);   // V13.0: yönetici özet ekranından doğrudan sekme açma
-window.openAdmin = async function(hedef) {
+window.openAdmin = async function() {
   console.log("Admin Paneli Açılıyor, Kullanıcı:", currentUser?.Email);
   
   // Rol kontrolü (büyük/küçük harf duyarsız)
@@ -14254,12 +14194,6 @@ window.openAdmin = async function(hedef) {
   const modal = document.getElementById('admin-modal');
   if (!modal) {
     console.error("HATA: 'admin-modal' ID'li element HTML içinde bulunamadı!");
-    return;
-  }
-
-  // V14.10: Admin ve Prim düğmeleri aynı pencereyi açar; pencere zaten açıksa yalnız doğru sekmeye geçilir
-  if (modal.classList.contains('open') && modal.style.display !== 'none') {
-    try { await switchAdminTab(hedef === 'prim' ? 'prim' : (modal.classList.contains('prim-modu') ? 'overview' : null) || document.querySelector('.admin-tab.active')?.dataset.tab || 'overview'); } catch (_e) { /* yoksay */ }
     return;
   }
 
@@ -14355,7 +14289,6 @@ window.openAdmin = async function(hedef) {
   // panel açık kalırken tekrar güncellemek isterseniz "Yenile" butonu
   // (refreshAdminPanel()) kullanılır.
   if (window._adminRefreshTimer) { clearInterval(window._adminRefreshTimer); window._adminRefreshTimer = null; }
-  try { await switchAdminTab(hedef === 'prim' ? 'prim' : 'overview'); } catch (_e) { /* yoksay */ }   // V14.10: Admin her zaman Özet'le, Prim her zaman Prim'le açılır (önceki sekme kalmaz)
 };
 function closeAdmin() {
   const m=document.getElementById('admin-modal');
@@ -15084,7 +15017,7 @@ async function _checkAndRegisterSession(email, rol) {
     window._sessionHeartbeat = setInterval(()=>{
       if(!currentUser||!_db) { clearInterval(window._sessionHeartbeat); return; }
       if(document.hidden) return;
-      updateDoc(sessionRef,{lastSeen:new Date().toISOString(), appVersion: APP_BUILD_VERSION}).catch(()=>{});   // V14.10: updateDoc — oturum belgesi silinmişse eksik alanlarla yeniden yaratılmaz
+      setDoc(sessionRef,{lastSeen:new Date().toISOString(), appVersion: APP_BUILD_VERSION},{merge:true}).catch(()=>{});
     },180000);
   } catch(e) { console.warn('Session check failed:', e); }
 }
@@ -15178,7 +15111,7 @@ function renderArchivedProposals() {
     return `<div style="display:flex;align-items:flex-start;gap:10px;padding:9px 12px;border-bottom:1px solid var(--border);font-size:.76rem;">
       <span style="font-size:1rem;margin-top:1px">${statusLabel[p.durum]||'📄'}</span>
       <div style="flex:1">
-        <div style="font-weight:700;display:flex;gap:6px;align-items:center">${_escH(p.custName||'—')} ${snapshotTag}</div>
+        <div style="font-weight:700;display:flex;gap:6px;align-items:center">${p.custName||'—'} ${snapshotTag}</div>
         <div style="font-size:.65rem;color:var(--text-3)">${p.user?.split('@')[0]||'—'} · ${fmtDate(p.archivedAt)}</div>
         ${iptalNeden}
       </div>
@@ -15573,7 +15506,8 @@ async function clearUserProps(userEmail) {
       return;
     }
     
-    for (let i = 0; i < snap.docs.length; i += 400) { const wb = writeBatch(_db); snap.docs.slice(i, i + 400).forEach(d => wb.delete(d.ref)); await wb.commit(); }   // V14.10: tek tek silme yerine 400'lük toplu silme
+    const sils = snap.docs.map(d => deleteDoc(d.ref));
+    await Promise.all(sils);
     console.log(`${userEmail} için ${snap.size} teklif silindi.`);
     
     // Yerel proposals dizisini de güncelle
@@ -16071,7 +16005,7 @@ function openEditProp(id) {
         <div class="wa-grid">
           <div class="footer-field">
             <label>Müşteri Adı</label>
-            <input type="text" id="ep-name" value="${_escH(p.custName||'')}">
+            <input type="text" id="ep-name" value="${p.custName||''}">
           </div>
           <div class="footer-field">
             <label>Telefon</label>
@@ -16100,7 +16034,7 @@ function openEditProp(id) {
           </div>
           <div class="footer-field full">
             <label>Not</label>
-            <textarea id="ep-not" rows="2">${_escH(p.not||'')}</textarea>
+            <textarea id="ep-not" rows="2">${p.not||''}</textarea>
           </div>
         </div>
         <div class="wa-section-divider">Ürünler</div>

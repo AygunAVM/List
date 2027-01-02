@@ -6,7 +6,7 @@
 //   · Satışa damga (window.Prim.damga) — app.js yalnız bunu çağırır
 //  CSS'ini kendi içine enjekte eder. Dil: personelin anlayacağı sade Türkçe.
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.16-20261230-0833';
+import * as P from './prim.js?v=V14.8-20261228-0525';
 export { P };
 
 const W = window;
@@ -93,25 +93,14 @@ export function cssEkle() {
 .pm-satir3 b{display:block;font-size:1.15rem;font-variant-numeric:tabular-nums}
 .pm-satir3 span{font-size:.68rem;color:#71717a}
 /* sepet koçluğu */
-#prim-kocluk{margin:8px 12px 0;border-radius:20px;background:linear-gradient(135deg,#14161C,#262B38);color:#F4F1E8;border:1px solid rgba(201,162,75,.45);box-shadow:0 10px 26px rgba(20,22,28,.22);font-size:.82rem;line-height:1.45;overflow:hidden}
+#prim-kocluk{margin:8px 12px 0;padding:10px 12px;border-radius:14px;background:linear-gradient(135deg,#f0fdf4 0%,#ecfeff 100%);border:1px solid #bbf7d0;font-size:.8rem;line-height:1.45;color:#14532d}
 #prim-kocluk b{font-weight:800}
-#prim-kocluk details{padding:12px 14px}
-#prim-kocluk .pk-ust{display:flex;justify-content:space-between;gap:10px;align-items:center;cursor:pointer;list-style:none}
-#prim-kocluk .pk-ust::-webkit-details-marker{display:none}
-#prim-kocluk .pk-et{font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:#E6C77A;font-weight:700}
-#prim-kocluk .pk-puan b{font-size:1.45rem;font-variant-numeric:tabular-nums;color:#fff;letter-spacing:-.01em}
-#prim-kocluk .pk-govde{margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.1);color:rgba(244,241,232,.88)}
-#prim-kocluk .pk-satir{margin:3px 0}
-#prim-kocluk .pk-oneri{margin-top:8px;padding:9px 11px;border-radius:12px;background:rgba(255,255,255,.07);border:1px dashed rgba(230,199,122,.5)}
-#prim-kocluk .pk-iyi{margin-top:8px;color:#86efac;font-weight:700}
-#prim-kocluk .pk-uyari{margin:0;padding:10px 14px;background:rgba(251,191,36,.12);border-top:1px solid rgba(251,191,36,.25);color:#fde68a;font-weight:600;font-size:.8rem}
-#prim-kocluk .pk-kirmizi{padding:12px 14px 13px;background:linear-gradient(180deg,rgba(244,63,94,.16),rgba(244,63,94,.1));border-top:1px solid rgba(244,63,94,.35)}
-#prim-kocluk .pk-kr-b{display:flex;align-items:center;gap:8px;color:#fecdd3;font-weight:800;font-size:.86rem}
-#prim-kocluk .pk-kr-b::before{content:"";width:8px;height:8px;border-radius:50%;background:#fb7185;box-shadow:0 0 0 4px rgba(251,113,133,.25)}
-#prim-kocluk .pk-kr-s{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;padding:8px 10px;border-radius:12px;background:rgba(0,0,0,.22)}
-#prim-kocluk .pk-kr-s span{font-weight:700;color:#fff;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#prim-kocluk .pk-kr-s em{font-style:normal;white-space:nowrap;padding:3px 10px;border-radius:99px;background:#fb7185;color:#4c0519;font-weight:800;font-size:.76rem;font-variant-numeric:tabular-nums}
-#prim-kocluk .pk-kr-n{margin-top:8px;color:rgba(254,205,211,.9);font-size:.78rem}
+#prim-kocluk .pk-ust{display:flex;justify-content:space-between;gap:8px;align-items:center;font-weight:700}
+#prim-kocluk .pk-oneri{margin-top:6px;padding:7px 9px;border-radius:10px;background:#fff;border:1px dashed #86efac;color:#166534}
+#prim-kocluk .pk-iyi{margin-top:6px;color:#15803d;font-weight:700}
+#prim-kocluk .pk-uyari{margin-top:6px;padding:7px 10px;border-radius:10px;background:#fff6e5;color:#8a5200;font-weight:600;font-size:.82rem}
+:root[data-theme="dark"] #prim-kocluk{background:#052e1b;border-color:#166534;color:#bbf7d0}
+:root[data-theme="dark"] #prim-kocluk .pk-oneri{background:#0a3b25;border-color:#166534;color:#bbf7d0}
 /* vitrin rozeti */
 .pm-rozet{display:inline-block;margin:2px 0 0 4px;padding:1px 8px;border-radius:99px;font-size:.58rem;font-weight:800;letter-spacing:.02em;color:#78350f;background:linear-gradient(135deg,#fde68a,#fbbf24);box-shadow:0 1px 4px rgba(217,119,6,.35);white-space:nowrap;vertical-align:middle}
 .pm-anek{margin:8px 0;padding:10px 12px;border-radius:14px;font-size:.8rem;line-height:1.4;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)}.pm-anek.iyi{background:rgba(34,197,94,.12);border-color:rgba(34,197,94,.35)}.pm-anek.kotu{background:rgba(251,191,36,.1);border-color:rgba(251,191,36,.3)}
@@ -579,22 +568,18 @@ export function sepetKocluk() {
   cssEkle();
   if (!el) { el = document.createElement('div'); el.id = 'prim-kocluk'; alan.insertAdjacentElement('afterend', el); }
   const pk = ozetSenkron() && ozetSenkron().puanKatsayisi > 0 ? ozetSenkron().puanKatsayisi : puanKat();
-  const ozet = '<summary class="pk-ust"><span class="pk-et">💡 ' + SOZLUK.koc + '</span><span class="pk-puan"><b>' + PN(PUAN(kc.brutPrim, pk)) + ' puan</b></span></summary>';
+  const ozet = '<summary class="pk-ust"><span>💡 ' + SOZLUK.koc + '</span><span class="pk-puan"><b>' + PN(PUAN(kc.brutPrim, pk)) + ' puan</b></span><i class="pk-ok" aria-hidden="true"></i></summary>';
   let g = '<div class="pk-satir">Nitelikli satış oranı: <b>' + PY(kc.nitelikliYuzde) + '</b></div>';
   if (kc.ekstraPrim > 0) g += '<div class="pk-satir">⭐ Bu sepette ' + SOZLUK.ozelUrun + ' var: <b>+' + PN(PUAN(kc.ekstraPrim, pk)) + ' puan</b></div>';
   let uy = '';
   if (kc.ozelEngel) { const adetN = Number(AYAR.ozelToplamAdet) || 1; uy = '<div class="pk-uyari">⭐ ' + ({ feragat: 'Destekli (indirimli) fiyat verirsen özel puan verilmez.', tek: 'Özel puanlı ürün tek başına satılırsa puan verilmez. Yanına başka ürün ekle.', adet: 'Bir satışta en çok ' + adetN + ' adet ürün özel puan getirir.' }[kc.ozelEngel] || '') + '</div>'; }   // V14.0
-  const _an = kc.aksesuarNot, _krNeden = !_an ? '' : (_an.neden === 'ek-aksesuar' ? 'İkinci ve sonraki aksesuar ayrı puan getirmez; fiyatı ilk aksesuarın fiyatından düşülür.' : 'Destekli (kâr feragatli) satışta aksesuar puanı toplam puanın en çok %' + Math.round(_an.oran || 25) + '\'i kadar sayılır.');
-  if (kc.aksesuarSatir && kc.aksesuarSatir.length) {   // V14.15/16: net, kırmızı, nedeni söyleyen uyarı
-    uy += '<div class="pk-kirmizi"><div class="pk-kr-b">Aksesuar puanın düşüyor</div>' + kc.aksesuarSatir.map(s => '<div class="pk-kr-s"><span>' + esc(s.ad) + '</span><em>' + (s.ek ? 'puan yok' : '−' + PN(PUAN(s.kayip, pk)) + ' puan') + '</em></div>').join('') + (_krNeden ? '<div class="pk-kr-n">' + _krNeden + '</div>' : '') + '</div>';
-  } else if (_an) { uy += '<div class="pk-kirmizi"><div class="pk-kr-b">Aksesuar puanın düşüyor: −' + PN(PUAN((_an.ekKesinti || 0) + (_an.kirpilan || 0), pk)) + ' puan</div><div class="pk-kr-n">' + _krNeden + '</div></div>'; }
   if (kc.oneri) {
     const o = kc.oneri;
     g += '<div class="pk-oneri">Sepette telefon/TV gibi nitelikli sayılmayan ürün var. Yanına yaklaşık <b>' + TL(o.tutar) + '</b>\'lik ekran koruyucu, aksesuar veya sigorta eklersen nitelikli oran <b>' + PY(kc.nitelikliYuzde) + ' → ' + PY(o.nitelikliYuzdeSonra) + '</b> olur, '
       + (o.kaynak === 'ay' ? 'aylık verimliliğin' : 'verimliliğin') + ' <b>+' + (Math.round(o.verimlilikArtis * 10) / 10).toLocaleString('tr-TR') + ' yüzde puan</b> artar' + (o.primArtis > 0 ? ' (≈ +' + PN(PUAN(o.primArtis, pk)) + ' puan)' : '') + '.</div>';
-  } else if (kc.nitelikliYuzde >= 99.5 && !uy) g += '<div class="pk-iyi">Harika! Sepetin tamamen nitelikli ürünlerden oluşuyor ✅</div>';
+  } else if (kc.nitelikliYuzde >= 99.5) g += '<div class="pk-iyi">Harika! Sepetin tamamen nitelikli ürünlerden oluşuyor ✅</div>';
   // V14.4: tek satırlık özet, ayrıntı dokununca açılır (ürün alanı genişlesin); açık/kapalı durumu yeniden çizimde korunur
-  el.innerHTML = '<details class="pk-det"' + (W._pkAcik ? ' open' : '') + '>' + ozet + '<div class="pk-govde">' + g + '</div></details>' + uy;   // uyarı kartın İÇİNDE, her zaman görünür
+  el.innerHTML = '<details class="pk-det"' + (W._pkAcik ? ' open' : '') + '>' + ozet + '<div class="pk-govde">' + g + '</div></details>' + uy;
   const dt = el.querySelector('details'); if (dt) dt.addEventListener('toggle', () => { W._pkAcik = dt.open; });
 }
 
@@ -622,7 +607,7 @@ const TLK = v => { v = Math.round(Number(v) || 0); return v >= 10000 ? '₺' + (
 function mCss() {
   if ($('prim-m-css')) return;
   const s = document.createElement('style'); s.id = 'prim-m-css';
-  s.textContent = '.pmk-kart{position:fixed;bottom:max(16px,env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:100001;width:min(92vw,380px);box-sizing:border-box;padding:14px 16px 12px;border-radius:18px;color:#fff;background:linear-gradient(135deg,#1f2937,#0f172a);box-shadow:0 14px 40px rgba(0,0,0,.35);font-family:inherit;animation:pmkIn .35s ease-out}'
+  s.textContent = '.pmk-kart{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:100001;width:min(92vw,380px);box-sizing:border-box;padding:14px 16px 12px;border-radius:18px;color:#fff;background:linear-gradient(135deg,#1f2937,#0f172a);box-shadow:0 14px 40px rgba(0,0,0,.35);font-family:inherit;animation:pmkIn .35s ease-out}'
     + '.pmk-kart .pmk-b{font-size:12px;opacity:.75;letter-spacing:.3px}.pmk-kart .pmk-p{font-size:24px;font-weight:800;margin:2px 0}.pmk-kart .pmk-n{font-size:11px;opacity:.6;margin-bottom:6px}.pmk-kart .pmk-s{font-size:13px;line-height:1.45;margin-top:4px}.pmk-kart .pmk-s b{color:#fbbf24}'
     + '.pmk-kart button{margin-top:10px;width:100%;border:0;border-radius:12px;padding:9px;font-weight:700;background:rgba(255,255,255,.14);color:#fff}'
     + '@keyframes pmkIn{from{opacity:0;transform:translate(-50%,-20px)}to{opacity:1;transform:translate(-50%,0)}}'
@@ -647,18 +632,6 @@ function kartGoster(html, sn, konf) {
   const kapa = () => { if (d.parentNode) d.remove(); }; d.querySelector('button').onclick = kapa; document.body.appendChild(d); setTimeout(kapa, (sn || 8) * 1000);
   if (konf) konfeti();
 }
-
-// V14.15: Satış onayı ÖNCESİ puan önizlemesi (kayıtla aynı hesap: Prim.damga). Hata verirse null döner, satışı ASLA engellemez.
-export function onizleme(taslak) {
-  try {
-    if (!personelMi() || AYAR.personelEkran !== true || !taslak) return null;
-    const d = P.damga(taslak, AYAR, urunBul); if (!d) return null;
-    const des = P.damga({ ...taslak, destekKullanim: [] }, AYAR, urunBul);
-    const o = ozetSenkron(), pk = o && o.puanKatsayisi > 0 ? o.puanKatsayisi : puanKat();
-    const destekTL = (taslak.destekKullanim || []).reduce((a, x) => a + (Number(x.tutar) || 0) * (Number(x.adet) || 1), 0);
-    return { puan: PUAN(d.brutPrim, pk), puanDesteksiz: des ? PUAN(des.brutPrim, pk) : null, feragat: !!d.feragat, destekTL, not: d.aksesuarTavan || null, kayip: d.aksesuarTavan ? PUAN((d.aksesuarTavan.kirpilan || 0) + (d.aksesuarTavan.ekKesinti || 0), pk) : 0, pk, kalemler: (d.kalemler || []).filter(k => k.ekAksesuar || k.primKirpilan > 0).map(k => ({ ad: k.ad, ek: !!k.ekAksesuar })) };
-  } catch (_e) { return null; }
-}
 const ESIKLER = [25, 50, 75, 100, 125, 150];
 // 1+2) Satış kaydedilince: tahmini puan + hedefe yaklaşma + sonraki basamak (app.js çağırır; hata satışı ASLA engellemez)
 export function satisKutla(sale) {
@@ -667,7 +640,7 @@ export function satisKutla(sale) {
     const d = sale && sale.prim; if (!d || !(d.brutPrim >= 0)) return;
     const o = ozetSenkron(), pk = o && o.puanKatsayisi > 0 ? o.puanKatsayisi : puanKat();
     const f = o && o.brutPrim > 0 ? Math.max(0, Math.min(1.5, (o.hakEdis - (o.kesinPrim || 0)) / o.brutPrim)) : 1;
-    let h = '<div class="pmk-b">🎉 Satış kaydedildi</div><div class="pmk-p">Bu satış ≈ +' + PN(PUAN(d.brutPrim * f, pk)) + ' puan</div><div class="pmk-n">tahmini · teslimden sonra kesinleşir</div>' + (d.aksesuarTavan && ((d.aksesuarTavan.kirpilan || 0) + (d.aksesuarTavan.ekKesinti || 0)) > 0 ? '<div class="pmk-s">🔴 Aksesuar puanı sınırlandı: −<b>' + PN(PUAN((d.aksesuarTavan.kirpilan || 0) + (d.aksesuarTavan.ekKesinti || 0), pk)) + '</b> puan</div>' : ''), konf = false;
+    let h = '<div class="pmk-b">🎉 Satış kaydedildi</div><div class="pmk-p">Bu satış ≈ +' + PN(PUAN(d.brutPrim * f, pk)) + ' puan</div><div class="pmk-n">tahmini · teslimden sonra kesinleşir</div>', konf = false;
     if (o && o.hedef > 0 && !o.destek) {
       const kz = d.toplamKdvsiz || 0, once = o.hedefYuzde || 0, dy = kz / o.hedef * 100, son = once + dy;
       h += '<div class="pmk-s">🎯 Hedefine ≈ <b>+' + PY(dy) + '</b> yaklaştın</div>';
@@ -732,6 +705,6 @@ export function baslat() {
   if (!kuruldu) { kuruldu = true; setTimeout(dugme, 1500); setTimeout(dugme, 6000); }
 }
 
-W.Prim = { acSatis: () => ac('satis'), seritYenile, urunPrim, damga: damgala, indirimLimit: kal => P.indirimLimitHesapla(AYAR, kal), ayar, ayarYukle, baslat, sepetKocluk, rozet, ac, kapat, sozluk: SOZLUK, puan: puanYaz, satisKutla, onizleme, konfeti, haftaPopup, sorunTara: sl => P.satisSorunlari(sl), destekHazirla: P.destekHazirla, destekAciklamaEkle: P.destekAciklamaEkle, destekKullanimi: P.destekKullanimi, destekKalan: P.destekKalan, destekLimit: P.destekLimit, destekDurum: P.destekDurum, destekListe: () => P.destekHazirla(AYAR.destekler), odemeListe: () => P.odemeListe(AYAR.odemeKamp), odemeBul: P.odemeBul, odemeAktif: P.odemeAktif, bugun: () => P.gunStr(Date.now()), versiyon: 'V12.11' };
+W.Prim = { acSatis: () => ac('satis'), seritYenile, urunPrim, damga: damgala, indirimLimit: kal => P.indirimLimitHesapla(AYAR, kal), ayar, ayarYukle, baslat, sepetKocluk, rozet, ac, kapat, sozluk: SOZLUK, puan: puanYaz, satisKutla, konfeti, haftaPopup, sorunTara: sl => P.satisSorunlari(sl), destekHazirla: P.destekHazirla, destekAciklamaEkle: P.destekAciklamaEkle, destekKullanimi: P.destekKullanimi, destekKalan: P.destekKalan, destekLimit: P.destekLimit, destekDurum: P.destekDurum, destekListe: () => P.destekHazirla(AYAR.destekler), odemeListe: () => P.odemeListe(AYAR.odemeKamp), odemeBul: P.odemeBul, odemeAktif: P.odemeAktif, bugun: () => P.gunStr(Date.now()), versiyon: 'V12.11' };
 // Modül yüklendiğinde oturum zaten açıksa (sayfa yenileme) otomatik başlat
 setTimeout(() => { try { baslat(); } catch (_e) { /* yoksay */ } }, 2500);
