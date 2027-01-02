@@ -700,6 +700,7 @@ export function kayitUret(sale, v, not) {
     satisNoktasi: v.nokta || '', teslimTarihi: v.tarih, teslimSaati: v.saat || '',
     teslimTuru: tur, atananServis: tur === 'musteri' ? '' : (v.servis || ''), not: buyukYaz([teslimdeNot, dec(not || ''), v.not ? dec(v.not) : ''].filter(Boolean).join(' · ')),
     fiyat: sale.fiyat || null,
+    ...(sale.tamamlayici && sale.tamamlayici.durum === 'acik' ? { tamamlayici: { id: String(sale.tamamlayici.id || ''), destekTL: Number(sale.tamamlayici.destekTL) || 0, eslikKod: (sale.tamamlayici.eslikKod || []).map(String), ana: String(sale.tamamlayici.ana || '') } } : {}),   // V14.25: iade onayında uyarı için
     faturaKesen: sale.faturaKesen || '', samsungKod: sale.samsungKod || '',   // V12.3: 'samsung' → fatura Samsung şirketine kesildi
     tahsilatTutari: tahsilat, tahsilatAlindi: null,
     kalemler, depoZorunlu: !v.yetim && DEPOLAR.length > 0, kilitli: false, servisTeslim: null, teslimEdildi: null, iptal: false,

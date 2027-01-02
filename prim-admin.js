@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.24-20270101-2031';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.24-20270101-2031';
+import * as P from './prim.js?v=V14.25-20270102-0142';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.25-20270102-0142';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -293,6 +293,21 @@ function sorunlar(x, k) {
   if (ayniMusteriAksesuar(x)) u.push(['🧺', 'Şüpheli: aynı müşteri, aynı gün birden fazla aksesuarlı satış', 2]);
   if (d.duzeltme) u.push(['✏️', 'Yönetici düzeltti', 0]);
   return u;
+}
+// V14.25: Tamamlayıcı Fırsat raporu (seçili ay, teslim edilmiş satışlar) — ek okuma yok, zaten yüklü satış listesinden
+function tamRaporHtml() {
+  try {
+    const L = satisListesi().filter(i => i.sale && (i.sale.tamamlayici || i.sale.tamGolge)); if (!L.length) return '';
+    const s0 = { uyg: 0, kilit: 0, feragat: 0, eslikTut: 0, eslikPuan: 0, eslikAdet: 0, gAcik: 0, gKilit: 0, gFer: 0 };
+    L.forEach(i => { const sl = i.sale, t = sl.tamamlayici, g = sl.tamGolge, kal = (sl.prim && sl.prim.kalemler) || [];
+      if (t) { if (t.durum === 'acik') { s0.uyg++; s0.feragat += Number(t.destekTL) || 0; (t.eslikKod || []).forEach(kd => { const k = kal.find(z => String(z.kod) === String(kd)); if (k) { s0.eslikTut += Number(k.net) || 0; s0.eslikPuan += Number(k.prim) || 0; s0.eslikAdet++; } }); } else s0.kilit++; }
+      if (g) { if (g.durum === 'acik') { s0.gAcik++; s0.gFer += Number(g.destekTL) || 0; } else s0.gKilit++; } });
+    const T = v => TL2(Math.round(v)), pay = s0.uyg + s0.kilit > 0 ? Math.round(s0.uyg / (s0.uyg + s0.kilit) * 100) : 0;
+    let h = '<div class="pa2-bolum">Tamamlayıcı Fırsat <small>· bu ay</small></div><div class="pa-sat" style="display:block"><table class="pa-tab" style="width:100%;font-size:.78rem"><tbody>';
+    if (s0.uyg + s0.kilit) h += '<tr><td>Uygulanan satış</td><td><b>' + s0.uyg + '</b></td></tr><tr><td>Koşul sağlanmayan (feragat yok)</td><td>' + s0.kilit + '</td></tr><tr><td>Paket payı</td><td>%' + pay + '</td></tr><tr><td>Toplam feragat</td><td>' + T(s0.feragat) + '</td></tr><tr><td>Eşlik satış tutarı (KDV\'siz)</td><td>' + T(s0.eslikTut) + '</td></tr><tr><td>Ortalama eşlik tutarı</td><td>' + T(s0.uyg ? s0.eslikTut / s0.uyg : 0) + '</td></tr><tr><td>Eşlik ürünlerine ödenen prim</td><td>' + T(s0.eslikPuan) + '</td></tr>';
+    if (s0.gAcik + s0.gKilit) h += '<tr><td colspan="2"><b>Gölge mod</b> (uygulanmadı): çalışsaydı ' + s0.gAcik + ' satışta açılırdı (toplam ' + T(s0.gFer) + '), ' + s0.gKilit + ' satışta koşul sağlanmazdı.</td></tr>';
+    return h + '</tbody></table></div>';
+  } catch (_e) { return ''; }
 }
 function satisListesi() {
   const l = []; if (!sonuc) return l;
@@ -759,7 +774,7 @@ function hesapHtml() {
   h += '</div>' + sigKart();
   if (!sonuc) return h + anlikHtml() + bekleyenHtml('') + '<div class="pa2-bos"><div class="pa2-bos-i">💰</div><b>Henüz hesap yok</b><p>Ay seçip <b>Hesapla</b>ya basın. (Okuma: ayda teslim edilen satış sayısı kadar.)</p></div>' + aracKartlari();
   const skS = sorunKisiSay(), ksS = ksfSay();
-  const ustUyari = anlikHtml() + sorunBolumu() + uyarilar().map(x => '<div class="pa-uyari">⚠️ ' + x + '</div>').join('');
+  const ustUyari = anlikHtml() + sorunBolumu() + tamRaporHtml() + uyarilar().map(x => '<div class="pa-uyari">⚠️ ' + x + '</div>').join('');
   h += ksfBar();
   h += '<div class="pa2-bolum">Personel sıralaması <small>· dokunun, nasıl hesaplandığını görün</small></div><div class="pa2-kisiler">'
     + sonuc.kisiler.filter(k => ksFiltre === 'hepsi' || (ksFiltre === 'dz' ? ksS.dz : ksS.sn)[k.email]).map(k => { const yz = Math.min(100, k.hedefYuzde), bek = E.beklenenOran; return '<div class="pa2-kisi' + (acikKisi === k.email ? ' acik' : '') + '"><div class="pa2-kisi-ust" data-pa-kisi="' + esc(k.email) + '" role="button">'
@@ -1538,6 +1553,15 @@ const urunListesi = () => { try { return (W._primBridge && W._primBridge.urunler
 const uAlan = (u, ad) => { const k = Object.keys(u).find(x => P.norm(x) === ad); return k ? u[k] : ''; };
 const uKod = u => String(u.Kod != null ? u.Kod : (u.kod != null ? u.kod : ''));
 const uAd = u => String(uAlan(u, 'urun') || ''), uGam = u => String(Object.keys(u).filter(x => P.norm(x).includes('gam')).map(x => u[x])[0] || '');
+// V14.25: koşullu feragat eşlik gamları ürün tablosundaki gerçek gam değerleriyle BİREBİR (harf/boşluk farkı yok sayılarak) eşleşmeli; eşleşmeyenler uyarı olarak listelenir, varsayım yapılmaz
+function tamGamUyari(gamlar) {
+  try {
+    const mevcut = new Map(); urunListesi().forEach(u => { const g = String(u['Ürün Gamı'] || u['Urun Gami'] || u.gam || '').trim(); if (g) mevcut.set(P.tamGamNorm(g), g); });
+    if (!mevcut.size) return '';
+    const yok = gamlar.filter(g => !mevcut.has(P.tamGamNorm(g)));
+    return yok.length ? '<br><small style="color:#b45309">⚠️ ürün tablosunda bu gam adı yok: ' + esc(yok.join(', ')) + '</small>' : '<br><small style="color:#166534">✓ gam adları ürün tablosuyla eşleşti</small>';
+  } catch (_e) { return ''; }
+}
 function urunAdi(kod) { const u = urunListesi().find(x => uKod(x) === String(kod).trim()); return u ? uAd(u) : ''; }
 function normalPrimYazi(kod) { const u = urunListesi().find(x => uKod(x) === String(kod).trim()); if (!u) return ''; try { const x = P.urunPrimi(taslakAyar(), u, '1900-01-01'); return 'Normal prim ' + TL2(x.prim); } catch (_e) { return ''; } }
 const taslakAyar = () => ayar();
@@ -1712,7 +1736,7 @@ function ozOnTablo(y, ad, baslik) {
   if (!y) return '';
   const adlar = { yeni: '🆕 Yeni', guncelle: '✏️ Güncellenecek', ayni: '＝ Aynı', hata: '⛔ Hatalı' };
   if (y.hata) return '<div class="oz-on oz-hata">⚠️ ' + esc(y.hata) + '</div>';
-  const urun = x => esc(x.e.kod) + '<br><small>' + esc(urunAdi(x.e.kod) || '') + (x.e.ad ? ' · ' + esc(x.e.ad) : '') + '</small>';
+  const urun = x => esc(x.e.kod) + '<br><small>' + esc(urunAdi(x.e.kod) || '') + (x.e.ad ? ' · ' + esc(x.e.ad) : '') + (x.e.eslikGam && x.e.eslikGam.length ? '<br><small>🔗 koşullu · ' + esc(x.e.eslikGam.join(', ')) + ' · en az ' + esc(String(x.e.eslikMin)) + ' ₺</small>' + tamGamUyari(x.e.eslikGam) : '') + '</small>';
   return '<div class="oz-on"><b>' + baslik + '</b><div class="oz-ozet"><span>🆕 ' + y.ozet.yeni + ' yeni</span><span>✏️ ' + y.ozet.guncelle + ' güncellenecek</span><span>＝ ' + y.ozet.ayni + ' aynı</span><span>⛔ ' + y.ozet.hata + ' hatalı</span><span>📁 ' + y.eksik.length + ' dosyada yok</span></div>'
     + '<div class="pa-kaydir"><table class="pa-tab" style="width:100%;font-size:.76rem"><thead><tr><th>Satır</th><th>Durum</th><th>' + (ad === 'p' ? 'Ürün' : 'ID · Ürün') + '</th><th>Tarih</th><th>' + (ad === 'p' ? 'Puan' : 'Tutar / limit') + '</th></tr></thead><tbody>'
     + y.liste.filter(x => x.durum !== 'ayni').map(x => '<tr class="oz-on-' + x.durum + '"><td>' + x.satir + '</td><td>' + adlar[x.durum] + (x.mesaj ? '<br><small>' + esc(x.mesaj) + '</small>' : '') + '</td><td>' + (ad === 'd' ? '<b>' + esc(x.e.id) + '</b> · ' : '') + urun(x) + '</td><td><small>' + esc(x.e.bas) + '<br>' + esc(x.e.bit || '') + '</small></td><td>' + (ad === 'p' ? esc(x.e.tutar) + '<br><small>' + (x.e.mod === 'tekil' ? 'Tekil' : 'Üstüne') + '</small>' : TL(x.e.tutar) + '<br><small>' + (x.e.tur === 'marka' ? 'marka' : 'firma') + (x.e.limit ? ' · limit ' + x.e.limit : '') + '</small>') + '</td></tr>').join('')
@@ -1791,7 +1815,9 @@ function ozelKuralHtml() {
     + onoff(['feragatAksesuarTavan', 'aktif'], !!(T.feragatAksesuarTavan && T.feragatAksesuarTavan.aktif), 'Kâr feragatli satışta aksesuar primi sınırlı olsun')
     + '<div class="pa-sat" style="grid-template-columns:1fr 90px"><span>Aksesuar primi toplam primin en çok yüzde kaçı olsun <small>(25 = dörtte biri)</small></span>' + gir(['feragatAksesuarTavan', 'oran'], T.feragatAksesuarTavan && T.feragatAksesuarTavan.oran != null ? T.feragatAksesuarTavan.oran : 25) + '</div>'
     + onoff(['aksesuarListeTabani', 'aktif'], !!(T.aksesuarListeTabani && T.aksesuarListeTabani.aktif), 'Aksesuar primi liste fiyatını aşmasın (anlaşılan tutar artışı / pazarlık fazlası aksesuara yazılmaz)')
-    + onoff(['aksesuarIlkSonrasi', 'aktif'], !!(T.aksesuarIlkSonrasi && T.aksesuarIlkSonrasi.aktif), 'Feragatsiz satışta 2. ve sonraki aksesuar ayrı puan getirmesin (fiyatı 1. aksesuardan düşer)') + '</div>';
+    + onoff(['aksesuarIlkSonrasi', 'aktif'], !!(T.aksesuarIlkSonrasi && T.aksesuarIlkSonrasi.aktif), 'Feragatsiz satışta 2. ve sonraki aksesuar ayrı puan getirmesin (fiyatı 1. aksesuardan düşer)')
+    + onoff(['tamamlayiciFirsat', 'aktif'], !!(T.tamamlayiciFirsat && T.tamamlayiciFirsat.aktif), 'Tamamlayıcı Fırsat açık olsun (telefon/tablet feragatı yanına aksesuar alınca geçerli olur; kapalıyken koşullu satırlar sepette görünmez)')
+    + onoff(['tamamlayiciFirsat', 'golge'], !!(T.tamamlayiciFirsat && T.tamamlayiciFirsat.golge), 'Tamamlayıcı Fırsat gölge mod (kapalıyken bile "çalışsaydı ne olurdu" kaydı tutulur, fiyat ve puan değişmez)') + '</div>';
 }
 function ozelSekmeHtml() {
   const IKo = {};
@@ -1892,6 +1918,7 @@ function ayarTemizle(T) {
   o.feragatAksesuarTavan = { aktif: !!(T.feragatAksesuarTavan && T.feragatAksesuarTavan.aktif), oran: Math.min(90, Math.max(1, sayi(T.feragatAksesuarTavan && T.feragatAksesuarTavan.oran) || 25)) };
   o.aksesuarListeTabani = { aktif: !!(T.aksesuarListeTabani && T.aksesuarListeTabani.aktif) };
   o.aksesuarIlkSonrasi = { aktif: !!(T.aksesuarIlkSonrasi && T.aksesuarIlkSonrasi.aktif) };
+  o.tamamlayiciFirsat = { aktif: !!(T.tamamlayiciFirsat && T.tamamlayiciFirsat.aktif), golge: !!(T.tamamlayiciFirsat && T.tamamlayiciFirsat.golge) };
   o.parcaliKart = Number(T.parcaliKart) ? 1 : 0;
   o.firsatPuan = Math.max(0, Number(T.firsatPuan) || 0);
   o.odemeKamp = (T.odemeKamp || []).filter(e => String(e.kod || '').trim() && Array.isArray(e.kos) && e.kos.length).map(e => ({ grup: String(e.grup || ''), kos: e.kos.map(c => ({ kart: String(c.kart), taksit: Number(c.taksit), ...(Array.isArray(c.taksitler) && c.taksitler.length ? { taksitler: c.taksitler.map(Number) } : {}), erteleme: Number(c.erteleme) || 0, pct: Number(c.pct) || 0 })), kod: String(e.kod).trim(), tur: e.tur === 'kredi' ? 'kredi' : 'indirim', tutar: sayi(e.tutar), oran: Number(e.oran) || 0, ...(Number(e.yuzde) > 0 ? { yuzde: Number(e.yuzde) } : {}), bas: e.bas || '', bit: e.bit || '', ad: String(e.ad || '').trim(), aktif: e.aktif !== false, ...(e.arsiv === true ? { arsiv: true } : {}) }));
@@ -2041,7 +2068,7 @@ function olayBagla() {
     if (d.paSigDaha) { sigAcik = !sigAcik; return yeniden(); }
     if (d.paSigGit) { acikKisi = d.paSigGit; alt = 'hesap'; yeniden(); const e2 = document.querySelector('.pa2-kisi.acik'); if (e2 && e2.scrollIntoView) e2.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (d.paUrunsec !== undefined) return urunSecAc(d.paUrunsec);
-    if (t.id === 'pa-oz-sablon') { const bg = P.gunStr(Date.now()); xlsxIndir('ozel-prim-ve-ekstra-indirimler.xlsx', [{ ad: 'Prim', satirlar: P.ozelSablonSatirlari(taslak.ekstra, bg) }, { ad: 'Kâr feragati', satirlar: P.destekSablonSatirlari(taslak.destekler, bg, W._destekSayacGlobal || {}, 'firma') }, { ad: 'Ekstra indirimler', satirlar: P.destekSablonSatirlari(taslak.destekler, bg, W._destekSayacGlobal || {}, 'marka') }, { ad: 'Ödeme kampanyaları', satirlar: P.odemeSablonSatirlari(taslak.odemeKamp, bg) }, { ad: 'NASIL', satirlar: [['Nasıl kullanılır'], ['4) Ödeme kampanyaları sayfası: Grup ID = koşul(lar), virgülle ayrılır (7TMaximum%4, 7TBankKart%4 → taksit + kart; aralık 6-9TMaximum%4 ya da 6,7,8,9TMaximum%4). Tür İndirim: Tutar (TL) fiyattan düşer, sonra taksit hesaplanır, firmadan tahsil edilir. Tür Oran: kredi desteği (TOMBank3T%7,99 · TOMBank2E6T %18); Tutar boşsa nakitten hesaplanır.'], ['1) Prim sayfası: aynı Ürün kodu + Açıklama varsa satır GÜNCELLENİR, yoksa EKLENİR. Uygulama: Tekil = normal prim yerine · Üstüne = normal primin üstüne.'], ['2) Kâr feragati sayfası: karlılıktan vazgeçilen Aygun desteği (AYGESKI gibi). Aynı ID + Ürün kodu varsa GÜNCELLENİR, yoksa EKLENİR. Tür sütunu Aygun kalır. Kâr feragatli satışta ⭐ özel puan verilmez.'], ['2b) Ekstra indirimler sayfası: yalnız marka sübvansiyonu (Tür: marka). Aygun satırları Kâr feragati sayfasına yazılır.'], ['3) Aynı ID için Adet limiti tüm satırlarda aynı yazılmalıdır (mağaza geneli ortak havuz). Boşsa sınırsız.'], ['4) Dosyada olmayan kayıtlar önizlemede "Dosyada yok" görünür; isteğe bağlı olarak arşive alınır.'], ['5) Bitiş tarihi dahildir. Tarihler gg.aa.yyyy yazılabilir.'], ['6) Bu sayfa (NASIL) yüklemede okunmaz.']] }]); return; }
+    if (t.id === 'pa-oz-sablon') { const bg = P.gunStr(Date.now()); xlsxIndir('ozel-prim-ve-ekstra-indirimler.xlsx', [{ ad: 'Prim', satirlar: P.ozelSablonSatirlari(taslak.ekstra, bg) }, { ad: 'Kâr feragati', satirlar: P.destekSablonSatirlari(taslak.destekler, bg, W._destekSayacGlobal || {}, 'firma') }, { ad: 'Ekstra indirimler', satirlar: P.destekSablonSatirlari(taslak.destekler, bg, W._destekSayacGlobal || {}, 'marka') }, { ad: 'Ödeme kampanyaları', satirlar: P.odemeSablonSatirlari(taslak.odemeKamp, bg) }, { ad: 'NASIL', satirlar: [['Nasıl kullanılır'], ['5) Kâr feragati sayfası, KOŞULLU feragat (Tamamlayıcı Fırsat): K sütunu "Eşlik gamları" (virgülle ayrılmış gam adları, ürün tablosundaki gam adıyla birebir) ve L sütunu "Eşlik min. tutar (TL)" (eşlik ürünlerinin indirim sonrası net toplamı için alt sınır). İkisi de doluysa feragat YALNIZ sepette bu gamlardan yeterli tutarda ürün varken uygulanır; ikisi de boşsa satır eskisi gibi koşulsuz çalışır. Her gamdan en çok 1 adet sayılır; net tutar liste fiyatının en az %70\'i olmalı. Ayarlar → Tamamlayıcı Fırsat açılmadan koşullu satırlar sepette görünmez.'], ['4) Ödeme kampanyaları sayfası: Grup ID = koşul(lar), virgülle ayrılır (7TMaximum%4, 7TBankKart%4 → taksit + kart; aralık 6-9TMaximum%4 ya da 6,7,8,9TMaximum%4). Tür İndirim: Tutar (TL) fiyattan düşer, sonra taksit hesaplanır, firmadan tahsil edilir. Tür Oran: kredi desteği (TOMBank3T%7,99 · TOMBank2E6T %18); Tutar boşsa nakitten hesaplanır.'], ['1) Prim sayfası: aynı Ürün kodu + Açıklama varsa satır GÜNCELLENİR, yoksa EKLENİR. Uygulama: Tekil = normal prim yerine · Üstüne = normal primin üstüne.'], ['2) Kâr feragati sayfası: karlılıktan vazgeçilen Aygun desteği (AYGESKI gibi). Aynı ID + Ürün kodu varsa GÜNCELLENİR, yoksa EKLENİR. Tür sütunu Aygun kalır. Kâr feragatli satışta ⭐ özel puan verilmez.'], ['2b) Ekstra indirimler sayfası: yalnız marka sübvansiyonu (Tür: marka). Aygun satırları Kâr feragati sayfasına yazılır.'], ['3) Aynı ID için Adet limiti tüm satırlarda aynı yazılmalıdır (mağaza geneli ortak havuz). Boşsa sınırsız.'], ['4) Dosyada olmayan kayıtlar önizlemede "Dosyada yok" görünür; isteğe bağlı olarak arşive alınır.'], ['5) Bitiş tarihi dahildir. Tarihler gg.aa.yyyy yazılabilir.'], ['6) Bu sayfa (NASIL) yüklemede okunmaz.']] }]); return; }
     if (t.id === 'pa-oz-yukle') return ozYukle();
     if (t.id === 'pa-oz-vazgec') { ozYuk = null; return yeniden(); }
     if (t.id === 'pa-oz-uygula') {

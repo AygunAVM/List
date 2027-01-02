@@ -60,13 +60,13 @@ import {
   eposta, yonetici, depoYetkili, gonderimYetkili, seriYetkili, kodAnahtar, kodEs, kalemListe, kalemTamam, durumHesapla, teslimTuru, gecikmeGun, kalemTur, gruplar, grupTeslim, markaServisleri, tumServisAdlari, kalemMarka, servisAdlari, MARKA_SERVIS, kalemKilitli, kismiTeslim, hepsiTeslim, grupPartileri, TUR_AD, TUR_KISA,
   state, kancalar, seriState, seriYukle, seriDogrula, seriSahibi, kalemSerisiz, bilinenOgren, durumEtiket, normSeri, cikisDurumu, tekYenile,
   yukle, gecmisYukle, aralikYukle, guncelle, olustur as olusturKayit, kayitUret, yeniIsSayisi, yetimSatislar, seriKilitleriniEsitle, maskeKimlik, maskeEposta, saticiAdi, csvAyristir, iceAktarPlan, iceAktarYaz, iceGrupDogrula, iceSunucuDenetim, iceCakisma, iceMevcutSatirlar, belgeNoDegistir, saticiNoktaDegistir, fiyatYaz, kisileriGetir, dosyaSatirlari, iceSayi, iceTarih, ICE_BASLIK, telNorm, dec
-} from './sevkiyat-veri.js?v=V14.24-20270101-2031';
-import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, servisMesajiMaskeli, servisGuncellemeMesaji, musteriMetni, bedelsizF, eskiUrunKodlari } from './sevkiyat-belge.js?v=V14.24-20270101-2031';
-import { kameraTara } from './sevkiyat-kamera.js?v=V14.24-20270101-2031';
-import { stilEkle, ic } from './sevkiyat-stil.js?v=V14.24-20270101-2031';
-import * as Magaza from './sevkiyat-magaza.js?v=V14.24-20270101-2031';
-import * as Talep from './sevkiyat-talep.js?v=V14.24-20270101-2031';
-import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V14.24-20270101-2031';
+} from './sevkiyat-veri.js?v=V14.25-20270102-0142';
+import { belgeAc, listeAc, waAc, waTeslimAc, servisMesaji, servisMesajiMaskeli, servisGuncellemeMesaji, musteriMetni, bedelsizF, eskiUrunKodlari } from './sevkiyat-belge.js?v=V14.25-20270102-0142';
+import { kameraTara } from './sevkiyat-kamera.js?v=V14.25-20270102-0142';
+import { stilEkle, ic } from './sevkiyat-stil.js?v=V14.25-20270102-0142';
+import * as Magaza from './sevkiyat-magaza.js?v=V14.25-20270102-0142';
+import * as Talep from './sevkiyat-talep.js?v=V14.25-20270102-0142';
+import { servisSenk, servisKartHtml, servisKartBaslat, servisAdminBagla, servisBakim, servisBildirimHtml, servisBildirimYukle } from './sevkiyat-servis.js?v=V14.25-20270102-0142';
 
 const $ = id => document.getElementById(id);
 const SAYIM_MS = 4 * 60 * 1000;
@@ -1660,7 +1660,7 @@ async function iadeEt(s) {
   if (!depoYetkili()) return;
   const v = await diyalog({
     ikon: 'undo', kat: 'İade / depoya dönüş', baslik: 'Ürünler depoya iade edilsin mi?', tamam: 'İadeyi kaydet', vazgec: 'Vazgeç', tehlike: true,
-    ozet: svkNo(s) + ' · ' + s.musteri + '. Sevkiyat “İade” olarak kapanır; seri numaraları bu sevkiyattan serbest kalır. Stoğa geri alma işlemini diğer programda da yapın — seri, günlük stok verisine döndüğünde yeniden satılabilir.',
+    ozet: (s.tamamlayici && s.tamamlayici.eslikKod && s.tamamlayici.eslikKod.length ? '⚠️ Bu satışta eşlik ürünleri Tamamlayıcı Fırsat şartıydı. İade edilirse telefon feragatı (' + Math.round(s.tamamlayici.destekTL || 0).toLocaleString('tr-TR') + ' ₺) düşer; karar yöneticide, otomatik işlem yok. ' : '') + svkNo(s) + ' · ' + s.musteri + '. Sevkiyat “İade” olarak kapanır; seri numaraları bu sevkiyattan serbest kalır. Stoğa geri alma işlemini diğer programda da yapın — seri, günlük stok verisine döndüğünde yeniden satılabilir.',
     govde: '<label class="svk-lbl">İade nedeni *</label><select class="svk-in" data-f="neden"><option value="">Seçiniz</option>' + IADE_NEDENLERI.map(x => '<option>' + esc(x) + '</option>').join('') + '</select>' +
       '<label class="svk-lbl">Açıklama</label><textarea class="svk-in" data-f="not" placeholder="İsteğe bağlı (Diğer seçildiyse zorunlu)"></textarea>' +
       '<label class="onay"><input type="checkbox" data-f="geri"> Ürünlerin fiziksel olarak depoya geri teslim alındığını onaylıyorum.</label>',

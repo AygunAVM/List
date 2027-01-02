@@ -270,7 +270,7 @@ _auth.authStateReady().then(() => {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V14.24-20270101-2031';
+const APP_BUILD_VERSION = 'V14.25-20270102-0142';
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -2565,6 +2565,7 @@ function destekUygula(deneme) {
   try {
     _destekListe = D.destekListe(); window._odemeListeGlobal = D.odemeListe ? D.odemeListe() : [];
     window._destekListeGlobal = _destekListe; window._destekSayacGlobal = _destekSayac;
+    window._tamIdSet = D.tamMi && D.tamAyar && D.tamAyar().aktif ? new Set(_destekListe.filter(D.tamMi).map(d => d.grup)) : new Set();   // V14.25
     const gun = D.bugun(); let degisti = false;
     (allProducts || []).forEach(it => {
       const kk = Object.keys(it).find(k => norm(k) === 'kod') || 'kod', dk = Object.keys(it).find(k => norm(k) === 'aciklama') || 'Aciklama';   // ürün alanları Kod/Aciklama (büyük harfli) olabilir
@@ -4204,6 +4205,8 @@ function _buildCampObj(metin, tip) {
   if (tip === 'bagimsiz') {
     const tutar = _extractTutar(metin);
     // Rol ve eşik yeni formattan çek (ör: "7T Mx Kr -8k (1/A)")
+    const tamF = !!(typeof window !== 'undefined' && window._tamIdSet && window._tamIdSet.has(String(metin).trim().split(/\s+/)[0].toUpperCase()));   // V14.25: Tamamlayıcı Fırsat (koşullu ⌗)
+    if (tamF) return { metin, tutar, tip: 'bagimsiz', grup: 'BAGIMSIZ', esik: 1, rol: 'ANY', sonTarih, tam: true, tamId: String(metin).trim().split(/\s+/)[0].toUpperCase() };
     const yeniF = metin.match(/^([A-ZÇŞĞÜÖİa-zçşğüöı0-9_+&\s]+?)\s+[-–]?\s*[\d.,]+[kK]?\s*\((\d+)\/([A-Z])\)/i);
     if (yeniF) {
       return { metin, tutar, tip: 'bagimsiz', grup: 'BAGIMSIZ', esik: parseInt(yeniF[2]), rol: yeniF[3].toUpperCase(), sonTarih };
@@ -4341,6 +4344,7 @@ function toggleCampaign(idx, campIdx) {
   // Proje: tarih kontrolü toggle içinde de yapılıyor (bilgi değil ama özel)
 
   const isSelected = !!item._selectedCamps[campIdx];
+  if (camp.tam) item._tamKapat = isSelected;   // V14.25: kullanıcı elle kapattıysa otomatik seçilmez
 
   // ── Tarih kontrolü (seçmeden önce) ─────────────────────────
   if (!isSelected && camp.sonTarih && new Date() > camp.sonTarih) {
@@ -4659,6 +4663,7 @@ function recalculateAllGroupCampaigns() {
   // Koşul kaldırıldı: _campaigns yoksa zaten _campDisc de 0/undefined
   // olduğundan bu blok o üründe no-op çalışır, zararsızdır.
   basket.forEach(item => {
+    delete item._tamDurum; delete item._tamKilitli; delete item._tamEslik;   // V14.25: her hesapta yeniden değerlendirilir
     delete item._krediPlan;   // V12.20: kredi destek planı her hesapta yeniden kurulur
     if (item._projeNakit !== undefined) {
       delete item._projeNakit; // proje override'ı kaldır, ham nakit geri döner
@@ -4667,6 +4672,14 @@ function recalculateAllGroupCampaigns() {
     const manuelDisc = (item.itemDisc || 0) - (item._campDisc || 0);
     item._campDisc = 0;
     item.itemDisc  = Math.max(0, manuelDisc);
+  });
+
+  basket.forEach(item => {   // V14.25: Tamamlayıcı Fırsat kampanyası kilitli (koşulsuz gösterim) — kullanıcı kapatmadıysa ve başka ⌗ seçili değilse otomatik seçilir
+    if (!item._campaigns || item._tamKapat === true || item._sigorta) return;
+    const ti = item._campaigns.findIndex(c => c && c.tam); if (ti < 0) return;
+    if (!item._selectedCamps) item._selectedCamps = {};
+    const bas = Object.keys(item._selectedCamps).some(k => item._selectedCamps[k] && item._campaigns[parseInt(k)] && item._campaigns[parseInt(k)].tip === 'bagimsiz' && !item._campaigns[parseInt(k)].tam);
+    if (!bas) item._selectedCamps[ti] = true;
   });
 
   // Proje (❖) seçimlerini işle — esik=1 ise anında, esik>1 ise esik ürün gerekir
@@ -4735,7 +4748,7 @@ function recalculateAllGroupCampaigns() {
     Object.entries(item._selectedCamps).forEach(([ci, sel]) => {
       if (!sel) return;
       const camp = item._campaigns[parseInt(ci)];
-      if (!camp || camp.tip !== 'bagimsiz') return;
+      if (!camp || camp.tip !== 'bagimsiz' || camp.tam) return;   // V14.25: koşullu (tam) feragat en sonda, eşlik ürünleri netleştikten sonra uygulanır
       if (item._sigorta) return;   // V11.89: sigorta paketi fiyatı kesin
       if (item._projeNakit !== undefined && item._projeGrup) return;   // V11.69: ❖ ürün firmaya ödenir → mağaza kartı (⌗) indirimi uygulanmaz
       const pay = camp.tutar || 0;
@@ -4903,8 +4916,63 @@ function recalculateAllGroupCampaigns() {
       }
     });
   });
+  try { tamamlayiciUygula(); } catch (e) { console.warn('tamamlayıcı fırsat:', e && e.message); }   // V14.25
   sigortaFiyatUygula();   // V11.89: paket fiyatı tüm kampanyalardan sonra, kesin
   saveBasket();
+}
+
+// ═══ V14.25 — TAMAMLAYICI FIRSAT (koşullu kâr feragati) ═══
+// Ana üründe (⌗ feragat) tutar YALNIZ sepette eşlik gamlarından yeterli net tutar varken uygulanır; sepet her değiştiğinde yeniden değerlendirilir (ayrı zamanlayıcı yok).
+function tamamlayiciUygula() {
+  const D = window.Prim; if (!D || !D.tamAyar || !D.tamAyar().aktif) { tamIpucuYaz([]); tamGolgeHesapla(); return; }
+  const ipucu = [], kullanilan = new Set(), kal = basket.map(u => { const n0 = u._nakitOverride !== undefined ? Number(u._nakitOverride) : Number(u.nakit || u.fiyat || 0); return { kod: String(u.kod), gam: u.gam || '', liste: Number(u.nakit || u.fiyat || 0), net: Math.max(0, n0 - Number(u.itemDisc || 0)), adet: u.adet }; });
+  basket.forEach((item, bi) => {
+    if (!item._campaigns || !item._selectedCamps || item._sigorta) return;
+    const ci = Object.keys(item._selectedCamps).find(k => item._selectedCamps[k] && item._campaigns[parseInt(k)] && item._campaigns[parseInt(k)].tam); if (ci === undefined) return;
+    const camp = item._campaigns[parseInt(ci)], def = (window._destekListeGlobal || []).find(d => d.grup === camp.tamId && String(d.kod) === String(item.kod) && D.tamMi(d)); if (!def) return;
+    const r = D.tamDegerlendir(kal, bi, def, kullanilan), pay = Number(camp.tutar) || Number(def.tutar) || 0;
+    item._tamDurum = { id: camp.tamId, durum: r.acik ? 'acik' : 'kilitli', eslikToplam: r.toplam, eslikMin: r.min, eksik: r.eksik, destekTL: r.acik ? pay : 0, eslikKod: r.idx.map(i => String(basket[i].kod)) };
+    const onceki = kal[bi].net;
+    if (!r.acik) { item._tamKilitli = true; ipucu.push({ acik: false, urun: item.urun || item.kod, simdi: onceki, sonra: Math.max(0, onceki - pay), eksik: r.eksik || r.min, gam: def.eslikGam }); return; }
+    r.idx.forEach(i => { kullanilan.add(i); basket[i]._tamEslik = true; });
+    if (pay > 0) { item.itemDisc = (item.itemDisc || 0) + pay; item._campDisc = (item._campDisc || 0) + pay; kal[bi].net = Math.max(0, kal[bi].net - pay); }
+    if (!item._pendingGroups) item._pendingGroups = {}; item._pendingGroups['BAGIMSIZ'] = false;
+    ipucu.push({ acik: true, urun: item.urun || item.kod, pay });
+  });
+  tamIpucuYaz(ipucu);
+}
+// Satış kaydına eklenen alanlar: tamamlayici (yalnız özellik AÇIKKEN) · tamGolge (kapalı + gölge modda "çalışsaydı ne olurdu")
+function tamKayitOlustur(urunler) {
+  const D = window.Prim, o = {}; if (!D || !D.tamAyar) return o;
+  const a = D.tamAyar(), ur = Array.isArray(urunler) ? urunler : [];
+  if (a.aktif) {
+    const u = ur.find(x => x && x._tamDurum); if (u) { const t = u._tamDurum; o.tamamlayici = { id: t.id, durum: t.durum, eslikToplam: t.eslikToplam, eslikMin: t.eslikMin, destekTL: t.destekTL, eslikKod: t.durum === 'acik' ? t.eslikKod : [], ana: String(u.kod) }; }
+  } else if (a.golge) {
+    const u = ur.find(x => x && x._tamGolge); if (u) o.tamGolge = { ...u._tamGolge, ana: String(u.kod) };
+  }
+  return o;
+}
+function tamGolgeHesapla() {   // özellik kapalıyken: koşullu satırı olan ana üründe kuralın sonucu yalnız KAYDA (fiyat/puan değişmez)
+  const D = window.Prim; basket.forEach(u => { delete u._tamGolge; });
+  if (!D || !D.tamAyar || !D.tamAyar().golge || !D.tamMi) return;
+  const kullanilan = new Set(), kal = basket.map(u => ({ kod: String(u.kod), gam: u.gam || '', liste: Number(u.nakit || u.fiyat || 0), net: Math.max(0, (u._nakitOverride !== undefined ? Number(u._nakitOverride) : Number(u.nakit || u.fiyat || 0)) - Number(u.itemDisc || 0)), adet: u.adet }));
+  const bugun = D.bugun();
+  basket.forEach((item, bi) => {
+    const def = (window._destekListeGlobal || []).find(d => String(d.kod) === String(item.kod) && D.tamMi(d) && D.destekDurum(window._destekListeGlobal, d, window._destekSayacGlobal || {}, bugun) === 'aktif'); if (!def) return;
+    const r = D.tamDegerlendir(kal, bi, def, kullanilan); if (r.acik) r.idx.forEach(i => kullanilan.add(i));
+    item._tamGolge = { id: def.grup, durum: r.acik ? 'acik' : 'kilitli', eslikToplam: r.toplam, eslikMin: r.min, destekTL: r.acik ? (Number(def.tutar) || 0) : 0, eslikKod: r.acik ? r.idx.map(i => String(basket[i].kod)) : [] };
+  });
+}
+function tamIpucuYaz(liste) {   // personele görünen kısa yönlendirme ("puan/prim" geçmez)
+  try {
+    const alan = document.getElementById('cart-table-area'); let el = document.getElementById('tam-ipucu');
+    if (!alan || !liste.length) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement('div'); el.id = 'tam-ipucu'; el.style.cssText = 'margin:8px 0;display:flex;flex-direction:column;gap:6px'; alan.insertAdjacentElement('afterend', el); }
+    const f = v => Math.round(v).toLocaleString('tr-TR') + ' ₺';
+    el.innerHTML = liste.map(x => x.acik
+      ? '<div style="padding:9px 12px;border-radius:12px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:.78rem;font-weight:700">Tamamlayıcı Fırsat açıldı ✅ −' + f(x.pay) + '</div>'
+      : '<div style="padding:9px 12px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:.78rem;line-height:1.4"><b>🔒 Tamamlayıcı Fırsat</b><br>' + _esc(String(x.urun).slice(0, 40)) + ' ' + f(x.simdi) + ' → <b>' + f(x.sonra) + '</b> olur: yanına <b>' + f(x.eksik) + '</b>\'lik aksesuar daha ekle.<br><span style="opacity:.75;font-size:.7rem">' + _esc((x.gam || []).join(' · ')) + '</span></div>').join('');
+  } catch (_e) { /* görünüm süsü */ }
 }
 
 function clearAllCampaigns(idx) {
@@ -5020,7 +5088,10 @@ function renderCampaignPills(item, idx) {
       .replace(/\s*\[\d{2}\.\d{2}\.\d{2,4}\]\s*/g, '')
       .replace(/\s*\(\d+\/[A-Z]\)\s*/g, '')
       .trim();
-    const label = camp.kredi
+    const _td = camp.tam ? item._tamDurum : null;   // V14.25
+    const label = camp.tam
+      ? _esc('Tamamlayıcı Fırsat' + (_td ? (_td.durum === 'acik' ? ' ✅ −' + Math.round(_td.destekTL).toLocaleString('tr-TR') + ' ₺' : ' 🔒') : ''))
+      : camp.kredi
       ? _esc('🏦 ' + camp.kredi.kurum + ' ' + camp.kredi.plan + ' · %' + String(camp.kredi.destek).replace('.', ',') + ' destek')
       : _esc(metinTemiz.length > 26 ? metinTemiz.slice(0,24) + '…' : metinTemiz);
 
@@ -8755,6 +8826,7 @@ async function _finalizeAksiyonIc() {
       tip: 'satis'
     };
     _sureIsaret('damga-oncesi');
+    try { const _t = tamKayitOlustur(saleRecord.urunler); if (_t.tamamlayici) saleRecord.tamamlayici = _t.tamamlayici; if (_t.tamGolge) saleRecord.tamGolge = _t.tamGolge; } catch (_e) { /* V14.25: eklenti alan satışı ASLA engellemez */ }
     try { const _pd = window.Prim && window.Prim.damga ? window.Prim.damga(saleRecord) : null; if (_pd) saleRecord.prim = _pd; } catch (_e) { /* V12: prim damgası satışı ASLA engellemez */ }
     _sureIsaret('damga-sonrasi');
     try { const _sr = window.Prim && window.Prim.sorunTara ? window.Prim.sorunTara(saleRecord) : null; if (_sr) saleRecord.sorun = _sr; } catch (_e) { /* V12.65: sorun tespiti satışı ASLA engellemez */ }

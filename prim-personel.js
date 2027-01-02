@@ -6,7 +6,7 @@
 //   · Satışa damga (window.Prim.damga) — app.js yalnız bunu çağırır
 //  CSS'ini kendi içine enjekte eder. Dil: personelin anlayacağı sade Türkçe.
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.24-20270101-2031';
+import * as P from './prim.js?v=V14.25-20270102-0142';
 export { P };
 
 const W = window;
@@ -29,7 +29,7 @@ let AYAR = (() => { const o = lsOku(LS_AYAR); return P.ayarBirlestir(o && o.ayar
 let ayarZaman = (lsOku(LS_AYAR) || {}).ts || 0, ayarYukleniyor = null;
 export const ayar = () => AYAR;
 const noktaDagit = () => { try { if (AYAR.noktaKaynak === 'prim') { window._primNoktalarBekleyen = AYAR.noktalar; if (window.PrimNoktaUygula) window.PrimNoktaUygula(AYAR.noktalar); } } catch (_e) { /* yoksay */ } };   // V12.3: satış noktaları + mağaza harfleri tek kaynak = prim ayarı
-export function ayarUygula(a) { AYAR = P.ayarBirlestir(a); ayarZaman = Date.now(); lsYaz(LS_AYAR, { ts: ayarZaman, ayar: a }); noktaDagit(); try { if (W.destekYenile) W.destekYenile(); } catch (_e) { /* destek yenilemesi ayarı engellemez */ } }
+export function ayarUygula(a) { AYAR = P.ayarBirlestir(a); try { P.tamAyarla(AYAR.tamamlayiciFirsat); } catch (_e) { /* */ } ayarZaman = Date.now(); lsYaz(LS_AYAR, { ts: ayarZaman, ayar: a }); noktaDagit(); try { if (W.destekYenile) W.destekYenile(); } catch (_e) { /* destek yenilemesi ayarı engellemez */ } }
 noktaDagit();
 export async function ayarYukle(zorla) {
   if (!zorla && Date.now() - ayarZaman < AYAR_TTL) return AYAR;
@@ -742,6 +742,6 @@ export function baslat() {
   if (!kuruldu) { kuruldu = true; setTimeout(dugme, 1500); setTimeout(dugme, 6000); }
 }
 
-W.Prim = { acSatis: () => ac('satis'), seritYenile, urunPrim, damga: damgala, indirimLimit: kal => P.indirimLimitHesapla(AYAR, kal), ayar, ayarYukle, baslat, sepetKocluk, rozet, ac, kapat, sozluk: SOZLUK, puan: puanYaz, satisKutla, onizleme, konfeti, haftaPopup, sorunTara: sl => P.satisSorunlari(sl), destekHazirla: P.destekHazirla, destekAciklamaEkle: P.destekAciklamaEkle, destekKullanimi: P.destekKullanimi, destekKalan: P.destekKalan, destekLimit: P.destekLimit, destekDurum: P.destekDurum, destekListe: () => P.destekHazirla(AYAR.destekler), odemeListe: () => P.odemeListe(AYAR.odemeKamp), odemeBul: P.odemeBul, odemeTutar: P.odemeTutar, odemeTaksitYazi: P.odemeTaksitYazi, odemeAktif: P.odemeAktif, bugun: () => P.gunStr(Date.now()), versiyon: 'V12.11' };
+W.Prim = { acSatis: () => ac('satis'), seritYenile, urunPrim, damga: damgala, indirimLimit: kal => P.indirimLimitHesapla(AYAR, kal), ayar, ayarYukle, baslat, sepetKocluk, rozet, ac, kapat, sozluk: SOZLUK, puan: puanYaz, satisKutla, onizleme, konfeti, haftaPopup, sorunTara: sl => P.satisSorunlari(sl), destekHazirla: P.destekHazirla, destekAciklamaEkle: P.destekAciklamaEkle, destekKullanimi: P.destekKullanimi, destekKalan: P.destekKalan, destekLimit: P.destekLimit, destekDurum: P.destekDurum, destekListe: () => P.destekHazirla(AYAR.destekler), odemeListe: () => P.odemeListe(AYAR.odemeKamp), odemeBul: P.odemeBul, tamAyar: P.tamAyarGetir, tamDegerlendir: P.tamDegerlendir, tamMi: P.tamMi, tamGamNorm: P.tamGamNorm, odemeTutar: P.odemeTutar, odemeTaksitYazi: P.odemeTaksitYazi, odemeAktif: P.odemeAktif, bugun: () => P.gunStr(Date.now()), versiyon: 'V12.11' };
 // Modül yüklendiğinde oturum zaten açıksa (sayfa yenileme) otomatik başlat
 setTimeout(() => { try { baslat(); } catch (_e) { /* yoksay */ } }, 2500);

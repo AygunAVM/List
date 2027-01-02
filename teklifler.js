@@ -124,7 +124,8 @@
     else if (projeOdeme) top += '<div class="tkl-fm"><span>❖ Ödeme firmaya (3P) yapılır</span><span></span></div>';
     top += '</div>';
     const odk = p.abakus && p.abakus.odemeInd > 0 ? '<div class="tkl-pn">💳 Ödeme kampanyası' + (X.isAdmin ? ' −' + X.fmt(p.abakus.odemeInd) + ' · ' + esc(p.abakus.kart || '') + ' ' + (p.abakus.taksit || '') + ' taksit' : '') + '</div>' : '';
-    return '<div class="tkl-urunler">' + satir + top + '</div>' + odk;
+    const tamN = (p.urunler || []).some(u => u && u._tamDurum && u._tamDurum.durum === 'acik') ? '<div class="tkl-pn">Paket fiyatı: bu fiyat, paketteki aksesuarlarla birlikte geçerlidir.</div>' : '';   // V14.25
+    return '<div class="tkl-urunler">' + satir + top + '</div>' + odk + tamN;
   }
 
   function oncekiBlok(p, X) {
