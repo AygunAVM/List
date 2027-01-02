@@ -270,7 +270,8 @@ _auth.authStateReady().then(() => {
 // version.json'daki build alanı VE ana ekrandaki küçük sürüm rozeti.
 // Elle senkron tutmaya gerek yok — bump-version.sh script'i tek
 // komutla hepsini birden günceller (bkz. proje köküne eklenen script).
-const APP_BUILD_VERSION = 'V14.25-20270102-0142';
+const APP_BUILD_VERSION = 'V14.27-20270102-1100';
+window.APP_BUILD = APP_BUILD_VERSION;
 console.log('%cAYGÜN AVM — app.js build: ' + APP_BUILD_VERSION, 'color:#1C1C1E;font-weight:bold;');
 
 // ✅ Rev 8.8 — 'V8.8-20260729-1927' → 'V8.8 · 29.07.2026 19:27' okunabilir
@@ -1767,7 +1768,12 @@ function _kapanisBtnGuncelle() {
   try { window.Gonderim && window.Gonderim.baslikGuncelle && window.Gonderim.baslikGuncelle(); } catch (_e) { /* yoksay */ }   // V14.8: başlıktaki 📲 gönderim düğmesi
 }
 window._kapanisBtnGuncelle = _kapanisBtnGuncelle;
-if (!window._kapanisBtnTimer) { window._kapanisBtnTimer = setInterval(() => { try { _kapanisBtnGuncelle(); } catch (_e) { /* yoksay */ } }, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { try { _kapanisBtnGuncelle(); } catch (_e) { /* yoksay */ } } }); }
+// V14.26: zamanlayıcı kaydı — çıkışta hepsi durur (_zmDurdur), girişte yeniden kurulur (_zmYenidenKur); tek değişkende tutulur
+const _ZM = {};
+function _zmKur(ad, fn, ms) { _ZM[ad] = { fn, ms }; if (!window[ad]) window[ad] = setInterval(fn, ms); }
+function _zmDurdur() { Object.keys(_ZM).forEach(ad => { if (window[ad]) { clearInterval(window[ad]); window[ad] = null; } }); }
+function _zmYenidenKur() { Object.keys(_ZM).forEach(ad => { if (!window[ad]) window[ad] = setInterval(_ZM[ad].fn, _ZM[ad].ms); }); }
+if (!window._kapanisBtnTimer) { _zmKur('_kapanisBtnTimer', () => { try { _kapanisBtnGuncelle(); } catch (_e) { /* yoksay */ } }, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { try { _kapanisBtnGuncelle(); } catch (_e) { /* yoksay */ } } }); }
 
 // ── V12.32 İNDİRİM SINIRI ──────────────────────────────────────────────────
 // Dönüş: null (kontrol uygulanmadı) | { limit, ind, asim, ... } (denetim kaydı) | false (personel vazgeçti)
@@ -1812,7 +1818,7 @@ function _indirimCanliGuncelle() {
     clearTimeout(window._indGizle); window._indGizle = setTimeout(() => { const x = document.getElementById('ind-canli'); if (x) x.style.display = 'none'; }, 5000);
   } catch (_e) { if (sr) sr.style.display = 'none'; }
 }
-if (!window._indirimCanliTimer) window._indirimCanliTimer = setInterval(_indirimCanliGuncelle, 2500);
+if (!window._indirimCanliTimer) _zmKur('_indirimCanliTimer', _indirimCanliGuncelle, 2500);
 // V14.7: gruplara giden metinler her telefonda aynı görünsün — eski cihazlar/tarayıcılar emoji ve özel işaretlerde "�" gösteriyordu; yalnız düz harf, rakam, • ve WhatsApp kalın/italik işaretleri kalır
 function _waTemiz(t) {
   return String(t == null ? '' : t).replace(/[\u2018\u2019\u02BC]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[\u25AA\u25AB\u25CF\u25A0\u2023\u2043]/g, '•')
@@ -1890,6 +1896,7 @@ function _indirimKodSor(L, den, sepet, fiyat) {
 }
 
 async function showApp() {
+  try { _zmYenidenKur(); if (isAdmin && window.PrimAdmin && window.PrimAdmin.anlikBaslat && isAdmin()) window.PrimAdmin.anlikBaslat(); } catch (_e) { /* yoksay */ }   // V14.26: çıkışta durdurulan zamanlayıcılar girişte yeniden kurulur
   try { if (window.Magaza) window.Magaza.baslat(); } catch(_e) {}   // V11.23: mağaza/depo seçimi
   document.getElementById('login-screen').style.display = 'none';
   document.getElementById('app-content').style.display = 'block';
@@ -1936,7 +1943,7 @@ async function showApp() {
   // V12.45: otomatik yayın — girişte bir kez değil, açık kaldığı sürece 10 dk'da bir ve uygulamaya dönüşte kontrol edilir (13:30'dan önce girip açık bırakınca hiç tetiklenmiyordu)
   { const _oto = () => { try { if (isAdmin() && window.PrimAdmin && window.PrimAdmin.otoYayin) window.PrimAdmin.otoYayin(); } catch (_e) { /* otomatik yayın */ } };
     setTimeout(_oto, 8000);
-    if (!window._otoYayinZamanlayici) { window._otoYayinZamanlayici = setInterval(_oto, 10 * 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(_oto, 3000); }); } }
+    if (!window._otoYayinZamanlayici) { _zmKur('_otoYayinZamanlayici', _oto, 10 * 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(_oto, 3000); }); } }
   setTimeout(renderBugunKarti, 2500); setTimeout(renderBugunKarti, 9000);   // V11.97: personel açılış özeti (veriler gelince tazelenir)
   _initStockFilterBtn();
 
@@ -2698,7 +2705,7 @@ window._destekOnar = async () => {
   }
   destekYukle(true); return { serbest: [...serbest] };
 };
-setInterval(() => { try { if (currentUser) { if (window.Prim && window.Prim.ayarYukle) window.Prim.ayarYukle(false).catch(() => {}); if (!document.hidden) destekYukle(); } } catch (_e) { /* yoksay */ } }, 300000);
+_zmKur('_ayarYoklaTimer', () => { try { if (currentUser) { if (window.Prim && window.Prim.ayarYukle) window.Prim.ayarYukle(false).catch(() => {}); if (!document.hidden) destekYukle(); } } catch (_e) { /* yoksay */ } }, 300000);
 
 // ─── TABLO ──────────────────────────────────────────────────────
 
@@ -8501,6 +8508,14 @@ function _sonSatisBul(imza) {
 function _sonSatisYaz(imza, no) { try { const a = (JSON.parse(localStorage.getItem(_SON_KEY) || '[]') || []).filter(x => x && Date.now() - x.t < _SON_MS); a.push({ imza, no, t: Date.now() }); localStorage.setItem(_SON_KEY, JSON.stringify(a.slice(-20))); } catch (_e) { /* yoksay */ } }
 // V11.36b: çift dokunma koruması — satış/teklif kaydı sürerken ikinci basış yok sayılır (çift satış + çift sevkiyat olmasın)
 let _finalizeMesgul = false, _finalizeT0 = 0;
+// V14.26: kayıt sırasında 3 satırlık ilerleme (kısa metin; "prim" geçmez). n: 1 yazıldı · 2 sevkiyat açıldı · 3 sunucuya gönderiliyor · 4 tamam · 0 kaldır
+function _kayitAdim(n) {
+  try {
+    let el = document.getElementById('kayit-ilerleme'); if (!n) { if (el) el.remove(); return; }
+    if (!el) { const b = document.getElementById('aksiyon-send-btn'); if (!b) return; el = document.createElement('div'); el.id = 'kayit-ilerleme'; el.setAttribute('role', 'status'); el.style.cssText = 'margin:0 0 8px;padding:10px 12px;border-radius:12px;background:var(--surface-2,#f4f4f6);font-size:.82rem;font-weight:700;line-height:1.7;color:var(--text,#222)'; b.insertAdjacentElement('beforebegin', el); }
+    el.innerHTML = '<div>' + (n >= 1 ? '✅' : '⏳') + ' Satış yazıldı</div><div>' + (n >= 2 ? '✅' : '⏳') + ' Sevkiyat açıldı</div><div>' + (n >= 4 ? '✅ Sunucuya gönderildi' : '⏳ Sunucuya gönderiliyor') + '</div>';
+  } catch (_e) { /* görünüm süsü */ }
+}
 function _sureIsaret(ad) { try { (window._sureM = window._sureM || []).push(ad + ':' + (Date.now() - _finalizeT0) + 'ms'); } catch (_e) { /* yoksay */ } }   // V14.15: onay sonrası yavaşlığı adım adım ölçer
 async function finalizeAksiyon() {
   // V11.54: kayıt sürerken basış sessizce yutulmaz (düğme "ölü" görünmesin); 25 sn'den uzun takılı kalan kilit kendiliğinden açılır
@@ -8510,7 +8525,7 @@ async function finalizeAksiyon() {
   }
   _finalizeMesgul = true; _finalizeT0 = Date.now(); window._sureM = [];
   try { await _finalizeAksiyonIc(); }
-  finally { _finalizeMesgul = false; _sureIsaret('bitti'); try { const a = JSON.parse(localStorage.getItem('aygun_sure') || '[]'); a.push({ t: new Date().toISOString(), a: window._sureM }); localStorage.setItem('aygun_sure', JSON.stringify(a.slice(-8))); } catch (_e) { /* yoksay */ } }
+  finally { _finalizeMesgul = false; setTimeout(() => _kayitAdim(0), 700); _sureIsaret('bitti'); try { const a = JSON.parse(localStorage.getItem('aygun_sure') || '[]'); a.push({ t: new Date().toISOString(), a: window._sureM }); localStorage.setItem('aygun_sure', JSON.stringify(a.slice(-8))); } catch (_e) { /* yoksay */ } }
 }
 
 // V14.15: Satış onayı ÖNCESİ prim önizlemesi — kayıtla AYNI hesap (Prim.damga). Hata satışı/ekranı ASLA engellemez.
@@ -8846,6 +8861,7 @@ async function _finalizeAksiyonIc() {
     _obEkle(saleNo, { sale: JSON.parse(JSON.stringify(_fbSerialize(saleRecord))), svk: svk && svk.ok ? { veri: JSON.parse(JSON.stringify(svk.veri)), not: extraNote || '' } : null, gk: _gk.ok ? JSON.parse(JSON.stringify(pdfData)) : null });   // V11.61: önce yerel yedek
     try { _sonSatisYaz(_mukerrerImza(phone, basket), saleNo); } catch (_e) { /* yoksay */ }   // V14.1
     const _salesSoz = fbSaveSale(saleRecord);
+    _kayitAdim(1);
     _salesSoz.then(r => { if (r && r.ok) destekSayacIsle(saleRecord); }).catch(() => {});   // V12.66
     if (_gk.ok) { gonderimKuyrugunaEkle(saleRecord, pdfData).catch(e => { console.warn('gönderim kuyruğu:', e && e.message); try { showToast('Satış kaydedildi ama WhatsApp gönderim kuyruğuna eklenemedi.', 'warn'); } catch (_e) { /* yoksay */ } }); }
     else { try { showToast('Belge WhatsApp kuyruğuna alınmadı: ' + _gk.neden, 'info'); } catch (_e) { /* yoksay */ } }
@@ -8854,9 +8870,12 @@ async function _finalizeAksiyonIc() {
     _sureIsaret('sevkiyat-oncesi');
     if (svk && svk.ok) { try { await window.Sevkiyat.olustur(saleRecord, svk.veri, extraNote); _svkOk = true; } catch (_e) { _svkHata = _e && _e.message ? _e.message : 'bilinmeyen hata'; console.error('sevkiyat oluşturulamadı:', _e); } }
     _sureIsaret('sevkiyat-sonrasi');
+    _kayitAdim(2);
     // V11.54: istatistik yazımı (Firestore onayı) ağ/çevrimdışı yüzünden takılırsa satış akışı (sevkiyat ekranına geçiş) beklemesin
     try { await Promise.race([logSessionResult('satis'), new Promise(r => setTimeout(r, 2500))]); } catch (_e) { console.warn('logSessionResult:', _e && _e.message); }
+    _kayitAdim(3);
     const _ack = await _obOnayBekle(saleNo, _salesSoz);   // V11.61: sunucu onayı (≤~9 sn); yoksa kalıcı kırmızı şerit + otomatik tekrar
+    _kayitAdim(_ack && _ack.ok === false ? 3 : 4);
     logAnalytics('sale', custName);
     incrementDailyStat('teklif_sayisi', 1).catch(() => {});
     incrementDailyStat('satis_sayisi',  1).catch(() => {});
@@ -16418,6 +16437,11 @@ async function logoutUser(silent = false) {
     haptic(22);
     if(!(await ayConfirm('Çıkış yapmak istediğinize emin misiniz?'))) return;
   }
+  // V14.26: gönderilmemiş satış varsa çıkış engellenir (önce göndermeyi dener); yoksa yerel satış/outbox kopyası temizlenir
+  let _obBekleyen = 0;
+  try { _obBekleyen = Object.keys(_obOku()).length; if (_obBekleyen && !silent) { try { await _obTumunuDene(false); } catch (_e) { /* yoksay */ } _obBekleyen = Object.keys(_obOku()).length; } } catch (_e) { /* yoksay */ }
+  if (_obBekleyen && !silent) { try { showToast('⚠️ Sunucuya gönderilmemiş ' + _obBekleyen + ' satış var. İnternete bağlanıp gönderilmesini bekleyin, sonra çıkış yapın.', 'error'); } catch (_e) { /* yoksay */ } return; }
+  if (!_obBekleyen) { try { localStorage.removeItem('aygun_outbox'); localStorage.removeItem('aygun_sales'); } catch (_e) { /* yoksay */ } }
   // Oturumu Firestore'dan temizle — sadece kullanıcının kendi isteğiyle
   // çıkış yaptığı normal akışta (silent değilken).
   if(_db && currentUser && !silent) {
@@ -16457,6 +16481,7 @@ async function logoutUser(silent = false) {
   window._kullaniciListe=null; window._aktifEposta=null;
   if(window._adminSessionsUnsub)  { try { window._adminSessionsUnsub(); } catch(_e) {} window._adminSessionsUnsub=null; }
   if(window._sessionHeartbeat)    { clearInterval(window._sessionHeartbeat); window._sessionHeartbeat=null; }
+  try { _zmDurdur(); if (window.PrimAdmin && window.PrimAdmin.anlikDurdur) window.PrimAdmin.anlikDurdur(); } catch (_e) { /* V14.26: kayıtlı zamanlayıcılar çıkışta durur */ }
   if(typeof _stopPropFreshTicker === 'function') _stopPropFreshTicker();
   if(_motdTicker) { clearInterval(_motdTicker); _motdTicker=null; }
   window._siparisData = [];

@@ -1064,13 +1064,15 @@ export function destekTur(t) {
   if (s === 'prim') return 'prim';
   return '';
 }
-export const destekHavuz = (id, kod) => String(id) + '~' + String(kod).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '_');   // adet limiti ÜRÜN başına: aynı ID farklı ürünlerde ayrı sayaç
+export const destekHavuz = (id, kod, ortak) => String(id) + '~' + (ortak ? '_TUM_' : String(kod).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '_'));   // V14.26: koşullu (eşlik) satırlar mağaza geneli tek sayaç; diğerleri ürün başına
+export const destekHavuzE = e => destekHavuz(e.id, e.kod, !!(e && Array.isArray(e.eslikGam) && e.eslikGam.length));   // adet limiti ÜRÜN başına: aynı ID farklı ürünlerde ayrı sayaç
 export const tamGamDizi = v => (Array.isArray(v) ? v : String(v == null ? '' : v).split(/[,;|]/)).map(x => String(x).trim()).filter(Boolean);
 export const tamGamNorm = v => String(v == null ? '' : v).toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ç/g, 'c').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/[^a-z0-9]/g, '');
 let _tamAyar = { aktif: false, golge: false };
 export const tamAyarla = a => { _tamAyar = { aktif: !!(a && a.aktif), golge: !!(a && a.golge) }; };
 export const tamAyarGetir = () => _tamAyar;
 export const tamMi = d => !!(d && Array.isArray(d.eslikGam) && d.eslikGam.length);
+export const tamKosulKayip = d => !!(d && !tamMi(d) && /tamamlayici/.test(tamGamNorm(d.ad)));   // V14.27: koşulu silinmiş Tamamlayıcı Fırsat kaydı (V14.25 Kaydet hatasından kalan)
 // Koşul değerlendirme: kalemler [{kod, gam, liste (birim), net (birim, indirim sonrası), adet}]; ana = ana ürün kalem indeksi; kullanilan = başka telefonda sayılmış kalem indeksleri (çift sayım yok)
 export function tamDegerlendir(kalemler, ana, def, kullanilan) {
   const gamSet = new Set((def.eslikGam || []).map(tamGamNorm)), enIyi = new Map();
@@ -1084,6 +1086,31 @@ export function tamDegerlendir(kalemler, ana, def, kullanilan) {
   const kul = [...enIyi.values()], toplam = Math.round(kul.reduce((a, x) => a + x.net, 0) * 100) / 100, min = Number(def.eslikMin) || 0;
   return { acik: kul.length > 0 && toplam >= min - 0.005, toplam, min, eksik: Math.max(0, Math.round((min - toplam) * 100) / 100), idx: kul.map(x => x.i) };
 }
+// V14.26: rapor doğrulaması. Kayıtlı tamamlayici/tamGolge durumunu satıştaki ürünlerden yeniden hesaplar. {durum:'uyumlu'|'uyumsuz'|'belirsiz'|'tanimsiz', ...}
+export function tamDogrula(sale, liste, alan) {
+  const t = sale && sale[alan || 'tamamlayici']; if (!t || !t.id) return null;
+  const ur = Array.isArray(sale.urunler) ? sale.urunler : [], ana = ur.findIndex(u => u && String(u.kod) === String(t.ana));
+  const def = (liste || []).find(d => d.grup === t.id && String(d.kod) === String(t.ana) && tamMi(d));
+  if (!def || ana < 0) return { durum: 'tanimsiz', mesaj: 'Kampanya tanımı ya da ana ürün bulunamadı' };
+  const kal = ur.map(u => { const l = Number(u.nakit || u.fiyat || 0); return { kod: String(u.kod), gam: u.gam || '', liste: l, net: Math.max(0, (u._nakitOverride !== undefined ? Number(u._nakitOverride) : l) - Number(u.itemDisc || 0)), adet: u.adet }; });
+  const r = tamDegerlendir(kal, ana, def, null), kayitAcik = t.durum === 'acik';
+  if (kayitAcik === r.acik) {
+    if (kayitAcik && Math.abs((Number(t.destekTL) || 0) - (Number(def.tutar) || 0)) > 0.5) return { durum: 'uyumsuz', mesaj: 'Feragat tutarı tanımla aynı değil', hesap: r };
+    return { durum: 'uyumlu', hesap: r };
+  }
+  return kayitAcik
+    ? { durum: 'uyumsuz', mesaj: 'Kayıtta açık, eşlik ürünleri koşulu sağlamıyor', hesap: r }
+    : { durum: 'belirsiz', mesaj: 'Kayıtta kilitli, yeniden hesapta açık (aynı aksesuar başka telefonda sayılmış olabilir)', hesap: r };
+}
+// V14.26: destek kayıtlarının Firestore'a yazılacak biçimi. eslikGam/eslikMin burada KORUNUR; doluyken kaybolursa konsola uyarı yazılır (sessiz kayıp olmasın)
+export function destekKaydaHazirla(dizi, sayiFn) {
+  const sy = sayiFn || (v => Number(String(v == null ? '' : v).replace(',', '.')) || 0);
+  return (dizi || []).filter(d => String(d.kod || '').trim() && String(d.id || '').trim()).map(d => {
+    const eg = tamGamDizi(d.eslikGam), em = Math.max(0, sy(d.eslikMin));
+    if ((d.eslikGam != null && d.eslikGam !== '' && !eg.length) || (!eg.length && em > 0)) console.warn('[destek] koşullu satırda eslikGam boş/kayıp:', d.id, d.kod);
+    return { id: String(d.id).trim().toUpperCase(), ad: String(d.ad || '').trim(), tur: d.tur === 'marka' ? 'marka' : 'firma', kod: String(d.kod).trim(), tutar: sy(d.tutar), limit: Math.max(0, Math.floor(sy(d.limit))), bas: d.bas || '', bit: d.bit || '', aktif: d.aktif !== false, ...(d.arsiv === true ? { arsiv: true } : {}), ...(eg.length ? { eslikGam: eg, eslikMin: em } : {}) };
+  });
+}
 export function destekHazirla(json) {
   const ham = Array.isArray(json) ? json : (json && Array.isArray(json.data) ? json.data : []), liste = [];
   for (const r of ham) {
@@ -1093,7 +1120,7 @@ export function destekHazirla(json) {
     const pt = String(r.puanTuru || r['Puan Türü'] || '').trim().toLocaleLowerCase('tr').replace(/ü/g, 'u').replace(/ı/g, 'i');
     if (tur !== 'prim' && !(tutar > 0)) continue; if (tur === 'prim' && !(puan > 0)) continue;
     const eg = tamGamDizi(r.eslikGam != null ? r.eslikGam : r['Eşlik gamları']), em = dsSayi(r.eslikMin != null ? r.eslikMin : r['Eşlik min. tutar (TL)']);
-    liste.push({ id: destekHavuz(id, kod), grup: id, ad: String(r.ad || r.Ad || '').trim(), tur, kod, tutar, puan, ...(eg.length ? { eslikGam: eg, eslikMin: em > 0 ? em : 0 } : {}), mod: pt === 'tekil' ? 'tekil' : 'ek', limit: Math.max(0, Math.floor(dsSayi(r.limit != null ? r.limit : r['Adet limiti']))), arsiv: r.arsiv === true, aktif: r.aktif !== false, bas: dsTarih(r.bas || r['Başlangıç']), bit: dsTarih(r.bit || r['Bitiş']) });
+    liste.push({ id: destekHavuz(id, kod, eg.length > 0), grup: id, ad: String(r.ad || r.Ad || '').trim(), tur, kod, tutar, puan, ...(eg.length ? { eslikGam: eg, eslikMin: em > 0 ? em : 0 } : {}), mod: pt === 'tekil' ? 'tekil' : 'ek', limit: Math.max(0, Math.floor(dsSayi(r.limit != null ? r.limit : r['Adet limiti']))), arsiv: r.arsiv === true, aktif: r.aktif !== false, bas: dsTarih(r.bas || r['Başlangıç']), bit: dsTarih(r.bit || r['Bitiş']) });
   }
   return liste;
 }
@@ -1114,6 +1141,7 @@ export function destekAciklamaEkle(aciklama, kod, liste, sayac, gun) {
   for (const d of liste || []) {
     if (d.tur === 'prim' || String(d.kod) !== String(kod) || gor.has(d.id + d.kod)) continue;
     if (tamMi(d) && !_tamAyar.aktif) continue;   // V14.25: özellik kapalıyken koşullu feragat sepete hiç eklenmez
+    if (tamKosulKayip(d)) continue;   // V14.27: adı "Tamamlayıcı Fırsat" olup eşlik koşulu kayıpsa (eski kayıt) koşulsuz indirim VERİLMEZ — satır sepete hiç girmez
     if (destekDurum(liste, d, sayac, gun) !== 'aktif') continue;
     gor.add(d.id + d.kod);
     const kal = destekKalan(liste, d.id, sayac), lim = destekLimit(liste, d.id);
@@ -1203,7 +1231,7 @@ export function destekSablonSatirlari(destekler, bugun, sayac, turFiltre) {   //
   const kosullu = act.some(tamMi), bilgi = (sayac !== undefined && sayac !== null) || kosullu;   // V12.112 · V14.25: koşullu satır varsa K/L sütunları hizalı kalsın
   sayac = sayac || {};   // kullanılan / kalan adet (yalnız bilgi; yüklemede okunmaz)
   const satir = d => { const r = [d.id, d.ad || '', d.tur === 'marka' ? 'marka' : 'Aygun', d.kod, Number(d.tutar) || 0, d.limit || '', isoGG(d.bas), isoGG(d.bit)];
-    if (bilgi) { const h = sayac[destekHavuz(d.id, d.kod)], ku = Number((h && h.kullanilan) || 0), lim = Number(d.limit) || 0; r.push(ku, lim > 0 ? Math.max(0, lim - ku) : ''); }
+    if (bilgi) { const h = sayac[destekHavuzE(d)], ku = Number((h && h.kullanilan) || 0), lim = Number(d.limit) || 0; r.push(ku, lim > 0 ? Math.max(0, lim - ku) : ''); }
     if (kosullu) r.push(tamMi(d) ? d.eslikGam.join(',') : '', tamMi(d) ? Number(d.eslikMin) || '' : ''); return r; };
   return [(bilgi ? DESTEK_BASLIK.concat(['Kullanılan (bilgi)', 'Kalan (bilgi)']) : DESTEK_BASLIK).concat(kosullu ? ['Eşlik gamları', 'Eşlik min. tutar (TL)'] : [])].concat(act.map(satir));
 }

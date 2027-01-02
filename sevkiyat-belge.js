@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════
 //  AYGÜN AVM — sevkiyat-belge.js  (Rev 11.0 — yazdırılabilir belgeler + WhatsApp)
 // ═══════════════════════════════════════════════════════════════
-import { B, svkNo, esc, tarihTR, kalemListe, tl, teslimTuru, kalemSerisiz, saatSira, kalemTur, gruplar, grupTeslim, grupPartileri, servisAdlari, TUR_KISA } from './sevkiyat-veri.js?v=V14.25-20270102-0142';
+import { B, svkNo, esc, tarihTR, kalemListe, tl, teslimTuru, kalemSerisiz, saatSira, kalemTur, gruplar, grupTeslim, grupPartileri, servisAdlari, TUR_KISA } from './sevkiyat-veri.js?v=V14.27-20270102-1100';
 
 const IMZA_OK = u => typeof u === 'string' && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(u) && u.length < 60000;
 
@@ -240,6 +240,7 @@ export function musteriMetni(s) {
     const ur = kalemListe(s).map((k, i) => (i + 1) + '-' + BUYUK(k.urun) + (k.kod ? ' (' + KODBUYUK(k.kod) + ')' : ''));
     bolumler.push('ÜRÜNLER:\n\n' + ur.join('\n') + (s.odemeYontemi ? '\n\nÖDEMELER:\n' + BUYUK(s.odemeYontemi) : ''));
   }
+  if (s.tamamlayici && s.tamamlayici.id) bolumler.push('NOT: Bu fiyat, paketteki aksesuarlarla birlikte geçerlidir.');   // V14.26: Tamamlayıcı Fırsat (yalnız koşul sağlanıp kayda işlendiyse sevkiyatta tamamlayici alanı vardır)
   return bolumler.join('\n\n');
 }
 

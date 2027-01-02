@@ -5,8 +5,8 @@
 //   Ayarlar : KDV, gam/ürün/sigorta oranları, ekstra prim, hedefler, dönem dağılımı, gölge mod
 //  Firestore: meta/primAyarlar · meta/primHedefler (yalnız Admin) · primOzet/{ay__eposta} (personel kendi dokümanını okur)
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.25-20270102-0142';
-import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.25-20270102-0142';
+import * as P from './prim.js?v=V14.27-20270102-1100';
+import { esc, TL, TL2, PY, kopru, kullanici, yonetici, ayar, ayarYukle, ayarUygula, cssEkle } from './prim-personel.js?v=V14.27-20270102-1100';
 
 const W = window, $ = id => document.getElementById(id);
 const kok = () => $('admin-prim-body');
@@ -302,10 +302,15 @@ function tamRaporHtml() {
     L.forEach(i => { const sl = i.sale, t = sl.tamamlayici, g = sl.tamGolge, kal = (sl.prim && sl.prim.kalemler) || [];
       if (t) { if (t.durum === 'acik') { s0.uyg++; s0.feragat += Number(t.destekTL) || 0; (t.eslikKod || []).forEach(kd => { const k = kal.find(z => String(z.kod) === String(kd)); if (k) { s0.eslikTut += Number(k.net) || 0; s0.eslikPuan += Number(k.prim) || 0; s0.eslikAdet++; } }); } else s0.kilit++; }
       if (g) { if (g.durum === 'acik') { s0.gAcik++; s0.gFer += Number(g.destekTL) || 0; } else s0.gKilit++; } });
+    const dl = P.destekHazirla((ayar() || {}).destekler), dg = { uyumsuz: [], belirsiz: 0, gUyumsuz: [] };
+    L.forEach(i => { const sl = i.sale, no = String((i.x && i.x.saleNo) || sl.id || ''); const a1 = P.tamDogrula(sl, dl, 'tamamlayici'), a2 = P.tamDogrula(sl, dl, 'tamGolge');
+      if (a1 && a1.durum === 'uyumsuz') dg.uyumsuz.push(no + ' (' + a1.mesaj + ')'); else if (a1 && (a1.durum === 'belirsiz' || a1.durum === 'tanimsiz')) dg.belirsiz++;
+      if (a2 && a2.durum === 'uyumsuz') dg.gUyumsuz.push(no); });
     const T = v => TL2(Math.round(v)), pay = s0.uyg + s0.kilit > 0 ? Math.round(s0.uyg / (s0.uyg + s0.kilit) * 100) : 0;
     let h = '<div class="pa2-bolum">Tamamlayıcı Fırsat <small>· bu ay</small></div><div class="pa-sat" style="display:block"><table class="pa-tab" style="width:100%;font-size:.78rem"><tbody>';
     if (s0.uyg + s0.kilit) h += '<tr><td>Uygulanan satış</td><td><b>' + s0.uyg + '</b></td></tr><tr><td>Koşul sağlanmayan (feragat yok)</td><td>' + s0.kilit + '</td></tr><tr><td>Paket payı</td><td>%' + pay + '</td></tr><tr><td>Toplam feragat</td><td>' + T(s0.feragat) + '</td></tr><tr><td>Eşlik satış tutarı (KDV\'siz)</td><td>' + T(s0.eslikTut) + '</td></tr><tr><td>Ortalama eşlik tutarı</td><td>' + T(s0.uyg ? s0.eslikTut / s0.uyg : 0) + '</td></tr><tr><td>Eşlik ürünlerine ödenen prim</td><td>' + T(s0.eslikPuan) + '</td></tr>';
     if (s0.gAcik + s0.gKilit) h += '<tr><td colspan="2"><b>Gölge mod</b> (uygulanmadı): çalışsaydı ' + s0.gAcik + ' satışta açılırdı (toplam ' + T(s0.gFer) + '), ' + s0.gKilit + ' satışta koşul sağlanmazdı.</td></tr>';
+    h += '<tr><td colspan="2">' + (dg.uyumsuz.length ? '⚠️ <b>Kayıt ile yeniden hesap uyuşmuyor: ' + dg.uyumsuz.length + ' satış</b><br><small>' + esc(dg.uyumsuz.slice(0, 5).join(' · ')) + (dg.uyumsuz.length > 5 ? ' …' : '') + '</small>' : '✅ Kayıtlı durum, eşlik kodları ve tutarlardan yeniden hesapla uyumlu') + (dg.belirsiz ? '<br><small>' + dg.belirsiz + ' satışta kesin karşılaştırma yapılamadı (çift sayım önlemi ya da tanım değişmiş olabilir)</small>' : '') + (dg.gUyumsuz.length ? '<br><small>Gölge kayıt uyuşmayan: ' + dg.gUyumsuz.length + '</small>' : '') + '</td></tr>';
     return h + '</tbody></table></div>';
   } catch (_e) { return ''; }
 }
@@ -1562,6 +1567,17 @@ function tamGamUyari(gamlar) {
     return yok.length ? '<br><small style="color:#b45309">⚠️ ürün tablosunda bu gam adı yok: ' + esc(yok.join(', ')) + '</small>' : '<br><small style="color:#166534">✓ gam adları ürün tablosuyla eşleşti</small>';
   } catch (_e) { return ''; }
 }
+// V14.26: yüklemede ürün tablosunda bulunmayan eşlik gamı varsa Uygula ENGELLENİR (sessizce kilitli kalan satır olmasın). Ürün tablosu okunamıyorsa kontrol yapılamaz, engellenmez.
+function tamGamEngel(y) {
+  try {
+    const mevcut = new Set(); urunListesi().forEach(u => { const g = String(u['Ürün Gamı'] || u['Urun Gami'] || u.gam || '').trim(); if (g) mevcut.add(P.tamGamNorm(g)); });
+    if (!mevcut.size || !y) return [];
+    const yok = [];
+    // V14.27: yalnız HİÇBİR gamı tabloyla eşleşmeyen satır engellenir (bu satır hiç açılamaz). Kısmen eşleşmeyen gamlar uyarıdır, engel değil: eşleşmeyen gam koşulu hiçbir zaman sağlamaz, yani satır yine KOŞULLU kalır (güvenli).
+    [y.feragat, y.destek].forEach(z => { if (z && z.liste) z.liste.forEach(x => { if (x.durum === 'hata' || !x.e || !Array.isArray(x.e.eslikGam) || !x.e.eslikGam.length) return; if (x.e.eslikGam.some(g => mevcut.has(P.tamGamNorm(g)))) return; x.e.eslikGam.forEach(g => { if (yok.indexOf(g) < 0) yok.push(g); }); }); });
+    return yok;
+  } catch (_e) { return []; }
+}
 function urunAdi(kod) { const u = urunListesi().find(x => uKod(x) === String(kod).trim()); return u ? uAd(u) : ''; }
 function normalPrimYazi(kod) { const u = urunListesi().find(x => uKod(x) === String(kod).trim()); if (!u) return ''; try { const x = P.urunPrimi(taslakAyar(), u, '1900-01-01'); return 'Normal prim ' + TL2(x.prim); } catch (_e) { return ''; } }
 const taslakAyar = () => ayar();
@@ -1675,7 +1691,7 @@ function topluListe(gk) {   // V14.0: 'p' prim · 'f' kâr feragati (Aygun/firma
   const L = dizi.map((e, i) => [e, i]).filter(([e]) => (gk === 'p' || (gk === 'm') === (e.tur === 'marka')) && ozEsles(e, tur)); ozSay[gk] = L.length;
   const gg = x => x ? x.slice(8, 10) + '.' + x.slice(5, 7) + '.' + x.slice(2, 4) : '…';
   const satir = ([e, i]) => {
-    const [dk, dy] = ozDurum(e), an = tur + ':' + i, lim = tur === 'd' ? Number(e.limit) || 0 : 0, h = tur === 'd' ? S[P.destekHavuz(e.id, e.kod)] : null, ku = Number((h && h.kullanilan) || 0), pc = lim > 0 ? Math.min(100, Math.round(ku / lim * 100)) : 0;
+    const [dk, dy] = ozDurum(e), an = tur + ':' + i, lim = tur === 'd' ? Number(e.limit) || 0 : 0, h = tur === 'd' ? S[P.destekHavuzE(e)] : null, ku = Number((h && h.kullanilan) || 0), pc = lim > 0 ? Math.min(100, Math.round(ku / lim * 100)) : 0;
     const ad = urunAdi(e.kod) || 'Ürün listede yok', alt = gk === 'p' ? esc(e.kod || '?') + (e.ad ? ' · ' + esc(e.ad) : '') : esc(e.kod || '?') + ' · ' + esc(e.id || '?') + (e.ad ? ' · ' + esc(e.ad) : '');
     const sag = gk === 'p' ? '<b>' + TL(e.tutar) + '</b><small>' + (e.mod === 'tekil' ? 'Tekil' : 'Üstüne') + ' / adet</small>' : '<b>' + TL(e.tutar) + '</b><small>' + (lim ? 'kalan ' + Math.max(0, lim - ku) + ' / ' + lim : 'adet sınırı yok') + '</small>';
     return '<label class="oz-sat oz-' + dk + '"><input type="checkbox" data-pa-ozsec="' + an + '"' + (ozSec.has(an) ? ' checked' : '') + '><span class="oz-k"><b>' + esc(ad) + '</b><small>' + alt + '</small></span><span class="oz-p">' + sag + '</span><button type="button" class="oz-duzelt" data-pa-ozduzen="' + an + '" title="Düzelt" aria-label="Düzelt">✏️</button>'
@@ -1691,7 +1707,7 @@ function topluListe(gk) {   // V14.0: 'p' prim · 'f' kâr feragati (Aygun/firma
 function ozSekmeBar() {
   const T = taslak, S = W._destekSayacGlobal || {}, say = { p: 0, f: 0, m: 0, o: 0 }, dol = { f: 0, m: 0 };
   (T.ekstra || []).forEach(e => { if (!ozBitmis(e)) say.p++; });
-  (T.destekler || []).forEach(e => { const g = e.tur === 'marka' ? 'm' : 'f'; if (ozBitmis(e)) return; say[g]++; const lim = Number(e.limit) || 0, h = S[P.destekHavuz(e.id, e.kod)]; if (lim > 0 && Number((h && h.kullanilan) || 0) >= lim) dol[g]++; });
+  (T.destekler || []).forEach(e => { const g = e.tur === 'marka' ? 'm' : 'f'; if (ozBitmis(e)) return; say[g]++; const lim = Number(e.limit) || 0, h = S[P.destekHavuzE(e)]; if (lim > 0 && Number((h && h.kullanilan) || 0) >= lim) dol[g]++; });
   odGruplari().forEach(g => { if (!g.arsiv) say.o++; });
   const ara = ozAraAktif(), b = (k, ik, ad) => '<button type="button" class="oz-sk' + (ozSekme === k ? ' on' : '') + '" data-pa-ozsekme="' + k + '"><span class="oz-sk-i">' + ik + '</span><span class="oz-sk-a">' + ad + '</span><b>' + (ara ? ozSay[k] : say[k]) + '</b>' + (dol[k] ? '<em title="Adedi bitti">' + dol[k] + ' dolu</em>' : '') + '</button>';
   return '<div class="oz-sekme" role="tablist">' + b('f', '🏷', 'Kâr feragati') + b('p', '⭐', 'Özel prim') + b('m', '🏭', 'Marka') + b('o', '💳', 'Ödeme') + '</div>';
@@ -1704,7 +1720,7 @@ function ozUyarilar(src) {
     if (!e || e.arsiv || e.aktif === false) return; const ad = tur === 'p' ? String(e.kod || '?') : String(e.id || '?') + ' · ' + String(e.kod || '?'), key = tur + ':' + i, basladi = !(e.bas && e.bas > bg);
     if (e.bit && e.bit < bg) L.push({ s: 'bitti', key, ad, tur, m: 'Süresi bitti (' + e.bit + '), hâlâ arşive alınmadı' });
     else if (basladi && e.bit && e.bit <= y3) L.push({ s: 'yaklasan', key, ad, tur, m: e.bit === bg ? 'Bugün bitiyor' : e.bit + ' tarihinde bitiyor' });
-    if (tur === 'd' && Number(e.limit) > 0 && basladi && !(e.bit && e.bit < bg)) { const h = S[P.destekHavuz(e.id, e.kod)], ku = Number((h && h.kullanilan) || 0), kal = Number(e.limit) - ku;
+    if (tur === 'd' && Number(e.limit) > 0 && basladi && !(e.bit && e.bit < bg)) { const h = S[P.destekHavuzE(e)], ku = Number((h && h.kullanilan) || 0), kal = Number(e.limit) - ku;
       if (kal <= 0) L.push({ s: 'tukendi', key, ad, tur, m: 'Adet bitti (' + ku + '/' + e.limit + '), kampanya hâlâ açık' }); else if (ku > 0 && kal <= Math.max(1, Math.ceil(Number(e.limit) * 0.2))) L.push({ s: 'az', key, ad, tur, m: 'Az kaldı: ' + kal + ' adet (' + ku + '/' + e.limit + ')' }); }
   };
   (TT && TT.ekstra || []).forEach((e, i) => kontrol(e, 'p', i)); (TT && TT.destekler || []).forEach((e, i) => kontrol(e, 'd', i));
@@ -1736,7 +1752,7 @@ function ozOnTablo(y, ad, baslik) {
   if (!y) return '';
   const adlar = { yeni: '🆕 Yeni', guncelle: '✏️ Güncellenecek', ayni: '＝ Aynı', hata: '⛔ Hatalı' };
   if (y.hata) return '<div class="oz-on oz-hata">⚠️ ' + esc(y.hata) + '</div>';
-  const urun = x => esc(x.e.kod) + '<br><small>' + esc(urunAdi(x.e.kod) || '') + (x.e.ad ? ' · ' + esc(x.e.ad) : '') + (x.e.eslikGam && x.e.eslikGam.length ? '<br><small>🔗 koşullu · ' + esc(x.e.eslikGam.join(', ')) + ' · en az ' + esc(String(x.e.eslikMin)) + ' ₺</small>' + tamGamUyari(x.e.eslikGam) : '') + '</small>';
+  const urun = x => esc(x.e.kod) + '<br><small>' + esc(urunAdi(x.e.kod) || '') + (x.e.ad ? ' · ' + esc(x.e.ad) : '') + (x.e.eslikGam && x.e.eslikGam.length ? '<br><small>🔗 koşullu · ' + esc(x.e.eslikGam.join(', ')) + ' · en az ' + esc(String(x.e.eslikMin)) + ' ₺</small>' + tamGamUyari(x.e.eslikGam) : (P.tamKosulKayip && P.tamKosulKayip(x.e) ? '<br><b style="color:#b91c1c">⚠ Koşul kayıp: satış yapılmıyor. Excel\'i yeniden yükleyip Kaydet\'e basın.</b>' : '')) + '</small>';
   return '<div class="oz-on"><b>' + baslik + '</b><div class="oz-ozet"><span>🆕 ' + y.ozet.yeni + ' yeni</span><span>✏️ ' + y.ozet.guncelle + ' güncellenecek</span><span>＝ ' + y.ozet.ayni + ' aynı</span><span>⛔ ' + y.ozet.hata + ' hatalı</span><span>📁 ' + y.eksik.length + ' dosyada yok</span></div>'
     + '<div class="pa-kaydir"><table class="pa-tab" style="width:100%;font-size:.76rem"><thead><tr><th>Satır</th><th>Durum</th><th>' + (ad === 'p' ? 'Ürün' : 'ID · Ürün') + '</th><th>Tarih</th><th>' + (ad === 'p' ? 'Puan' : 'Tutar / limit') + '</th></tr></thead><tbody>'
     + y.liste.filter(x => x.durum !== 'ayni').map(x => '<tr class="oz-on-' + x.durum + '"><td>' + x.satir + '</td><td>' + adlar[x.durum] + (x.mesaj ? '<br><small>' + esc(x.mesaj) + '</small>' : '') + '</td><td>' + (ad === 'd' ? '<b>' + esc(x.e.id) + '</b> · ' : '') + urun(x) + '</td><td><small>' + esc(x.e.bas) + '<br>' + esc(x.e.bit || '') + '</small></td><td>' + (ad === 'p' ? esc(x.e.tutar) + '<br><small>' + (x.e.mod === 'tekil' ? 'Tekil' : 'Üstüne') + '</small>' : TL(x.e.tutar) + '<br><small>' + (x.e.tur === 'marka' ? 'marka' : 'firma') + (x.e.limit ? ' · limit ' + x.e.limit : '') + '</small>') + '</td></tr>').join('')
@@ -1744,10 +1760,12 @@ function ozOnTablo(y, ad, baslik) {
 }
 function ozYukHtml() {
   const y = ozYuk; if (y.hata) return '<div class="oz-on oz-hata">⚠️ ' + esc(y.hata) + '</div>';
+  const ge = tamGamEngel(y);
   const top = (y.prim ? y.prim.ozet.yeni + y.prim.ozet.guncelle : 0) + (y.destek ? y.destek.ozet.yeni + y.destek.ozet.guncelle : 0) + (y.feragat ? y.feragat.ozet.yeni + y.feragat.ozet.guncelle : 0) + (y.odeme && !y.odeme.hata ? y.odeme.ozet.yeni + y.odeme.ozet.guncelle : 0), eks = (y.prim ? y.prim.eksik.length : 0) + (y.destek ? y.destek.eksik.length : 0) + (y.feragat ? y.feragat.eksik.length : 0) + (y.odeme && !y.odeme.hata ? y.odeme.eksik.length : 0);
   return ozOnTablo(y.prim, 'p', '⭐ Prim sayfası') + ozOnTablo(y.feragat, 'd', '🏷 Kâr feragati sayfası') + ozOnTablo(y.destek, 'd', y.feragat ? '🏭 Ekstra indirimler (marka) sayfası' : '🏷 Ekstra indirimler sayfası') + odOnTablo(y.odeme)
     + (eks ? '<label class="oz-arsivle"><input type="checkbox" id="pa-oz-arsivle"' + (y.arsivle ? ' checked' : '') + '> Dosyada olmayan <b>' + eks + '</b> kaydı arşive al (bugün biter; geçmiş satışlar etkilenmez)</label>' : '')
-    + '<div class="oz-bt" style="margin:8px 0"><button type="button" class="pa-btn" id="pa-oz-uygula"' + (top || eks ? '' : ' disabled') + '>✅ Uygula</button><button type="button" class="pa-btn gri" id="pa-oz-vazgec">Vazgeç</button></div>';
+    + (ge.length ? '<div class="oz-on oz-hata">⛔ <b>Yüklenemez:</b> ürün tablosunda olmayan eşlik gamı: <b>' + esc(ge.join(', ')) + '</b><br><small>Gam adını ürün tablosundaki yazımla düzeltip dosyayı yeniden yükleyin.</small></div>' : '')
+    + '<div class="oz-bt" style="margin:8px 0"><button type="button" class="pa-btn" id="pa-oz-uygula"' + (ge.length || !(top || eks) ? ' disabled' : '') + '>✅ Uygula</button><button type="button" class="pa-btn gri" id="pa-oz-vazgec">Vazgeç</button></div>';
 }
 async function ozYukle() {
   const f = $('pa-oz-dosya') && $('pa-oz-dosya').files[0]; if (!f) { hata = 'Önce .xlsx dosyasını seçin.'; return yeniden(); }
@@ -1922,7 +1940,7 @@ function ayarTemizle(T) {
   o.parcaliKart = Number(T.parcaliKart) ? 1 : 0;
   o.firsatPuan = Math.max(0, Number(T.firsatPuan) || 0);
   o.odemeKamp = (T.odemeKamp || []).filter(e => String(e.kod || '').trim() && Array.isArray(e.kos) && e.kos.length).map(e => ({ grup: String(e.grup || ''), kos: e.kos.map(c => ({ kart: String(c.kart), taksit: Number(c.taksit), ...(Array.isArray(c.taksitler) && c.taksitler.length ? { taksitler: c.taksitler.map(Number) } : {}), erteleme: Number(c.erteleme) || 0, pct: Number(c.pct) || 0 })), kod: String(e.kod).trim(), tur: e.tur === 'kredi' ? 'kredi' : 'indirim', tutar: sayi(e.tutar), oran: Number(e.oran) || 0, ...(Number(e.yuzde) > 0 ? { yuzde: Number(e.yuzde) } : {}), bas: e.bas || '', bit: e.bit || '', ad: String(e.ad || '').trim(), aktif: e.aktif !== false, ...(e.arsiv === true ? { arsiv: true } : {}) }));
-  o.destekler = (T.destekler || []).filter(d => String(d.kod || '').trim() && String(d.id || '').trim()).map(d => ({ id: String(d.id).trim().toUpperCase(), ad: String(d.ad || '').trim(), tur: d.tur === 'marka' ? 'marka' : 'firma', kod: String(d.kod).trim(), tutar: sayi(d.tutar), limit: Math.max(0, Math.floor(sayi(d.limit))), bas: d.bas || '', bit: d.bit || '', aktif: d.aktif !== false, ...(d.arsiv === true ? { arsiv: true } : {}) }));
+  o.destekler = P.destekKaydaHazirla(T.destekler, sayi);   // V14.26: eslikGam/eslikMin dahil tek kayıt yolu (test edilir)
   o.ekstra = T.ekstra.filter(e => String(e.kod || '').trim()).map((e, i) => ({ id: e.id || ('e' + Date.now().toString(36) + i), kod: String(e.kod).trim(), ad: String(e.ad || '').trim(), tutar: sayi(e.tutar), bas: e.bas || '', bit: e.bit || '', aktif: e.aktif !== false, mod: e.mod === 'tekil' ? 'tekil' : 'ek', ...(e.arsiv === true ? { arsiv: true } : {}) }));
   return o;
 }
@@ -2072,7 +2090,8 @@ function olayBagla() {
     if (t.id === 'pa-oz-yukle') return ozYukle();
     if (t.id === 'pa-oz-vazgec') { ozYuk = null; return yeniden(); }
     if (t.id === 'pa-oz-uygula') {
-      if (!ozYuk || ozYuk.hata) return; const bg = P.gunStr(Date.now()), ar = ozYuk.arsivle !== false; taslak.destekler = taslak.destekler || [];
+      if (!ozYuk || ozYuk.hata) return; if (tamGamEngel(ozYuk).length) { hata = 'Yükleme yapılmadı: bir satırın eşlik gamlarından hiçbiri ürün tablosunda yok (' + tamGamEngel(ozYuk).join(', ') + '). Gam adlarını Excel\'de düzeltin.'; yeniden(); return enUste(); }
+      const bg = P.gunStr(Date.now()), ar = ozYuk.arsivle !== false; taslak.destekler = taslak.destekler || [];
       const rp = ozYuk.prim ? P.ozelYuklemeUygula(ozYuk.prim, taslak.ekstra, bg, ar) : { yeni: 0, guncelle: 0, arsiv: 0 }, rd0 = ozYuk.destek ? P.destekYuklemeUygula(ozYuk.destek, taslak.destekler, bg, ar) : { yeni: 0, guncelle: 0, arsiv: 0 }, rf = ozYuk.feragat ? P.destekYuklemeUygula(ozYuk.feragat, taslak.destekler, bg, ar) : { yeni: 0, guncelle: 0, arsiv: 0 }, rd = { yeni: rd0.yeni + rf.yeni, guncelle: rd0.guncelle + rf.guncelle, arsiv: rd0.arsiv + rf.arsiv }, ro = ozYuk.odeme && !ozYuk.odeme.hata ? P.odemeYuklemeUygula(ozYuk.odeme, taslak.odemeKamp = taslak.odemeKamp || [], bg, ar) : null;
       ozYuk = null; ozSec = new Set(); mesaj = '✅ Prim: ' + rp.yeni + ' yeni, ' + rp.guncelle + ' güncel, ' + rp.arsiv + ' arşive · Ekstra indirim: ' + rd.yeni + ' yeni, ' + rd.guncelle + ' güncel, ' + rd.arsiv + ' arşive' + (ro ? ' · Ödeme kampanyası: ' + ro.yeni + ' yeni, ' + ro.guncelle + ' güncel, ' + ro.arsiv + ' arşive' : '') + '. Kalıcı olması için en alttan Kaydet\'e basın.'; return yeniden();
     }
@@ -2222,7 +2241,7 @@ const ozetKn = t => String(t || '').replace(/[^\p{L}\p{N}\s+\-.,/&]/gu, '').repl
 function ozetDestekVeri() {
   const A = ayar() || {}, S = W._destekSayacGlobal || {}, bg = P.gunStr(Date.now()), m = new Map();
   (A.destekler || []).forEach(e => { if (!e || e.arsiv || e.aktif === false || !(Number(e.limit) > 0)) return; if (e.bas && e.bas > bg) return; if (e.bit && e.bit < bg) return;
-    const key = P.destekHavuz(e.id, e.kod); if (m.has(key)) return; const h = S[key], ku = Number((h && h.kullanilan) || 0), lim = Number(e.limit); m.set(key, { id: String(e.id || '?'), kod: String(e.kod || ''), ku, lim, p: ku / lim }); });
+    const key = P.destekHavuzE(e); if (m.has(key)) return; const h = S[key], ku = Number((h && h.kullanilan) || 0), lim = Number(e.limit); m.set(key, { id: String(e.id || '?'), kod: String(e.kod || ''), ku, lim, p: ku / lim }); });
   return [...m.values()];
 }
 function ozetKampanya() {
@@ -2389,7 +2408,7 @@ let ozetKurZ = null, ozetKurAralik = 2000;
 function ozetKurTik() { try { ozetKur(); if (ozetKurulu) { clearInterval(ozetKurZ); return; } const ap = document.getElementById('app-content'); if (ap && ap.style.display !== 'none' && !yonetici() && ozetKurAralik < 20000) { ozetKurAralik = 20000; clearInterval(ozetKurZ); ozetKurZ = setInterval(ozetKurTik, ozetKurAralik); } } catch (_e) { /* yoksay */ } }
 ozetKurZ = setInterval(ozetKurTik, ozetKurAralik);   // V14.10: kurulunca yoklama durur; personelde 2 sn yerine 20 sn (yönetici girişi yine yakalanır)
 
-W.PrimAdmin = { satisDamga: sl => { try { return P.damgaGecerli(sl.prim) || P.damga(sl, ayar(), urunBul); } catch (_e) { return null; } }, ozetGit, anlikTara, xlsxIndir, otoYayin, arkaPlan, ac, yenile: () => { taslak = null; return ac(modu); }, versiyon: 'V14.18' };
+W.PrimAdmin = { anlikBaslat, anlikDurdur, satisDamga: sl => { try { return P.damgaGecerli(sl.prim) || P.damga(sl, ayar(), urunBul); } catch (_e) { return null; } }, ozetGit, anlikTara, xlsxIndir, otoYayin, arkaPlan, ac, yenile: () => { taslak = null; return ac(modu); }, get versiyon() { return String(W.APP_BUILD || '').split('-')[0] || 'V14'; } };
 
 // ── V12.7: Premium admin teması (tüm admin paneli) ───────────────────────────
 (function premiumTema() {

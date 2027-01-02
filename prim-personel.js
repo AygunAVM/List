@@ -6,7 +6,7 @@
 //   · Satışa damga (window.Prim.damga) — app.js yalnız bunu çağırır
 //  CSS'ini kendi içine enjekte eder. Dil: personelin anlayacağı sade Türkçe.
 // ═══════════════════════════════════════════════════════════════
-import * as P from './prim.js?v=V14.25-20270102-0142';
+import * as P from './prim.js?v=V14.27-20270102-1100';
 export { P };
 
 const W = window;
@@ -742,6 +742,6 @@ export function baslat() {
   if (!kuruldu) { kuruldu = true; setTimeout(dugme, 1500); setTimeout(dugme, 6000); }
 }
 
-W.Prim = { acSatis: () => ac('satis'), seritYenile, urunPrim, damga: damgala, indirimLimit: kal => P.indirimLimitHesapla(AYAR, kal), ayar, ayarYukle, baslat, sepetKocluk, rozet, ac, kapat, sozluk: SOZLUK, puan: puanYaz, satisKutla, onizleme, konfeti, haftaPopup, sorunTara: sl => P.satisSorunlari(sl), destekHazirla: P.destekHazirla, destekAciklamaEkle: P.destekAciklamaEkle, destekKullanimi: P.destekKullanimi, destekKalan: P.destekKalan, destekLimit: P.destekLimit, destekDurum: P.destekDurum, destekListe: () => P.destekHazirla(AYAR.destekler), odemeListe: () => P.odemeListe(AYAR.odemeKamp), odemeBul: P.odemeBul, tamAyar: P.tamAyarGetir, tamDegerlendir: P.tamDegerlendir, tamMi: P.tamMi, tamGamNorm: P.tamGamNorm, odemeTutar: P.odemeTutar, odemeTaksitYazi: P.odemeTaksitYazi, odemeAktif: P.odemeAktif, bugun: () => P.gunStr(Date.now()), versiyon: 'V12.11' };
+W.Prim = { acSatis: () => ac('satis'), seritYenile, urunPrim, damga: damgala, indirimLimit: kal => P.indirimLimitHesapla(AYAR, kal), ayar, ayarYukle, baslat, sepetKocluk, rozet, ac, kapat, sozluk: SOZLUK, puan: puanYaz, satisKutla, onizleme, konfeti, haftaPopup, sorunTara: sl => P.satisSorunlari(sl), destekHazirla: P.destekHazirla, destekAciklamaEkle: P.destekAciklamaEkle, destekKullanimi: P.destekKullanimi, destekHavuzE: P.destekHavuzE, destekKalan: P.destekKalan, destekLimit: P.destekLimit, destekDurum: P.destekDurum, destekListe: () => P.destekHazirla(AYAR.destekler), odemeListe: () => P.odemeListe(AYAR.odemeKamp), odemeBul: P.odemeBul, tamAyar: P.tamAyarGetir, tamDegerlendir: P.tamDegerlendir, tamMi: P.tamMi, tamDogrula: P.tamDogrula, tamGamNorm: P.tamGamNorm, odemeTutar: P.odemeTutar, odemeTaksitYazi: P.odemeTaksitYazi, odemeAktif: P.odemeAktif, bugun: () => P.gunStr(Date.now()), get versiyon() { return String(W.APP_BUILD || '').split('-')[0] || 'V14'; } };
 // Modül yüklendiğinde oturum zaten açıksa (sayfa yenileme) otomatik başlat
 setTimeout(() => { try { baslat(); } catch (_e) { /* yoksay */ } }, 2500);

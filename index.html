@@ -478,6 +478,10 @@ td > .sig-rozet{display:table;margin-bottom:3px}
 @media(max-width:768px){
 .ct-sepet tr.total-row .t-et,.ct-sepet tr.discount-row .t-et{text-align:left}
 .ct-sepet tr.total-row .t-v{font-size:1.2rem;color:#fff}
+/* V14.27: NET TOPLAM satırı — style.css'teki açık pembe td zemini beyaz yazıyı okunmaz yapıyordu: koyu zemin + beyaz yazı */
+.cart-table tr.total-row{background:#0f172a!important}
+.cart-table tr.total-row td{background:transparent!important;color:#fff!important;border-top:0!important}
+.cart-table tr.total-row .t-et{color:#fff!important}
 .ct-sepet tr.discount-row .t-v{color:#16a34a}
 }
 </style>
@@ -1474,14 +1478,14 @@ body.pm-birlesik #tab-btn-mystats{display:none!important}
   </div>
 </div>
 
-<script type="module" src="app.js?v=V14.25-20270102-0142"></script>
-<script type="module" src="sevkiyat.js?v=V14.25-20270102-0142"></script>
-<script type="module" src="gonderim.js?v=V14.25-20270102-0142"></script>
-<script type="module" src="prim-personel.js?v=V14.25-20270102-0142"></script>
-<script type="module" src="prim-admin.js?v=V14.25-20270102-0142"></script>
-<script type="module" src="analiz.js?v=V14.25-20270102-0142"></script>
-<script type="module" src="teklifler.js?v=V14.25-20270102-0142"></script>
-<script type="module" src="performans.js?v=V14.25-20270102-0142"></script>
+<script type="module" src="app.js?v=V14.27-20270102-1100"></script>
+<script type="module" src="sevkiyat.js?v=V14.27-20270102-1100"></script>
+<script type="module" src="gonderim.js?v=V14.27-20270102-1100"></script>
+<script type="module" src="prim-personel.js?v=V14.27-20270102-1100"></script>
+<script type="module" src="prim-admin.js?v=V14.27-20270102-1100"></script>
+<script type="module" src="analiz.js?v=V14.27-20270102-1100"></script>
+<script type="module" src="teklifler.js?v=V14.27-20270102-1100"></script>
+<script type="module" src="performans.js?v=V14.27-20270102-1100"></script>
 
 <!-- ═══════ MYSTATS MODAL ═══════ -->
 <div id="mystats-modal" class="modal-overlay" style="display:none">
